@@ -1,4 +1,4 @@
-﻿<Solution>
+<Solution>
   <Folder Name="/01 Web/">
     <Project Path="Web.Api/Web.Api.csproj" Id="09ac12f4-f6a5-46ea-86bc-f2576288439f" />
   </Folder>
@@ -9,8 +9,8 @@
     <Project Path="Logic.Administration/Logic.Administration.csproj" Id="580a5119-5986-492b-8319-fb667a942ca1" />
     <Project Path="Logic.Authentication/Logic.Authentication.csproj" Id="55b708cd-d053-4e22-8676-c4ed74a53e98" />
     <Project Path="Logic.Game/Logic.Game.csproj" Id="ee87c736-9185-4c82-b509-277d69f0aded" />
-    <Project Path="Logic.Statistics/Logic.Statistics.csproj" Id="522b3245-61ea-429f-8b48-cab3979a39b1" />
     <Project Path="Logic.Shared/Logic.Shared.csproj" Id="78079088-eb76-4a59-b351-40ace567d58d" />
+    <Project Path="Logic.Statistics/Logic.Statistics.csproj" Id="522b3245-61ea-429f-8b48-cab3979a39b1" />
   </Folder>
   <Folder Name="/04 Data/">
     <Project Path="Data.Database/Data.Database.csproj" Id="c6b8ce1f-7f6e-4e56-8d8e-ee347405d0e3" />
