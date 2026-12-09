@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ChevronRight, LogOut } from 'lucide-react'
+import { ChartLine, ChevronRight, LogOut } from 'lucide-react'
 import { logout } from '@/api/auth'
 import { gameApi } from '@/api/game'
 import type { CreateParticipantRequest, X01OutMode } from '@/api/types'
@@ -61,6 +61,9 @@ export function HomePage() {
           <h1 className="font-display text-2xl font-bold tracking-tight">Neues Spiel</h1>
         </div>
         <div className="flex items-center gap-2">
+          <Button asChild variant="outline" size="icon" aria-label="Statistiken">
+            <Link to="/statistics"><ChartLine /></Link>
+          </Button>
           <Button variant="outline" size="icon" aria-label="Abmelden" onClick={() => logout()}>
             <LogOut />
           </Button>

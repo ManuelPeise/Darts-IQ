@@ -4,6 +4,7 @@ import { ApiError, errorMessage } from '@/api/client'
 import { profileApi } from '@/api/profile'
 import { useAuth } from '@/auth/AuthContext'
 import { Avatar } from '@/components/Avatar'
+import { StatisticsView } from '@/components/stats/StatisticsView'
 import { PageHeader } from '@/components/PageHeader'
 import { Card } from '@/components/ui/card'
 import { countryName } from '@/lib/countries'
@@ -61,6 +62,12 @@ export function PlayerProfilePage() {
                 ))}
               </dl>
             </Card>
+          )}
+          {user && (
+            <section className="flex flex-col gap-3">
+              <h2 className="font-display text-xl font-bold">Statistiken</h2>
+              <StatisticsView subject={user.id === p.userId ? 'me' : p.userId} />
+            </section>
           )}
         </>
       )}

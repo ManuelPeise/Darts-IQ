@@ -199,3 +199,70 @@ export interface PublicProfileDto {
   bio?: string
   profilePictureUrl?: string
 }
+
+// ---- Statistiken ----
+
+export type StatisticsPeriod = 'Day' | 'Week' | 'Month'
+
+export interface StatisticsQuery {
+  from?: string
+  to?: string
+  mode?: GameMode
+  excludeBotGames?: boolean
+}
+
+export interface X01SummaryDto {
+  userId: number
+  matchesPlayed: number
+  matchesWon: number
+  legsPlayed: number
+  legsWon: number
+  dartsThrown: number
+  threeDartAverage: number
+  first9Average: number
+  checkoutAttempts: number
+  checkoutHits: number
+  checkoutRate: number
+  highestFinish?: number
+  bestLegDarts?: number
+  bestLegAverage?: number
+  count180: number
+  count140Plus: number
+  count100Plus: number
+}
+
+export interface TrendPointDto {
+  periodStart: string
+  legs: number
+  threeDartAverage: number
+  first9Average: number
+  checkoutRate: number
+}
+
+export interface DoubleStatDto {
+  double: string
+  attempts: number
+  hits: number
+  hitRate: number
+}
+
+export interface HeatmapCellDto {
+  segment: number
+  multiplier: number
+  label: string
+  count: number
+  percent: number
+}
+
+export interface HeatmapDto {
+  totalDarts: number
+  misses: number
+  cells: HeatmapCellDto[]
+}
+
+export interface TrainingStatsDto {
+  bobs27: { games: number; bestScore?: number; averageScore?: number; completed: number }
+  aroundTheClock: { games: number; completed: number; bestDarts?: number; averageDarts?: number }
+  segmentTraining: { target: string; sessions: number; darts: number; hits: number; hitRate: number; bestSessionHitRate: number }[]
+  cricket: { legsPlayed: number; legsWon: number; marksPerRound: number }
+}

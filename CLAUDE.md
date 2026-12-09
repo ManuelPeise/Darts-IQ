@@ -108,5 +108,5 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 - Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
 - Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
 - Frontend-Design: Richtung A "Dartbar" (dunkel, Board-Rot #D9363E / -Grün #2FBF71, Inter + Space Grotesk). Tokens in `Web.Client/src/index.css`; neue Farben/Abstände nur dort definieren. Komponenten im shadcn-Stil unter `src/components/ui` (Code gehört uns, nach Bedarf anpassen).
-- Offene Punkte: Spielersuche, Online-Spiele (SignalR), TV-Ansicht (Scoreboard im Broadcast-Stil für Fernseher/Beamer, `/game/:id/tv`, nur Anzeige, live per SignalR), Dartscheibe als zweiter Eingabemodus, intelligente Bots, weitere Spielmodi im Client, Statistik-Seiten.
+- Offene Punkte: Spielersuche, Online-Spiele (SignalR), TV-Ansicht (Scoreboard im Broadcast-Stil für Fernseher/Beamer, `/game/:id/tv`, nur Anzeige, live per SignalR), Dartscheibe als zweiter Eingabemodus, intelligente Bots, weitere Spielmodi im Client.
 - **Darts-Kernfunktionen:** Regeln, Datenmodell und Etappen stehen in `docs/darts-core-plan.md` – vor Änderungen an Spiellogik dort nachlesen und bei Regeländerungen mitpflegen.

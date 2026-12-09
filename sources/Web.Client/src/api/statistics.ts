@@ -1,0 +1,36 @@
+import { api } from './client'
+import type {
+  DoubleStatDto,
+  HeatmapDto,
+  StatisticsPeriod,
+  StatisticsQuery,
+  TrainingStatsDto,
+  TrendPointDto,
+  X01SummaryDto,
+} from './types'
+
+/** "me" = eigener Benutzer, sonst die User-Id (nur bei freigegebenen Statistiken, sonst 404). */
+export type StatsSubject = 'me' | number
+
+function query(q: StatisticsQuery & { period?: StatisticsPeriod }) {
+  const params = new URLSearchParams()
+  if (q.from) params.set('from', q.from)
+  if (q.to) params.set('to', q.to)
+  if (q.mode) params.set('mode', q.mode)
+  if (q.excludeBotGames) params.set('excludeBotGames', 'true')
+  if (q.period) params.set('period', q.period)
+  const s = params.toString()
+  return s ? `?${s}` : ''
+}
+
+const url = (action: string, subject: StatsSubject, q: StatisticsQuery & { period?: StatisticsPeriod }) =>
+  `/api/Statistics/${action}/${subject}${query(q)}`
+
+export const statisticsApi = {
+  x01: (subject: StatsSubject, q: StatisticsQuery) => api<X01SummaryDto>('GET', url('X01', subject, q)),
+  trend: (subject: StatsSubject, q: StatisticsQuery, period: StatisticsPeriod) =>
+    api<TrendPointDto[]>('GET', url('X01Trend', subject, { ...q, period })),
+  doubles: (subject: StatsSubject, q: StatisticsQuery) => api<DoubleStatDto[]>('GET', url('Doubles', subject, q)),
+  heatmap: (subject: StatsSubject, q: StatisticsQuery) => api<HeatmapDto>('GET', url('Heatmap', subject, q)),
+  training: (subject: StatsSubject, q: StatisticsQuery) => api<TrainingStatsDto>('GET', url('Training', subject, q)),
+}
