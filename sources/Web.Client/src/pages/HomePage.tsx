@@ -6,6 +6,8 @@ import { logout } from '@/api/auth'
 import { gameApi } from '@/api/game'
 import type { CreateParticipantRequest, X01OutMode } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { profileApi } from '@/api/profile'
+import { Avatar } from '@/components/Avatar'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -34,6 +36,7 @@ export function HomePage() {
   const [guestName, setGuestName] = useState('')
   const [iStart, setIStart] = useState<'me' | 'opponent'>('me')
 
+  const profile = useQuery({ queryKey: ['profile', 'me'], queryFn: profileApi.me })
   const games = useQuery({ queryKey: ['games'], queryFn: () => gameApi.list(1, 10) })
 
   const create = useMutation({
@@ -57,9 +60,14 @@ export function HomePage() {
           <p className="text-sm text-muted-foreground">Hallo {user?.username}</p>
           <h1 className="font-display text-2xl font-bold tracking-tight">Neues Spiel</h1>
         </div>
-        <Button variant="outline" size="icon" aria-label="Abmelden" onClick={() => logout()}>
-          <LogOut />
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="icon" aria-label="Abmelden" onClick={() => logout()}>
+            <LogOut />
+          </Button>
+          <Link to="/profile" aria-label="Profil" className="rounded-full">
+            <Avatar name={profile.data?.displayName ?? user?.username ?? ''} pictureUrl={profile.data?.profilePictureUrl} />
+          </Link>
+        </div>
       </header>
 
       <Card className="flex flex-col gap-5">

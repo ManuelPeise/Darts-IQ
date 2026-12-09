@@ -64,7 +64,7 @@ services:
       ConnectionStrings__DartIqContext: "server=mysql;port=3306;database=darts_iq;user=root;password=root"
       Mail__Host: mailpit
       Mail__Port: 1025
-      Account__ActivationUrl: "http://localhost:${WEB_PORT:-8080}/api/Account/Activate?token={token}"
+      Account__ActivationUrl: "http://localhost:${WEB_PORT:-8080}/activate?token={token}"
       Account__PasswordResetUrl: "http://localhost:${WEB_PORT:-8080}/reset-password?token={token}"
     ports:
       - "${API_PORT:-5080}:8080"   # direkt, z. B. für http://localhost:5080/scalar

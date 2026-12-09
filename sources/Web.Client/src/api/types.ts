@@ -152,3 +152,50 @@ export interface PagedResult<T> {
   page: number
   pageSize: number
 }
+
+export type ProfileVisibility = 'Private' | 'Members' | 'Public'
+export type ProfileField = 'RealName' | 'DateOfBirth' | 'Age' | 'Country' | 'Bio' | 'ProfilePicture' | 'Statistics'
+
+export interface UserProfileDto {
+  userId: number
+  username: string
+  displayName?: string
+  firstName?: string
+  lastName?: string
+  /** ISO-Datum yyyy-MM-dd */
+  dateOfBirth?: string
+  country?: string
+  bio?: string
+  profilePictureUrl?: string
+  profilePictureUpdatedAt?: string
+  visibility: ProfileVisibility
+  sharedFields: ProfileField[]
+  visibilityChangedAt?: string
+}
+
+/** Ersetzt alle Felder – nicht gesetzte Werte werden geleert. */
+export interface UpdateProfileRequest {
+  displayName?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  dateOfBirth?: string | null
+  country?: string | null
+  bio?: string | null
+}
+
+export interface UpdateVisibilityRequest {
+  visibility: ProfileVisibility
+  sharedFields: ProfileField[]
+}
+
+export interface PublicProfileDto {
+  userId: number
+  displayName: string
+  firstName?: string
+  lastName?: string
+  dateOfBirth?: string
+  age?: number
+  country?: string
+  bio?: string
+  profilePictureUrl?: string
+}

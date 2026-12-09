@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /** Rahmen für Login/Registrierung: Logo oben, Inhalt mittig, mobil zuerst. */
-export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-full w-full max-w-sm flex-col justify-center gap-8 px-5 py-10">
       <div className="flex items-center gap-3">

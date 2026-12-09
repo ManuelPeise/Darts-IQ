@@ -46,14 +46,16 @@ async function send(method: string, path: string, body?: unknown, retry = true):
     token = tokenStore.accessToken
   }
 
+  const isForm = body instanceof FormData
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // Bei FormData setzt der Browser Content-Type inkl. Boundary selbst.
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
   const res = await fetch(path, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   })
 
   if (res.status === 401 && retry && tokenStore.refreshToken && (await refreshSession())) {
@@ -92,4 +94,23 @@ export async function apiWithStatus<T>(
     return (await readJson<T>(res)) as T
   }
   throw new ApiError(res.status, await readJson<ProblemDetails>(res).catch(() => undefined))
+}
+
+/** Lädt eine Datei mit Anmeldung (z. B. private Profilbilder, die ein <img> ohne Token nicht abrufen kann). */
+export async function apiBlob(path: string): Promise<Blob | null> {
+  const res = await send('GET', path)
+  if (res.status === 404) return null
+  if (!res.ok) throw new ApiError(res.status)
+  return res.blob()
+}
+
+/** Erste lesbare Fehlermeldung aus einem ApiError (Feldfehler oder ProblemDetails). */
+export function errorMessage(err: unknown, fallback = 'Etwas ist schiefgelaufen.') {
+  if (err instanceof ApiError) {
+    const fieldErrors = err.problem?.errors ? Object.values(err.problem.errors).flat() : []
+    if (fieldErrors.length) return fieldErrors[0]
+    if (err.status === 429) return 'Zu viele Anfragen. Bitte kurz warten.'
+    return err.problem?.detail ?? err.problem?.title ?? fallback
+  }
+  return err instanceof Error ? err.message : fallback
 }
