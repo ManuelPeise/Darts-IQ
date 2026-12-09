@@ -11,6 +11,12 @@ namespace Shared.Models.External.Game
         /// <summary>Pflicht bei Mode = X01.</summary>
         public X01SettingsDto? X01 { get; set; }
 
+        /// <summary>Pflicht bei Mode = Cricket.</summary>
+        public CricketSettingsDto? Cricket { get; set; }
+
+        /// <summary>Pflicht bei Mode = SegmentTraining. Around the Clock und Bob's 27 haben keine Einstellungen.</summary>
+        public SegmentTrainingSettingsDto? SegmentTraining { get; set; }
+
         /// <summary>Teilnehmer in Wurfreihenfolge (1–8).</summary>
         [Required, MinLength(1), MaxLength(8)]
         public List<CreateParticipantRequest> Participants { get; set; } = [];
@@ -29,6 +35,24 @@ namespace Shared.Models.External.Game
 
         /// <summary>First to 3, 5, 7 oder 13 Legs.</summary>
         public int LegsToWin { get; set; } = 3;
+    }
+
+    public class CricketSettingsDto
+    {
+        /// <summary>First to 3, 5, 7 oder 13 Legs.</summary>
+        public int LegsToWin { get; set; } = 3;
+    }
+
+    public class SegmentTrainingSettingsDto
+    {
+        /// <summary>Zielsegment: 1–20 oder 25 (Bull).</summary>
+        public int TargetSegment { get; set; } = 16;
+
+        /// <summary>1 = Single, 2 = Double, 3 = Triple (Bull: 1 = Outer, 2 = Bullseye).</summary>
+        public int TargetMultiplier { get; set; } = 2;
+
+        /// <summary>Vielfaches von 3, max. 300.</summary>
+        public int DartCount { get; set; } = 30;
     }
 
     public class CreateParticipantRequest

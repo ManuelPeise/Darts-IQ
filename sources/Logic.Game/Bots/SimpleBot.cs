@@ -7,7 +7,8 @@ namespace Logic.Game.Bots
 {
     /// <summary>
     /// Einfacher, statischer Bot: feste Trefferwahrscheinlichkeiten je Stärke (1–5), keine Scheiben-Geometrie.
-    /// Zielwahl X01: Checkout-Weg, sonst Aufbau auf ein bevorzugtes Double, sonst T20.
+    /// Zielwahl: X01 → Checkout-Weg, sonst Aufbau auf ein Double, sonst T20 · Cricket → eigene offene Ziele, dann punkten ·
+    /// Around the Clock / Bob's 27 / Segment-Training → aktuelles Pflichtziel.
     /// </summary>
     public sealed class SimpleBot : IBotPlayer
     {
@@ -31,13 +32,44 @@ namespace Logic.Game.Bots
             _random = random;
         }
 
-        public Dart ChooseTarget(GameState state, int participantIndex)
+        public Dart ChooseTarget(GameState state, int participantIndex) => state.CurrentLeg switch
         {
-            if (state.CurrentLeg is not X01LegState x01)
+            X01LegState x01 => ChooseX01Target(state, x01, participantIndex),
+            CricketLegState cricket => ChooseCricketTarget(cricket, participantIndex),
+            AroundTheClockLegState clock => clock.GetTarget(participantIndex) == Dart.BullSegment
+                ? Dart.OuterBull
+                : Dart.S(clock.GetTarget(participantIndex)),
+            Bobs27LegState bobs => bobs.GetTarget(participantIndex),
+            SegmentTrainingLegState segment => segment.Target,
+            _ => Dart.T(20)
+        };
+
+        /// <summary>Cricket: erst eigene offene Ziele (20 → Bull), dann punkten, wo ein Gegner noch offen ist.</summary>
+        private static Dart ChooseCricketTarget(CricketLegState state, int participantIndex)
+        {
+            static Dart Aim(int target) => target == Dart.BullSegment ? Dart.Bullseye : Dart.T(target);
+
+            foreach (var target in CricketLegState.Targets)
             {
-                return Dart.T(20);
+                if (!state.IsClosed(participantIndex, target))
+                {
+                    return Aim(target);
+                }
             }
 
+            foreach (var target in CricketLegState.Targets)
+            {
+                if (Enumerable.Range(0, state.ParticipantCount).Any(i => i != participantIndex && !state.IsClosed(i, target)))
+                {
+                    return Aim(target);
+                }
+            }
+
+            return Dart.T(20);
+        }
+
+        private static Dart ChooseX01Target(GameState state, X01LegState x01, int participantIndex)
+        {
             if (state.Suggestions.Count > 0)
             {
                 return state.Suggestions[0].Darts[0];

@@ -12,6 +12,8 @@ namespace Shared.Models.External.Game
         public long Version { get; set; }
 
         public X01SettingsDto? X01 { get; set; }
+        public CricketSettingsDto? Cricket { get; set; }
+        public SegmentTrainingSettingsDto? SegmentTraining { get; set; }
 
         public IReadOnlyList<ParticipantStateDto> Participants { get; set; } = [];
 
@@ -46,6 +48,27 @@ namespace Shared.Models.External.Game
 
         /// <summary>X01: Restpunkte im aktuellen Leg.</summary>
         public int? Remaining { get; set; }
+
+        /// <summary>Cricket: Punkte · Bob's 27: Stand · Segment-Training: Treffer.</summary>
+        public int? Score { get; set; }
+
+        /// <summary>Around the Clock / Bob's 27: aktuelles Ziel, z. B. "7", "D12", "Bull".</summary>
+        public string? Target { get; set; }
+
+        /// <summary>Around the Clock / Bob's 27: Anzahl geschaffter Ziele.</summary>
+        public int? Progress { get; set; }
+
+        /// <summary>Cricket: Marks (0–3) je Ziel ("20" … "15", "Bull").</summary>
+        public IReadOnlyDictionary<string, int>? CricketMarks { get; set; }
+
+        /// <summary>Segment-Training: verbleibende Darts.</summary>
+        public int? DartsRemaining { get; set; }
+
+        /// <summary>Segment-Training: Trefferquote in Prozent.</summary>
+        public decimal? HitRate { get; set; }
+
+        /// <summary>Im aktuellen Leg fertig (Trainingsmodi).</summary>
+        public bool IsFinished { get; set; }
     }
 
     public class LegDto

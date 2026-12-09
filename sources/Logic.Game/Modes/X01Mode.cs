@@ -46,6 +46,9 @@ namespace Logic.Game.Modes
             return new DartOutcome(dart.Score, IsBust: false, IsLegWon: after == 0);
         }
 
+        public int GetLegWinner(LegState leg, IReadOnlyList<ParticipantInfo> participants)
+            => throw new InvalidOperationException("X01-Legs enden nur durch Checkout.");
+
         public IReadOnlyList<CheckoutRoute> GetSuggestions(LegState leg, int participantIndex, int dartsLeft)
             => CheckoutCalculator.GetRoutes(((X01LegState)leg).GetRemaining(participantIndex), dartsLeft, _settings.OutMode);
     }

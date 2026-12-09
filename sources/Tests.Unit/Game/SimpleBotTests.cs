@@ -85,5 +85,26 @@ namespace Tests.Unit.Game
             // Höchstes Single, das ein gerades Double (≤ 40) übrig lässt: 41 - 19 = 22 (D11)
             Assert.Equal(Dart.S(19), bot.ChooseTarget(game.State, 0));
         }
+
+        [Fact]
+        public void ChooseTarget_Cricket_ClosesFromTwentyDown()
+        {
+            var game = new GameDriver(new CricketSettings());
+            var bot = new SimpleBot(new SeededRandomProvider(1));
+            Assert.Equal(Dart.T(20), bot.ChooseTarget(game.State, 0));
+
+            game.Throws("T20");
+            Assert.Equal(Dart.T(19), bot.ChooseTarget(game.State, 0));
+        }
+
+        [Fact]
+        public void ChooseTarget_TrainingModes_AimAtRequiredTarget()
+        {
+            var bot = new SimpleBot(new SeededRandomProvider(1));
+
+            Assert.Equal(Dart.S(1), bot.ChooseTarget(new GameDriver(new AroundTheClockSettings()).State, 0));
+            Assert.Equal(Dart.D(1), bot.ChooseTarget(new GameDriver(new Bobs27Settings()).State, 0));
+            Assert.Equal(Dart.T(19), bot.ChooseTarget(new GameDriver(new SegmentTrainingSettings { Target = Dart.T(19), DartCount = 9 }).State, 0));
+        }
     }
 }

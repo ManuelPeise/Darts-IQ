@@ -18,5 +18,8 @@ namespace Shared.Interfaces.Logic.Game
         DartOutcome ApplyDart(LegState leg, int participantIndex, Dart dart);
 
         IReadOnlyList<CheckoutRoute> GetSuggestions(LegState leg, int participantIndex, int dartsLeft);
+
+        /// <summary>Gewinner, wenn alle Spieler fertig sind (nur Modi mit <c>IsParticipantFinished</c>).</summary>
+        int GetLegWinner(LegState leg, IReadOnlyList<ParticipantInfo> participants);
     }
 }

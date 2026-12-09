@@ -51,6 +51,12 @@ Stand: 09.12.2026 · Grundlage für die Etappen ab `feature/#09`.
 - Leg gewonnen, wer alle Ziele geschlossen hat **und** mindestens so viele Punkte hat wie jeder Gegner.
 - Match-Format wie X01 (First to x Legs).
 
+### Trainingsmodi (Around the Clock, Bob's 27, Segment-Training) – gemeinsam
+
+- Genau **ein Durchgang** (intern ein Leg, `LegsToWin = 1`). Mehrere Spieler wechseln sich pro Aufnahme ab.
+- Wer fertig ist (`IsParticipantFinished`), wird übersprungen. Sind alle fertig, bestimmt der Modus den Gewinner.
+- Around the Clock ist ein Rennen: wer zuerst Bull trifft, gewinnt sofort.
+
 ### Around the Clock
 
 - Ziele der Reihe nach **1 → 20 → Bull**. Single, Double und Triple des aktuellen Ziels zählen gleichermaßen
@@ -63,13 +69,14 @@ Stand: 09.12.2026 · Grundlage für die Etappen ab `feature/#09`.
 - Start mit **27 Punkten**. Ziele der Reihe nach **D1 → D20 → Bull (Bullseye)**, je **3 Darts**.
 - Jeder Treffer auf das Ziel-Double: **+ Wert des Doubles** (D1 = 2 … D20 = 40, Bullseye = 50).
 - Kein Treffer in den 3 Darts: **− Wert des Doubles**.
-- Fällt der Stand **unter 0**, endet das Spiel. Ergebnis: Endstand bzw. erreichtes Ziel.
+- Fällt der Stand **unter 0**, ist der Spieler fertig. Gewinner: wer alle Ziele geschafft hat, dann höchster Stand,
+  dann weitestes Ziel (bei Gleichstand der Erste in der Wurfreihenfolge).
 
 ### Segment-Training
 
 - **Ein Ziel** (z. B. `D16`, `T20`, `S5`, Outer Bull, Bullseye) und **feste Anzahl Darts** (Vielfaches von 3).
 - Treffer = exakt das Ziel (Segment **und** Faktor).
-- Ergebnis: Trefferquote, Verlauf über die Darts.
+- Ergebnis: Trefferquote, Verlauf über die Darts. Gewinner bei mehreren Spielern: meiste Treffer.
 
 ## Einfacher Bot
 

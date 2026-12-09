@@ -354,5 +354,42 @@ namespace Tests.Unit.Game
             Assert.Equal(ThrowStatusEnum.Conflict, retry.Status);
             Assert.Equal(7, game.Darts.Count);
         }
+
+        [Fact]
+        public async Task Create_SegmentTraining_MapsModeSpecificState()
+        {
+            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g =>
+            {
+                g.Id = GameId;
+                foreach (var participant in g.Participants)
+                {
+                    participant.Id = 10 + participant.Order;
+                }
+            }), Arg.Any<CancellationToken>());
+
+            var dto = await _sut.CreateGameAsync(OwnerId, new CreateGameRequest
+            {
+                Mode = GameModeEnum.SegmentTraining,
+                SegmentTraining = new SegmentTrainingSettingsDto { TargetSegment = 20, TargetMultiplier = 3, DartCount = 30 },
+                Participants = [Guest("Tom")]
+            });
+
+            Assert.Equal(20, dto.SegmentTraining!.TargetSegment);
+            Assert.Equal(30, dto.Participants[0].DartsRemaining);
+            Assert.Equal(0, dto.Participants[0].Score);
+            Assert.Null(dto.Participants[0].Remaining);
+        }
+
+        [Fact]
+        public async Task Create_ModeWithoutRequiredSettings_IsInvalid()
+        {
+            var ex = await Assert.ThrowsAsync<GameException>(() => _sut.CreateGameAsync(OwnerId, new CreateGameRequest
+            {
+                Mode = GameModeEnum.Cricket,
+                Participants = [Guest("Tom")]
+            }));
+
+            Assert.Equal(GameErrorTypeEnum.InvalidSetup, ex.ErrorType);
+        }
     }
 }

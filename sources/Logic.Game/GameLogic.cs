@@ -280,21 +280,20 @@ namespace Logic.Game
 
         private static GameSettings BuildSettings(CreateGameRequest request)
         {
-            if (request.Mode != GameModeEnum.X01)
+            GameSettings settings = request.Mode switch
             {
-                throw Invalid($"Spielmodus {request.Mode} ist noch nicht verfügbar.");
-            }
-
-            if (request.X01 == null)
-            {
-                throw Invalid("X01-Einstellungen fehlen.");
-            }
-
-            var settings = new X01Settings
-            {
-                StartScore = request.X01.StartScore,
-                OutMode = request.X01.OutMode,
-                LegsToWin = request.X01.LegsToWin
+                GameModeEnum.X01 => request.X01 is { } x01
+                    ? new X01Settings { StartScore = x01.StartScore, OutMode = x01.OutMode, LegsToWin = x01.LegsToWin }
+                    : throw Invalid("X01-Einstellungen fehlen."),
+                GameModeEnum.Cricket => request.Cricket is { } cricket
+                    ? new CricketSettings { LegsToWin = cricket.LegsToWin }
+                    : throw Invalid("Cricket-Einstellungen fehlen."),
+                GameModeEnum.AroundTheClock => new AroundTheClockSettings(),
+                GameModeEnum.Bobs27 => new Bobs27Settings(),
+                GameModeEnum.SegmentTraining => request.SegmentTraining is { } segment
+                    ? new SegmentTrainingSettings { Target = new Dart(segment.TargetSegment, segment.TargetMultiplier), DartCount = segment.DartCount }
+                    : throw Invalid("Einstellungen für das Segment-Training fehlen."),
+                _ => throw Invalid($"Spielmodus {request.Mode} ist nicht verfügbar.")
             };
 
             var errors = settings.Validate();
@@ -384,8 +383,7 @@ namespace Logic.Game
         private static GameStateDto ToDto(GameEntity game, GameState state)
         {
             var participants = game.Participants.OrderBy(p => p.Order).ToList();
-            var x01Leg = state.CurrentLeg as X01LegState;
-            var x01 = state.Setup.Settings as X01Settings;
+            var settings = state.Setup.Settings;
 
             return new GameStateDto
             {
@@ -393,17 +391,12 @@ namespace Logic.Game
                 Mode = game.Mode,
                 Status = state.IsFinished ? GameStatusEnum.Finished : GameStatusEnum.InProgress,
                 Version = state.Version,
-                X01 = x01 == null ? null : new X01SettingsDto { StartScore = x01.StartScore, OutMode = x01.OutMode, LegsToWin = x01.LegsToWin },
-                Participants = participants.Select((p, i) => new ParticipantStateDto
-                {
-                    Id = p.Id,
-                    Name = NameOf(p),
-                    Type = p.Type,
-                    UserId = p.UserId,
-                    BotLevel = p.BotLevel,
-                    LegsWon = state.LegsWon.GetValueOrDefault(p.Id),
-                    Remaining = x01Leg?.GetRemaining(i)
-                }).ToList(),
+                X01 = settings is X01Settings x01 ? new X01SettingsDto { StartScore = x01.StartScore, OutMode = x01.OutMode, LegsToWin = x01.LegsToWin } : null,
+                Cricket = settings is CricketSettings cricket ? new CricketSettingsDto { LegsToWin = cricket.LegsToWin } : null,
+                SegmentTraining = settings is SegmentTrainingSettings segment
+                    ? new SegmentTrainingSettingsDto { TargetSegment = segment.Target.Segment, TargetMultiplier = segment.Target.Multiplier, DartCount = segment.DartCount }
+                    : null,
+                Participants = participants.Select((p, i) => ToParticipantDto(p, i, state)).ToList(),
                 CurrentLegNumber = state.CurrentLegNumber,
                 CurrentParticipantId = state.CurrentParticipantId,
                 DartsInCurrentTurn = state.DartsInCurrentTurn,
@@ -430,6 +423,53 @@ namespace Logic.Game
                 StartedAt = game.CreatedAt,
                 FinishedAt = game.FinishedAt
             };
+        }
+
+        private static ParticipantStateDto ToParticipantDto(GameParticipantEntity participant, int index, GameState state)
+        {
+            var dto = new ParticipantStateDto
+            {
+                Id = participant.Id,
+                Name = NameOf(participant),
+                Type = participant.Type,
+                UserId = participant.UserId,
+                BotLevel = participant.BotLevel,
+                LegsWon = state.LegsWon.GetValueOrDefault(participant.Id),
+                IsFinished = state.FinishedInCurrentLeg.Contains(participant.Id)
+            };
+
+            switch (state.CurrentLeg)
+            {
+                case X01LegState x01:
+                    dto.Remaining = x01.GetRemaining(index);
+                    break;
+
+                case CricketLegState cricket:
+                    dto.Score = cricket.GetPoints(index);
+                    dto.CricketMarks = CricketLegState.Targets.ToDictionary(
+                        t => t == Dart.BullSegment ? "Bull" : t.ToString(),
+                        t => cricket.GetMarks(index, t));
+                    break;
+
+                case AroundTheClockLegState clock:
+                    dto.Target = clock.GetTarget(index) == Dart.BullSegment ? "Bull" : clock.GetTarget(index).ToString();
+                    dto.Progress = clock.GetProgress(index);
+                    break;
+
+                case Bobs27LegState bobs:
+                    dto.Score = bobs.GetScore(index);
+                    dto.Target = bobs.GetTarget(index).ToString();
+                    dto.Progress = bobs.GetProgress(index);
+                    break;
+
+                case SegmentTrainingLegState segment:
+                    dto.Score = segment.GetHits(index);
+                    dto.DartsRemaining = segment.GetDartsRemaining(index);
+                    dto.HitRate = segment.GetHitRate(index);
+                    break;
+            }
+
+            return dto;
         }
 
         private static DartDto ToDto(Dart dart) => new()

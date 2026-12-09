@@ -28,6 +28,7 @@ namespace Logic.Game.Engine
             TurnBuilder? turn = null;
             var turnNumber = 0;
             int? winnerIndex = null;
+            var finishedInLeg = new bool[count];
 
             foreach (var recorded in log.ActiveDarts)
             {
@@ -56,32 +57,56 @@ namespace Logic.Game.Engine
                 var outcome = mode.ApplyDart(leg, current, recorded.Dart);
                 turn.Darts.Add(new ThrownDart(recorded.Sequence, recorded.Dart, outcome.Points));
 
+                int? legWinner = null;
+
                 if (outcome.IsLegWon)
                 {
                     turn.IsComplete = true;
                     turn = null;
-                    legs[legIndex].WinnerParticipantId = participants[current].Id;
-                    legsWon[current]++;
+                    legWinner = current;
+                }
+                else if (outcome.IsParticipantFinished)
+                {
+                    turn.IsComplete = true;
+                    turn = null;
+                    finishedInLeg[current] = true;
 
-                    if (legsWon[current] >= setup.Settings.LegsToWin)
+                    if (finishedInLeg.All(f => f))
                     {
-                        winnerIndex = current;
-                        continue;
+                        legWinner = mode.GetLegWinner(leg, participants);
                     }
-
-                    // Neues Leg: Anwurf wechselt reihum.
-                    legIndex++;
-                    turnNumber = 0;
-                    current = (setup.StartingParticipantIndex + legIndex) % count;
-                    leg = StartLeg(mode, setup, legs, legIndex, current);
+                    else
+                    {
+                        current = NextUnfinished(current, finishedInLeg);
+                        mode.BeginTurn(leg, current);
+                    }
                 }
                 else if (outcome.IsBust || turn.Darts.Count == DartsPerTurn)
                 {
                     turn.IsBust = outcome.IsBust;
                     turn.IsComplete = true;
                     turn = null;
-                    current = (current + 1) % count;
+                    current = NextUnfinished(current, finishedInLeg);
                     mode.BeginTurn(leg, current);
+                }
+
+                if (legWinner is { } legWinnerIndex)
+                {
+                    legs[legIndex].WinnerParticipantId = participants[legWinnerIndex].Id;
+                    legsWon[legWinnerIndex]++;
+
+                    if (legsWon[legWinnerIndex] >= setup.Settings.LegsToWin)
+                    {
+                        winnerIndex = legWinnerIndex;
+                        continue;
+                    }
+
+                    // Neues Leg: Anwurf wechselt reihum.
+                    legIndex++;
+                    turnNumber = 0;
+                    Array.Clear(finishedInLeg);
+                    current = (setup.StartingParticipantIndex + legIndex) % count;
+                    leg = StartLeg(mode, setup, legs, legIndex, current);
                 }
             }
 
@@ -98,6 +123,7 @@ namespace Logic.Game.Engine
                 CurrentParticipantId = finished ? null : participants[current].Id,
                 DartsInCurrentTurn = finished ? 0 : dartsInTurn,
                 WinnerParticipantId = finished ? participants[winnerIndex!.Value].Id : null,
+                FinishedInCurrentLeg = participants.Where((p, i) => finishedInLeg[i]).Select(p => p.Id).ToList(),
                 CurrentLeg = leg,
                 Suggestions = finished ? [] : mode.GetSuggestions(leg, current, DartsPerTurn - dartsInTurn),
                 LastActiveSequence = log.LastActiveSequence,
@@ -105,6 +131,21 @@ namespace Logic.Game.Engine
                 CanUndo = log.LastActiveSequence > log.LockedThroughSequence,
                 CanRedo = ThrowEngine.FindRedoCandidate(log) != null
             };
+        }
+
+        /// <summary>Nächster Spieler, der im Leg noch nicht fertig ist.</summary>
+        private static int NextUnfinished(int current, bool[] finished)
+        {
+            for (var step = 1; step <= finished.Length; step++)
+            {
+                var candidate = (current + step) % finished.Length;
+                if (!finished[candidate])
+                {
+                    return candidate;
+                }
+            }
+
+            return current;
         }
 
         private static LegState StartLeg(IGameMode mode, GameSetup setup, List<LegBuilder> legs, int legIndex, int starter)

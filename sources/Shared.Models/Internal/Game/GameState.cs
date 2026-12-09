@@ -19,6 +19,9 @@
 
         public required long? WinnerParticipantId { get; init; }
 
+        /// <summary>Spieler, die im aktuellen Leg bereits fertig sind (Trainingsmodi).</summary>
+        public required IReadOnlyList<long> FinishedInCurrentLeg { get; init; }
+
         /// <summary>Modus-spezifischer Stand des aktuellen Legs (z. B. <see cref="X01LegState"/>).</summary>
         public required LegState CurrentLeg { get; init; }
 

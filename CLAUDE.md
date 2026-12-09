@@ -20,7 +20,7 @@ Darts-IQ/
 |---|---|---|
 | 01 Web | `Web.Api` | Startprojekt: DI-Verdrahtung (`Bundles/`), appsettings, `HttpContextCurrentUserProvider`, `.http`-Dateien |
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
-| 03 Logic | `Logic.Game` | Spiele: `GameLogic` (API-Fassade, Speichern, Leg-Statistiken), `Engine/ThrowEngine` (Erfassung, Idempotenz, Version, Undo/Redo, Replay), `Modes/` (X01, Checkout-Rechner), `Bots/SimpleBot`, `Stats/`, `Settings/` |
+| 03 Logic | `Logic.Game` | Spiele: `GameLogic` (API-Fassade, Speichern, Leg-Statistiken), `Engine/ThrowEngine` (Erfassung, Idempotenz, Version, Undo/Redo, Replay), `Modes/` (X01, Cricket, Around the Clock, Bob's 27, Segment-Training, Checkout-Rechner), `Bots/SimpleBot`, `Stats/`, `Settings/` |
 | 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Images/SkiaImageProcessor` (SkiaSharp, MIT) |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
 | 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild und Sichtbarkeit (`ProfileVisibilityRules`); Admin-Benutzerverwaltung (`AdminLogic`), erster Admin beim Start (`AdminSeeder`) |
