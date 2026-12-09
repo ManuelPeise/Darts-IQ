@@ -20,13 +20,14 @@ Darts-IQ/
 |---|---|---|
 | 01 Web | `Web.Api` | Startprojekt: DI-Verdrahtung (`Bundles/`), appsettings, `HttpContextCurrentUserProvider`, `.http`-Dateien |
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
+| 03 Logic | `Logic.Game` | Spiel-Engine ohne DB (nur Implementierungen): `Engine/ThrowEngine` (Erfassung, Idempotenz, Version, Undo/Redo, Replay), `Modes/` (X01, Checkout-Rechner) |
 | 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Images/SkiaImageProcessor` (SkiaSharp, MIT) |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
 | 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild und Sichtbarkeit (`ProfileVisibilityRules`); Admin-Benutzerverwaltung (`AdminLogic`), erster Admin beim Start (`AdminSeeder`) |
 | 04 Data | `Data.Database` | `DartIqContext`, Repositories, `UnitOfWork`, Migrations |
 | 05 Shared | `Shared.Enums` | Enums (`*Enum`) und Enum-Erweiterungen |
-| 05 Shared | `Shared.Models` | `Entities/` (EF-Entities), `External/` (DTOs der API), `Internal/` (interne Modelle, Exceptions) |
-| 05 Shared | `Shared.Interfaces` | **Alle** Interfaces: `Data/` (Repositories, UoW), `Logic/<Bereich>/`, `Services/` |
+| 05 Shared | `Shared.Models` | `Entities/` (EF-Entities), `External/` (DTOs der API), `Internal/` (interne Modelle, Exceptions; `Internal/Game/` = Engine-Modelle) |
+| 05 Shared | `Shared.Interfaces` | **Alle** Interfaces: `Data/` (Repositories, UoW), `Logic/<Bereich>/` (z. B. `Logic/Game/`), `Services/` |
 | 06 Tests | `Tests.Unit` | xUnit + NSubstitute; Logik gegen gemockte `IUnitOfWork`/Repositories (`TestHelpers/FakeUnitOfWork`) |
 
 Regeln:
@@ -34,6 +35,7 @@ Regeln:
 - `Data.Database` ist die einzige Stelle mit EF Core / MySQL.
 - Nur `Web.Api` referenziert alles und registriert die Implementierungen per DI.
 - Neuer fachlicher Bereich = neues Projekt `Logic.<Bereich>` + Interfaces unter `Shared.Interfaces/Logic/<Bereich>/`.
+- **Ohne Ausnahme:** Alle Interfaces liegen in `Shared.Interfaces`, alle Modelle in `Shared.Models` (auch engine-interne wie `IThrowEngine`/`IGameMode` bzw. `Shared.Models/Internal/Game`). `Logic.*`-Projekte enthalten nur Implementierungen.
 - Neue Projekte in `Darts-IQ.slnx` im passenden Ordner eintragen.
 
 ## Konventionen

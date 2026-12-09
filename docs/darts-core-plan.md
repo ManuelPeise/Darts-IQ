@@ -82,11 +82,11 @@ Stand: 09.12.2026 · Grundlage für die Etappen ab `feature/#09`.
 ## Datenmodell (Entwurf)
 
 ```
-Game            Mode, Settings (JSON je Modus), Status, Kind (Solo/Local/Online), StartedAt, FinishedAt
+Game            Mode, Settings (JSON je Modus), Status, Kind (Solo/Local/Online), Version, StartedAt, FinishedAt
  ├─ Participant Order, Type (User/Guest/Bot), UserId?, GuestName?, BotLevel?
  └─ Leg         LegNo, StarterParticipantId, WinnerParticipantId?
      └─ Turn    ParticipantId, TurnNo, IsBust
-         └─ Dart    ThrowId, Sequence, DartNo (1–3), Segment (0–20, 25), Multiplier (1–3), RevokedAt?, RevokedBy?
+         └─ Dart    ThrowId, Sequence, ParticipantId, Segment (0–20, 25), Multiplier (1–3), StartsTurn, RevokedAtVersion?, RevokedBy?
 PlayerLegStats  je registriertem Spieler und Leg: Darts, Punkte, First-9, Checkout-Versuche/-Treffer,
                 180 / 140+ / 100+, höchstes Finish – beim Leg-Ende geschrieben (schnelle Auswertungen)
 ```
@@ -114,8 +114,8 @@ Client / Bot ──► Throw-Engine ──► Spielmodus (X01, Cricket, …) ─
      Eine Aufnahme endet nur nach 3 Darts, Bust oder Leg-/Spielende.
 2. **Idempotenz** – jeder Wurf trägt eine vom Client erzeugte `ThrowId` (GUID). Wiederholte Übertragung derselben
    `ThrowId` liefert das ursprüngliche Ergebnis, der Dart wird nicht doppelt gezählt.
-3. **Reihenfolge & Konflikte** – fortlaufende `Sequence` pro Spiel. Der Client sendet `ExpectedSequence`;
-   weicht sie ab (z. B. zwei Geräte gleichzeitig), wird mit `Conflict` + aktuellem Stand geantwortet (API: 409).
+3. **Reihenfolge & Konflikte** – fortlaufende `Sequence` pro Dart; `Version` pro Spiel (erhöht bei jedem Wurf,
+   Undo und Redo). Der Client sendet `ExpectedVersion`; weicht sie ab (z. B. zwei Geräte gleichzeitig), wird mit `Conflict` + aktuellem Stand geantwortet (API: 409).
    DB: eindeutiger Index auf `(GameId, Sequence)` und `(GameId, ThrowId)`.
 4. **Append-only + Undo/Redo**
    - Darts werden nie geändert oder gelöscht. Undo markiert den letzten gültigen Dart als zurückgenommen
@@ -135,10 +135,11 @@ Client / Bot ──► Throw-Engine ──► Spielmodus (X01, Cricket, …) ─
 ```csharp
 public interface IThrowEngine
 {
-    ThrowResult Submit(GameState state, ThrowCommand command); // ThrowId, ParticipantId, ExpectedSequence, Segment, Multiplier
-    ThrowResult Undo(GameState state, UndoCommand command);    // ExpectedSequence
-    ThrowResult Redo(GameState state, RedoCommand command);    // ExpectedSequence
-    GameState Replay(GameSettings settings, IEnumerable<RecordedDart> darts);
+    // Rein funktional: bekommt Setup + bisheriges Log, liefert neues Log + neuen Stand. Speichert nichts.
+    GameState Replay(GameSetup setup, ThrowLog log);
+    ThrowResult Submit(GameSetup setup, ThrowLog log, ThrowCommand command); // ThrowId, ParticipantId, ExpectedVersion, Segment, Multiplier
+    ThrowResult Undo(GameSetup setup, ThrowLog log, UndoCommand command);    // ExpectedVersion
+    ThrowResult Redo(GameSetup setup, ThrowLog log, RedoCommand command);    // ExpectedVersion
 }
 
 // ThrowResult.Status: Accepted | Duplicate | Rejected (mit Grund) | Conflict (mit aktuellem Stand)
@@ -147,7 +148,13 @@ public interface IThrowEngine
 
 ### Ablehnungsgründe (Auszug)
 
-`InvalidDart`, `NotYourTurn`, `TurnComplete`, `GameFinished`, `NothingToUndo`, `TurnLocked`, `NothingToRedo`.
+`InvalidDart`, `UnknownParticipant`, `NotYourTurn`, `GameFinished`, `NothingToUndo`, `TurnLocked`, `NothingToRedo`.
+
+### Umsetzung (Etappe 1)
+
+- Gesperrt ist alles bis zur `Sequence` vor dem jüngsten Dart mit `StartsTurn` (auch wenn dieser zurückgenommen wurde).
+- Redo stellt den zuletzt zurückgenommenen Dart wieder her (`RevokedAtVersion`), aber nur, wenn danach kein neuer Dart geworfen wurde.
+- Der Spielstand wird bei jeder Änderung vollständig aus dem Log neu aufgebaut (ein Match hat wenige hundert Darts).
 
 ## Engine (`Logic.Game`)
 
