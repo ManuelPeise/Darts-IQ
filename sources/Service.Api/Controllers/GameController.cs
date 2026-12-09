@@ -83,6 +83,15 @@ namespace Service.Api.Controllers
         public Task<IActionResult> Forfeit(long gameId, CancellationToken ct)
             => WithUser(async userId => Ok(await _gameLogic.ForfeitAsync(userId, gameId, ct)));
 
+        /// <summary>Online: Sieg beanspruchen, wenn der Gegner am Zug ist und mindestens 5 Minuten getrennt war.</summary>
+        [HttpPost("{gameId:long}")]
+        [ProducesResponseType<GameStateDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public Task<IActionResult> ClaimTimeoutWin(long gameId, CancellationToken ct)
+            => WithUser(async userId => Ok(await _gameLogic.ClaimTimeoutWinAsync(userId, gameId, ct)));
+
         private IActionResult ToActionResult(ThrowResponseDto response) => response.Status switch
         {
             ThrowStatusEnum.Accepted or ThrowStatusEnum.Duplicate => Ok(response),

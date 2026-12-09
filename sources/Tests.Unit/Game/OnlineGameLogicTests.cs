@@ -4,6 +4,7 @@ using Logic.Game.Settings;
 using Logic.Game.Stats;
 using Shared.Enums;
 using Shared.Interfaces.Logic.Game;
+using Shared.Interfaces.Services;
 using Shared.Models.Entities.Game;
 using Shared.Models.External.Game;
 using Shared.Models.Internal.Game;
@@ -20,12 +21,17 @@ namespace Tests.Unit.Game
         private const long HostParticipant = 20;
         private const long GuestParticipant = 21;
 
+        private static readonly DateTimeOffset Start = new(2026, 12, 9, 21, 0, 0, TimeSpan.Zero);
+
         private readonly FakeUnitOfWork _uow = new();
+        private readonly IGameNotifier Notifier = Substitute.For<IGameNotifier>();
+        private readonly IPresenceTracker Presence = Substitute.For<IPresenceTracker>();
+        private readonly FixedTimeProvider Time = new(Start);
         private readonly GameLogic _sut;
 
         public OnlineGameLogicTests()
         {
-            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), Substitute.For<IBotPlayer>(), new X01StatsCalculator());
+            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), Substitute.For<IBotPlayer>(), new X01StatsCalculator(), Notifier, Presence, Time);
         }
 
         private GameEntity GivenGame(GameKindEnum kind = GameKindEnum.Online)
@@ -118,6 +124,63 @@ namespace Tests.Unit.Game
 
             var ex = await Assert.ThrowsAsync<GameException>(() => Throw(game, HostId, HostParticipant));
             Assert.Equal(GameErrorTypeEnum.GameOver, ex.ErrorType);
+        }
+
+        [Fact]
+        public async Task Throw_Online_NotifiesGameAndBothPlayers()
+        {
+            var game = GivenGame();
+
+            await Throw(game, HostId, HostParticipant);
+
+            await Notifier.Received(1).GameChangedAsync(Arg.Is<GameStateDto>(s => s.GameId == GameId && s.Version == 1), Arg.Any<CancellationToken>());
+            await Notifier.Received(1).OnlineChangedAsync(
+                Arg.Is<IEnumerable<long>>(ids => ids.SequenceEqual(new[] { HostId, GuestId })),
+                Arg.Any<long?>(), GameId, Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task ClaimTimeout_OpponentAtTurnLongEnoughOffline_Wins()
+        {
+            var game = GivenGame();
+            await Throw(game, HostId, HostParticipant);
+            await Throw(game, HostId, HostParticipant);
+            await Throw(game, HostId, HostParticipant); // Gast ist am Zug
+            Presence.OfflineSince(GuestId).Returns(Start.UtcDateTime - GameLogic.DisconnectTimeout);
+
+            var dto = await _sut.ClaimTimeoutWinAsync(HostId, GameId);
+
+            Assert.Equal(GameEndReasonEnum.Timeout, dto.EndReason);
+            Assert.Equal(HostParticipant, dto.WinnerParticipantId);
+        }
+
+        [Fact]
+        public async Task ClaimTimeout_TooEarlyOrOpponentOnline_ThrowsNotAllowed()
+        {
+            var game = GivenGame();
+            await Throw(game, HostId, HostParticipant);
+            await Throw(game, HostId, HostParticipant);
+            await Throw(game, HostId, HostParticipant);
+
+            Presence.OfflineSince(GuestId).Returns((DateTime?)null);
+            var online = await Assert.ThrowsAsync<GameException>(() => _sut.ClaimTimeoutWinAsync(HostId, GameId));
+
+            Presence.OfflineSince(GuestId).Returns(Start.UtcDateTime.AddMinutes(-4));
+            var tooEarly = await Assert.ThrowsAsync<GameException>(() => _sut.ClaimTimeoutWinAsync(HostId, GameId));
+
+            Assert.Equal(GameErrorTypeEnum.NotAllowed, online.ErrorType);
+            Assert.Equal(GameErrorTypeEnum.NotAllowed, tooEarly.ErrorType);
+        }
+
+        [Fact]
+        public async Task ClaimTimeout_WhenIAmAtTurn_ThrowsNotAllowed()
+        {
+            GivenGame();
+            Presence.OfflineSince(GuestId).Returns(Start.UtcDateTime.AddHours(-1));
+
+            var ex = await Assert.ThrowsAsync<GameException>(() => _sut.ClaimTimeoutWinAsync(HostId, GameId));
+
+            Assert.Equal(GameErrorTypeEnum.NotAllowed, ex.ErrorType);
         }
 
         [Fact]

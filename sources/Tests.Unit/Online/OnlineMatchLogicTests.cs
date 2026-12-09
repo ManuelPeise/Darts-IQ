@@ -1,6 +1,7 @@
 ﻿using Logic.Online;
 using Shared.Enums;
 using Shared.Interfaces.Logic.Game;
+using Shared.Interfaces.Services;
 using Shared.Models.Entities.Online;
 using Shared.Models.Entities.User;
 using Shared.Models.External.Game;
@@ -26,12 +27,13 @@ namespace Tests.Unit.Online
         private readonly IGameLogic _gameLogic = Substitute.For<IGameLogic>();
         private readonly IGameStateProvider _stateProvider = Substitute.For<IGameStateProvider>();
         private readonly FixedTimeProvider _time = new(Start);
+        private readonly IGameNotifier _notifier = Substitute.For<IGameNotifier>();
         private readonly OnlineMatchLogic _sut;
         private OnlineGameSetup? _createdGame;
 
         public OnlineMatchLogicTests()
         {
-            _sut = new OnlineMatchLogic(_uow.UnitOfWork, _gameLogic, _stateProvider, new SeededRandomProvider(1), _time);
+            _sut = new OnlineMatchLogic(_uow.UnitOfWork, _gameLogic, _stateProvider, new SeededRandomProvider(1), _time, _notifier);
 
             foreach (var (id, name) in new[] { (HostId, "host"), (GuestId, "guest"), (OtherId, "other") })
             {
@@ -163,6 +165,19 @@ namespace Tests.Unit.Online
             Assert.Equal(0, _createdGame.StartingParticipantIndex);
             Assert.Equal(301, _createdGame.X01!.StartScore);
             await _uow.UnitOfWork.Received(1).CommitTransactionAsync(Arg.Any<CancellationToken>());
+            await _notifier.Received(1).OnlineChangedAsync(
+                Arg.Is<IEnumerable<long>>(ids => ids.OrderBy(i => i).SequenceEqual(new[] { HostId, GuestId })),
+                MatchId, GameId, Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task Create_WithInvite_NotifiesInvitee()
+        {
+            await _sut.CreateAsync(HostId, X01Request(invite: "guest"));
+
+            await _notifier.Received(1).OnlineChangedAsync(
+                Arg.Is<IEnumerable<long>>(ids => ids.SequenceEqual(new[] { GuestId })),
+                Arg.Any<long?>(), Arg.Any<long?>(), Arg.Any<CancellationToken>());
         }
 
         [Theory]

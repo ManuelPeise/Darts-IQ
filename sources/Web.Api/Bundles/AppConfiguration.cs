@@ -27,6 +27,7 @@ namespace Web.Api.Bundles
             app.UseAuthorization();
 
             app.MapControllers();
+            app.MapHub<Service.Api.Hubs.GameHub>(Service.Api.Hubs.GameHub.Path);
         }
     }
 }

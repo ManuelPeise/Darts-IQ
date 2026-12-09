@@ -20,7 +20,7 @@ Darts-IQ/
 | Ordner (slnx) | Projekt | Inhalt |
 |---|---|---|
 | 01 Web | `Web.Api` | Startprojekt: DI-Verdrahtung (`Bundles/`), appsettings, `HttpContextCurrentUserProvider`, `.http`-Dateien |
-| 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
+| 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails; SignalR `Hubs/GameHub` (`/hubs/game`) + `SignalRGameNotifier` (`IGameNotifier`) |
 | 03 Logic | `Logic.Game` | Spiele: `GameLogic` (API-Fassade, Speichern, Leg-Statistiken), `Engine/ThrowEngine` (Erfassung, Idempotenz, Version, Undo/Redo, Replay), `Modes/` (X01, Cricket, Around the Clock, Bob's 27, Segment-Training, Checkout-Rechner), `Bots/SimpleBot`, `Stats/`, `Settings/` |
 | 03 Logic | `Logic.Online` | `OnlineMatchLogic`: Online-Spiele ausschreiben (Einladung/Lobby), beitreten, Einladungen, abbrechen; startet das Spiel über `IGameLogic.CreateOnlineGameAsync` (Kind = Online). Online-Regeln je Dart (nur eigene Darts, Aufgeben) liegen in `GameLogic` |
 | 03 Logic | `Logic.Statistics` | `StatisticsLogic`: X01-Übersicht/Verlauf (aus `player_leg_stats`), Doppelquoten, Heatmap, Training/Cricket (aus Darts über `IGameStateProvider`) |

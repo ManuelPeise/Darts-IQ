@@ -4,6 +4,7 @@ using Logic.Game.Settings;
 using Logic.Game.Stats;
 using Shared.Enums;
 using Shared.Interfaces.Logic.Game;
+using Shared.Interfaces.Services;
 using Shared.Models.Entities.Game;
 using Shared.Models.Entities.User;
 using Shared.Models.External.Game;
@@ -23,12 +24,15 @@ namespace Tests.Unit.Game
 
         private readonly FakeUnitOfWork _uow = new();
         private readonly IBotPlayer _bot = Substitute.For<IBotPlayer>();
+        private static readonly IGameNotifier Notifier = Substitute.For<IGameNotifier>();
+        private static readonly IPresenceTracker Presence = Substitute.For<IPresenceTracker>();
+        private static readonly TimeProvider Time = TimeProvider.System;
         private readonly GameLogic _sut;
         private readonly List<PlayerLegStatsEntity> _storedStats = [];
 
         public GameLogicTests()
         {
-            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), _bot, new X01StatsCalculator());
+            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), _bot, new X01StatsCalculator(), Notifier, Presence, Time);
 
             _uow.PlayerLegStats.GetByGameAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(_ => _storedStats.ToList());
             _uow.PlayerLegStats.When(r => r.AddAsync(Arg.Any<PlayerLegStatsEntity>(), Arg.Any<CancellationToken>()))

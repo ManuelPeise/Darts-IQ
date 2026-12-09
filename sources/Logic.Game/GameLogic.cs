@@ -3,6 +3,7 @@ using Logic.Shared;
 using Shared.Enums;
 using Shared.Interfaces.Data;
 using Shared.Interfaces.Logic.Game;
+using Shared.Interfaces.Services;
 using Shared.Models.Entities.Game;
 using Shared.Models.External;
 using Shared.Models.External.Game;
@@ -23,14 +24,32 @@ namespace Logic.Game
         private readonly IThrowEngine _engine;
         private readonly IBotPlayer _bot;
         private readonly IGameStatsCalculator _stats;
+        private readonly IGameNotifier _notifier;
+        private readonly IPresenceTracker _presence;
+        private readonly TimeProvider _time;
 
-        public GameLogic(IUnitOfWork unitOfWork, IThrowEngine engine, IBotPlayer bot, IGameStatsCalculator stats)
+        /// <summary>So lange muss der Spieler am Zug getrennt sein, bevor der Gegner den Sieg beanspruchen kann.</summary>
+        public static readonly TimeSpan DisconnectTimeout = TimeSpan.FromMinutes(5);
+
+        public GameLogic(
+            IUnitOfWork unitOfWork,
+            IThrowEngine engine,
+            IBotPlayer bot,
+            IGameStatsCalculator stats,
+            IGameNotifier notifier,
+            IPresenceTracker presence,
+            TimeProvider time)
         {
             _unitOfWork = unitOfWork;
             _engine = engine;
             _bot = bot;
             _stats = stats;
+            _notifier = notifier;
+            _presence = presence;
+            _time = time;
         }
+
+        private DateTime Now => _time.GetUtcNow().UtcDateTime;
 
         // ------------------------------------------------------------------ Anlage
 
@@ -207,10 +226,50 @@ namespace Logic.Game
             var opponent = game.Participants.FirstOrDefault(p => p.Id != me.Id)
                            ?? throw new GameException(GameErrorTypeEnum.NotAllowed, "Kein Gegner vorhanden.");
 
+            return await EndEarlyAsync(game, GameEndReasonEnum.Forfeit, opponent.Id, ct);
+        }
+
+        public async Task<GameStateDto> ClaimTimeoutWinAsync(long userId, long gameId, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(userId, gameId, requireOwner: false, ct);
+
+            if (game.Kind != GameKindEnum.Online)
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed, "Nur bei Online-Spielen möglich.");
+            }
+
+            EnsureNotEndedEarly(game);
+            var state = _engine.Replay(BuildSetup(game), BuildLog(game));
+            if (state.IsFinished)
+            {
+                throw new GameException(GameErrorTypeEnum.GameOver, "Das Spiel ist bereits beendet.");
+            }
+
+            var me = game.Participants.First(p => p.UserId == userId);
+            var atTurn = game.Participants.FirstOrDefault(p => p.Id == state.CurrentParticipantId);
+
+            if (atTurn == null || atTurn.Id == me.Id || atTurn.UserId is not { } opponentUserId)
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed, "Du kannst nur gewinnen, wenn dein Gegner am Zug ist.");
+            }
+
+            var offlineSince = _presence.OfflineSince(opponentUserId);
+            if (offlineSince == null || Now - offlineSince.Value < DisconnectTimeout)
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed,
+                    $"Dein Gegner ist nicht lange genug getrennt (mindestens {DisconnectTimeout.TotalMinutes:0} Minuten).");
+            }
+
+            return await EndEarlyAsync(game, GameEndReasonEnum.Timeout, me.Id, ct);
+        }
+
+        /// <summary>Beendet das Spiel vorzeitig (Aufgabe, Zeitüberschreitung) und benachrichtigt alle.</summary>
+        private async Task<GameStateDto> EndEarlyAsync(GameEntity game, GameEndReasonEnum reason, long winnerParticipantId, CancellationToken ct)
+        {
             game.Status = GameStatusEnum.Finished;
-            game.EndReason = GameEndReasonEnum.Forfeit;
-            game.WinnerParticipantId = opponent.Id;
-            game.FinishedAt = DateTime.UtcNow;
+            game.EndReason = reason;
+            game.WinnerParticipantId = winnerParticipantId;
+            game.FinishedAt = Now;
             // Neue Version: offene Anfragen der Gegenseite laufen in einen Konflikt und laden den Stand neu.
             game.Version++;
 
@@ -223,8 +282,32 @@ namespace Logic.Game
                 throw new GameException(GameErrorTypeEnum.GameOver, "Der Spielstand hat sich geändert. Bitte neu laden.");
             }
 
-            return ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
+            var dto = ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
+            await NotifyAsync(game, dto, ct);
+            return dto;
         }
+
+        /// <summary>Live-Stand an alle Zuschauer des Spiels; bei Online-Spielen zusätzlich Übersicht der Teilnehmer aktualisieren.</summary>
+        private async Task NotifyAsync(GameEntity game, GameStateDto dto, CancellationToken ct)
+        {
+            try
+            {
+                await _notifier.GameChangedAsync(dto, ct);
+
+                if (game.Kind == GameKindEnum.Online)
+                {
+                    var userIds = game.Participants.Where(p => p.UserId != null).Select(p => p.UserId!.Value).ToList();
+                    await _notifier.OnlineChangedAsync(userIds, gameId: game.Id, ct: ct);
+                }
+            }
+            catch
+            {
+                // Benachrichtigungen sind "best effort": Der Wurf ist gespeichert, Clients laden bei Bedarf nach.
+            }
+        }
+
+        public async Task<IReadOnlyList<long>> GetActiveOnlineGameIdsAsync(long userId, CancellationToken ct = default)
+            => (await _unitOfWork.Games.GetActiveOnlineForUserAsync(userId, ct)).Select(g => g.Id).ToList();
 
         public void ValidateOnlineSettings(GameModeEnum mode, X01SettingsDto? x01, CricketSettingsDto? cricket)
         {
@@ -325,7 +408,9 @@ namespace Logic.Game
                 return ToResponse(game, result with { Status = ThrowStatusEnum.Conflict, Log = log, State = _engine.Replay(setup, log), Dart = null });
             }
 
-            return ToResponse(game, result);
+            var response = ToResponse(game, result);
+            await NotifyAsync(game, response.State, ct);
+            return response;
         }
 
         /// <summary>Append-only: neuer Dart wird angehängt, Undo/Redo ändern nur die Rücknahme-Markierung.</summary>

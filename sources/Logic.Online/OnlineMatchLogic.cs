@@ -28,14 +28,22 @@ namespace Logic.Online
         private readonly IGameStateProvider _stateProvider;
         private readonly IRandomProvider _random;
         private readonly TimeProvider _time;
+        private readonly IGameNotifier _notifier;
 
-        public OnlineMatchLogic(IUnitOfWork unitOfWork, IGameLogic gameLogic, IGameStateProvider stateProvider, IRandomProvider random, TimeProvider time)
+        public OnlineMatchLogic(
+            IUnitOfWork unitOfWork,
+            IGameLogic gameLogic,
+            IGameStateProvider stateProvider,
+            IRandomProvider random,
+            TimeProvider time,
+            IGameNotifier notifier)
         {
             _unitOfWork = unitOfWork;
             _gameLogic = gameLogic;
             _stateProvider = stateProvider;
             _random = random;
             _time = time;
+            _notifier = notifier;
         }
 
         private DateTime Now => _time.GetUtcNow().UtcDateTime;
@@ -100,6 +108,7 @@ namespace Logic.Online
             await _unitOfWork.OnlineMatches.AddAsync(match, ct);
             await _unitOfWork.SaveChangesAsync(ct);
 
+            await NotifyAsync(match.Invitations.Select(i => i.ToUserId), match, ct);
             return ToDto(match, userId);
         }
 
@@ -188,6 +197,8 @@ namespace Logic.Online
             invitation.Status = InvitationStatusEnum.Declined;
             invitation.RespondedAt = Now;
             await _unitOfWork.SaveChangesAsync(ct);
+
+            await NotifyAsync([invitation.Match.HostUserId], invitation.Match, ct);
         }
 
         public async Task CancelAsync(long userId, long matchId, CancellationToken ct = default)
@@ -216,6 +227,8 @@ namespace Logic.Online
             {
                 throw new OnlineException(OnlineErrorTypeEnum.MatchNotOpen, "Gerade ist jemand beigetreten – das Spiel startet.");
             }
+
+            await NotifyAsync(match.Invitations.Select(i => i.ToUserId), match, ct);
         }
 
         // ------------------------------------------------------------------ Kern
@@ -284,6 +297,8 @@ namespace Logic.Online
                 throw;
             }
 
+            // Gastgeber, Mitspieler und Eingeladene (deren Einladung jetzt verfallen ist) informieren.
+            await NotifyAsync(match.Players.Select(p => p.UserId).Concat(match.Invitations.Select(i => i.ToUserId)), match, ct);
             return ToDto(match, userId);
         }
 
@@ -307,6 +322,18 @@ namespace Logic.Online
             return invitation != null && invitation.ToUserId == userId
                 ? invitation
                 : throw new OnlineException(OnlineErrorTypeEnum.InvitationNotFound, "Einladung nicht gefunden.");
+        }
+
+        private async Task NotifyAsync(IEnumerable<long> userIds, OnlineMatchEntity match, CancellationToken ct)
+        {
+            try
+            {
+                await _notifier.OnlineChangedAsync(userIds.Distinct().ToList(), match.Id, match.GameId, ct);
+            }
+            catch
+            {
+                // "best effort" – die Clients laden die Übersicht ohnehin beim Öffnen.
+            }
         }
 
         private static OnlineException MatchNotFound() => new(OnlineErrorTypeEnum.MatchNotFound, "Spiel nicht gefunden.");

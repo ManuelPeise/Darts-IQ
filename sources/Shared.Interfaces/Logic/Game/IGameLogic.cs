@@ -31,6 +31,12 @@ namespace Shared.Interfaces.Logic.Game
         /// <summary>Online: Spiel aufgeben – der Gegner gewinnt.</summary>
         Task<GameStateDto> ForfeitAsync(long userId, long gameId, CancellationToken ct = default);
 
+        /// <summary>Ids der laufenden Online-Spiele des Benutzers (für Anwesenheits-Meldungen).</summary>
+        Task<IReadOnlyList<long>> GetActiveOnlineGameIdsAsync(long userId, CancellationToken ct = default);
+
+        /// <summary>Online: Sieg beanspruchen, wenn der Gegner am Zug ist und lange genug getrennt war.</summary>
+        Task<GameStateDto> ClaimTimeoutWinAsync(long userId, long gameId, CancellationToken ct = default);
+
         /// <summary>Prüft Modus und Einstellungen eines Online-Spiels (wirft GameException bei Fehlern).</summary>
         void ValidateOnlineSettings(GameModeEnum mode, X01SettingsDto? x01, CricketSettingsDto? cricket);
 

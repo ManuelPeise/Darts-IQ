@@ -28,6 +28,7 @@ using Shared.Models.Entities.User;
 using Shared.Models.Internal.Auth;
 using Web.Api.Auth;
 using Web.Api.OpenApi;
+using Service.Api.Hubs;
 
 namespace Web.Api.Bundles
 {
@@ -51,6 +52,14 @@ namespace Web.Api.Bundles
                 options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
             });
             services.AddHttpContextAccessor();
+
+            // Live-Verbindung (SignalR) mit denselben JSON-Regeln wie die REST-API.
+            services.AddSignalR()
+                .AddJsonProtocol(options =>
+                {
+                    options.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+                    options.PayloadSerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull;
+                });
             services.AddForwardedHeadersSupport(configuration);
 
             ConfigureDatabase(services, configuration);
@@ -88,6 +97,20 @@ namespace Web.Api.Bundles
                 .AddJwtBearer(options =>
                 {
                     options.MapInboundClaims = false;
+                    // WebSockets können keinen Authorization-Header senden: Token für den Hub aus der Query lesen.
+                    options.Events = new JwtBearerEvents
+                    {
+                        OnMessageReceived = context =>
+                        {
+                            var token = context.Request.Query["access_token"];
+                            if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments(GameHub.Path))
+                            {
+                                context.Token = token;
+                            }
+
+                            return Task.CompletedTask;
+                        }
+                    };
                     options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuer = true,
@@ -166,6 +189,8 @@ namespace Web.Api.Bundles
             services.AddScoped<IStatisticsLogic, StatisticsLogic>();
 
             services.AddSingleton(TimeProvider.System);
+            services.AddSingleton<IPresenceTracker, PresenceTracker>();
+            services.AddSingleton<IGameNotifier, SignalRGameNotifier>();
             services.AddScoped<IOnlineMatchLogic, OnlineMatchLogic>();
         }
     }
