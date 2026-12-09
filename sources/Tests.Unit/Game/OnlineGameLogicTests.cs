@@ -144,7 +144,16 @@ namespace Tests.Unit.Game
             _uow.Users.GetByIdAsync(HostId, Arg.Any<CancellationToken>()).Returns(TestUsers.Create(id: HostId));
             _uow.Users.GetByIdAsync(GuestId, Arg.Any<CancellationToken>()).Returns(TestUsers.Create(id: GuestId));
             GameEntity? added = null;
-            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g => added = g), Arg.Any<CancellationToken>());
+            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g =>
+            {
+                // Simuliert die Id-Vergabe der Datenbank beim Speichern.
+                added = g;
+                g.Id = GameId;
+                foreach (var participant in g.Participants)
+                {
+                    participant.Id = 30 + participant.Order;
+                }
+            }), Arg.Any<CancellationToken>());
 
             await _sut.CreateOnlineGameAsync(new OnlineGameSetup(HostId, GameModeEnum.Cricket, null, new CricketSettingsDto { LegsToWin = 3 }, [HostId, GuestId], 1));
 
