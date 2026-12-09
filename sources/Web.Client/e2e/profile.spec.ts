@@ -10,7 +10,7 @@ test('Profil ändern, öffentlich schalten und ohne Anmeldung ansehen', async ({
   await page.getByLabel('Anzeigename').fill(displayName)
   await page.getByRole('combobox', { name: 'Land' }).selectOption('DE')
   await page.getByRole('button', { name: 'Speichern', exact: true }).click()
-  await expect(page.getByText('Gespeichert.')).toBeVisible()
+  await expect(page.getByText('Gespeichert.', { exact: true })).toBeVisible()
 
   await page.getByRole('radio', { name: 'Öffentlich' }).click()
   await expect(page.getByText(/auch ohne Anmeldung/)).toBeVisible()
