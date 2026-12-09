@@ -9,7 +9,9 @@
   <ItemGroup>
     <PackageReference Include="MailKit" Version="4.17.0" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.12" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="4.1.4" />
+    <!-- SkiaSharp (MIT). >= 4.148.0 wegen CVE-2026-58641. NativeAssets.Linux für Deployment unter Linux/Docker. -->
+    <PackageReference Include="SkiaSharp" Version="4.151.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.151.1" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
   </ItemGroup>
 

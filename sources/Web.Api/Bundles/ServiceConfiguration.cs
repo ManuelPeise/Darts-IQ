@@ -116,7 +116,7 @@ namespace Web.Api.Bundles
                 .ValidateOnStart();
             services.AddScoped<IAccountLogic, AccountLogic>();
 
-            services.AddSingleton<IImageProcessor, ImageSharpImageProcessor>();
+            services.AddSingleton<IImageProcessor, SkiaImageProcessor>();
 
             services.AddOptions<ProfileSettings>()
                 .Bind(configuration.GetSection(ProfileSettings.SectionName))
