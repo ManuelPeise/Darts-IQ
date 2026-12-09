@@ -8,9 +8,9 @@ test('X01 301 Straight Out gegen einen Gast bis zum Sieg, inkl. Rückgängig', a
   await page.goto('/')
 
   await chooseMode(page, 'X01')
-  await page.getByRole('radio', { name: '301' }).click()
-  await page.getByRole('radio', { name: 'Straight Out' }).click()
-  await page.getByRole('radiogroup', { name: 'Legs zum Sieg' }).getByRole('radio', { name: '3' }).click()
+  await page.getByRole('radiogroup', { name: 'Startpunkte' }).getByRole('radio', { name: '301', exact: true }).click()
+  await page.getByRole('radiogroup', { name: 'Check-out' }).getByRole('radio', { name: 'Straight Out', exact: true }).click()
+  await page.getByRole('radiogroup', { name: 'Legs zum Sieg' }).getByRole('radio', { name: '3', exact: true }).click()
   await replaceBotWithGuest(page, 'Gast')
   await page.getByRole('button', { name: 'X01 starten' }).click()
 
