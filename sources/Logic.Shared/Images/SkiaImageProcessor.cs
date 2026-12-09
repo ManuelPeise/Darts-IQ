@@ -117,8 +117,9 @@ namespace Logic.Shared.Images
                 SKAlphaType.Premul));
 
             using var canvas = new SKCanvas(target);
+            using var image = SKImage.FromBitmap(source);
             canvas.SetMatrix(matrix);
-            canvas.DrawBitmap(source, 0, 0);
+            canvas.DrawImage(image, 0, 0, new SKSamplingOptions(SKFilterMode.Nearest));
             return target;
         }
     }

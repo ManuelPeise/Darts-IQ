@@ -6,10 +6,13 @@ namespace Web.Api.Bundles
     {
         /// <summary>Legt einen ersten Administrator an, falls keiner existiert (Konfiguration "AdminSeed").</summary>
         public static void SeedAdmin(this WebApplication app)
+            => SeedAdminAsync(app).GetAwaiter().GetResult();
+
+        private static async Task SeedAdminAsync(WebApplication app)
         {
-            using var scope = app.Services.CreateScope();
+            await using var scope = app.Services.CreateAsyncScope();
             var seeder = scope.ServiceProvider.GetRequiredService<IAdminSeeder>();
-            seeder.SeedAsync().GetAwaiter().GetResult();
+            await seeder.SeedAsync();
         }
     }
 }

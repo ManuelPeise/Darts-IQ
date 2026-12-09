@@ -34,7 +34,7 @@ namespace Logic.Shared.Mail
 
             if (!string.IsNullOrEmpty(_settings.Username))
             {
-                await client.AuthenticateAsync(_settings.Username, _settings.Password, ct);
+                await client.AuthenticateAsync(_settings.Username, _settings.Password ?? string.Empty, ct);
             }
 
             await client.SendAsync(mime, ct);

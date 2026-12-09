@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Data.Database.UnitsOfWork
 {
-    public class UnitOfWork : IUnitOfWork
+    public class UnitOfWork : IUnitOfWork, IDisposable
     {
         private readonly DartIqContext _context;
         private readonly ICurrentUserProvider _currentUserProvider;
@@ -81,6 +81,14 @@ namespace Data.Database.UnitsOfWork
 
             await _transaction.RollbackAsync(ct);
             await DisposeTransactionAsync();
+        }
+
+        /// <summary>Synchrones Aufräumen, falls der DI-Scope synchron beendet wird.</summary>
+        public void Dispose()
+        {
+            _transaction?.Dispose();
+            _transaction = null;
+            GC.SuppressFinalize(this);
         }
 
         public async ValueTask DisposeAsync()
