@@ -151,20 +151,150 @@ namespace Tests.Unit.Administration
         }
 
         [Fact]
-        public async Task GetPicture_None_ReturnsNull()
-            => Assert.Null(await _sut.GetProfilePictureAsync(_user.Id));
+        public async Task GetPicture_Owner_NoPicture_ReturnsNull()
+        {
+            GivenProfile();
+
+            Assert.Null(await _sut.GetProfilePictureAsync(_user.Id, _user.Id));
+        }
 
         [Fact]
-        public async Task GetPicture_Existing_ReturnsContent()
+        public async Task GetPicture_Owner_SeesOwnPictureEvenIfNotShared()
         {
+            GivenProfile(DateTime.UtcNow);
             var picture = GivenPicture();
 
-            var result = await _sut.GetProfilePictureAsync(_user.Id);
+            var result = await _sut.GetProfilePictureAsync(_user.Id, _user.Id);
 
             Assert.NotNull(result);
             Assert.Equal(picture.Content, result!.Content);
-            Assert.Equal("image/webp", result.ContentType);
-            Assert.Equal(picture.CreatedAt, result.UpdatedAt);
+            Assert.False(result.IsPublic);
         }
+
+        [Fact]
+        public async Task GetPicture_OtherMember_NotShared_ReturnsNull()
+        {
+            GivenProfile(DateTime.UtcNow);
+            GivenPicture();
+
+            Assert.Null(await _sut.GetProfilePictureAsync(_user.Id, viewerUserId: 99));
+        }
+
+        [Fact]
+        public async Task GetPicture_Anonymous_PublicAndShared_ReturnsPublicPicture()
+        {
+            var profile = GivenProfile(DateTime.UtcNow);
+            profile.Visibility = ProfileVisibilityEnum.Public;
+            profile.SharedFields = ProfileFieldEnum.ProfilePicture;
+            GivenPicture();
+
+            var result = await _sut.GetProfilePictureAsync(_user.Id, viewerUserId: null);
+
+            Assert.NotNull(result);
+            Assert.True(result!.IsPublic);
+        }
+
+        // ---------- Sichtbarkeit ----------
+
+        [Fact]
+        public void NewProfile_DefaultsToMembersAndSharesNothing()
+        {
+            var profile = new UserProfileEntity();
+
+            Assert.Equal(ProfileVisibilityEnum.Members, profile.Visibility);
+            Assert.Equal(ProfileFieldEnum.None, profile.SharedFields);
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_StoresSettingsAndTimestamp()
+        {
+            var profile = GivenProfile();
+
+            var dto = await _sut.UpdateVisibilityAsync(_user.Id, new UpdateProfileVisibilityRequest
+            {
+                Visibility = ProfileVisibilityEnum.Public,
+                SharedFields = [ProfileFieldEnum.Country, ProfileFieldEnum.ProfilePicture]
+            });
+
+            Assert.Equal(ProfileVisibilityEnum.Public, profile.Visibility);
+            Assert.Equal(ProfileFieldEnum.Country | ProfileFieldEnum.ProfilePicture, profile.SharedFields);
+            Assert.NotNull(profile.VisibilityChangedAt);
+            Assert.Equal(new[] { ProfileFieldEnum.Country, ProfileFieldEnum.ProfilePicture }, dto.SharedFields);
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_Unchanged_DoesNotTouchTimestamp()
+        {
+            var profile = GivenProfile();
+
+            await _sut.UpdateVisibilityAsync(_user.Id, new UpdateProfileVisibilityRequest { Visibility = ProfileVisibilityEnum.Members });
+
+            Assert.Null(profile.VisibilityChangedAt);
+            await _uow.UnitOfWork.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+        }
+
+        [Theory]
+        [InlineData(ProfileVisibilityEnum.Private, null, false)]
+        [InlineData(ProfileVisibilityEnum.Private, 99L, false)]
+        [InlineData(ProfileVisibilityEnum.Members, null, false)]
+        [InlineData(ProfileVisibilityEnum.Members, 99L, true)]
+        [InlineData(ProfileVisibilityEnum.Public, null, true)]
+        [InlineData(ProfileVisibilityEnum.Public, 99L, true)]
+        public async Task GetPublicProfile_RespectsVisibility(ProfileVisibilityEnum visibility, long? viewer, bool visible)
+        {
+            GivenProfile().Visibility = visibility;
+
+            var result = await _sut.GetPublicProfileAsync(_user.Id, viewer);
+
+            Assert.Equal(visible, result != null);
+        }
+
+        [Fact]
+        public async Task GetPublicProfile_Private_OwnerCanStillSeeIt()
+        {
+            GivenProfile().Visibility = ProfileVisibilityEnum.Private;
+
+            Assert.NotNull(await _sut.GetPublicProfileAsync(_user.Id, _user.Id));
+        }
+
+        [Fact]
+        public async Task GetPublicProfile_InactiveUser_IsHiddenFromOthers()
+        {
+            GivenProfile().Visibility = ProfileVisibilityEnum.Public;
+            _user.IsActive = false;
+
+            Assert.Null(await _sut.GetPublicProfileAsync(_user.Id, viewerUserId: 99));
+        }
+
+        [Fact]
+        public async Task GetPublicProfile_OnlySharedFieldsAreReturned()
+        {
+            var profile = GivenProfile(DateTime.UtcNow);
+            profile.FirstName = "Max";
+            profile.LastName = "Mustermann";
+            profile.Country = "DE";
+            profile.Bio = "180!";
+            profile.DateOfBirth = new DateOnly(1990, 5, 17);
+            profile.SharedFields = ProfileFieldEnum.Country | ProfileFieldEnum.Age;
+
+            var dto = await _sut.GetPublicProfileAsync(_user.Id, viewerUserId: 99);
+
+            Assert.NotNull(dto);
+            Assert.Equal("testuser", dto!.DisplayName);
+            Assert.Equal("DE", dto.Country);
+            Assert.NotNull(dto.Age);
+            Assert.Null(dto.FirstName);
+            Assert.Null(dto.LastName);
+            Assert.Null(dto.Bio);
+            Assert.Null(dto.DateOfBirth);
+            Assert.Null(dto.ProfilePictureUrl);
+        }
+
+        [Theory]
+        [InlineData(2000, 6, 15, 2026, 6, 14, 25)]
+        [InlineData(2000, 6, 15, 2026, 6, 15, 26)]
+        [InlineData(2000, 2, 29, 2026, 2, 28, 25)]
+        public void CalculateAge_HandlesBirthdays(int by, int bm, int bd, int ty, int tm, int td, int expected)
+            => Assert.Equal(expected, ProfileVisibilityRules.CalculateAge(new DateOnly(by, bm, bd), new DateOnly(ty, tm, td)));
     }
 }

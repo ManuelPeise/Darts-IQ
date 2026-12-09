@@ -48,25 +48,51 @@ namespace Service.Api.Controllers
                 return Ok(await _profileLogic.UploadProfilePictureAsync(userId, stream, file.Length, ct));
             });
 
+        /// <summary>Setzt Sichtbarkeit und freigegebene Felder des eigenen Profils.</summary>
+        [HttpPut]
+        [ProducesResponseType<UserProfileDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public Task<IActionResult> Visibility(UpdateProfileVisibilityRequest request, CancellationToken ct)
+            => WithUser(async userId => Ok(await _profileLogic.UpdateVisibilityAsync(userId, request, ct)));
+
         /// <summary>
-        /// Liefert das Profilbild eines Benutzers (nur für angemeldete Benutzer).
-        /// Hinweis Frontend: per fetch mit Bearer-Token laden und als Blob-URL anzeigen.
+        /// Profil eines Spielers – nur mit den Feldern, die er freigegeben hat.
+        /// Ohne Anmeldung nur bei Sichtbarkeit "Public". Nicht sichtbare Profile liefern 404.
         /// </summary>
         [HttpGet("{userId:long}")]
+        [AllowAnonymous]
+        [ActionName("User")]
+        [ProducesResponseType<PublicProfileDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetUserProfile(long userId, CancellationToken ct)
+        {
+            var profile = await _profileLogic.GetPublicProfileAsync(userId, CurrentUserId, ct);
+            return profile == null ? NotFound() : Ok(profile);
+        }
+
+        /// <summary>
+        /// Profilbild eines Spielers, sofern für den Betrachter freigegeben.
+        /// Öffentliche Bilder sind ohne Anmeldung abrufbar (funktioniert direkt mit &lt;img src&gt;).
+        /// </summary>
+        [HttpGet("{userId:long}")]
+        [AllowAnonymous]
         [ActionName("Picture")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status304NotModified)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetPicture(long userId, CancellationToken ct)
         {
-            var picture = await _profileLogic.GetProfilePictureAsync(userId, ct);
+            var picture = await _profileLogic.GetProfilePictureAsync(userId, CurrentUserId, ct);
             if (picture == null)
             {
                 return NotFound();
             }
 
-            // Bild ändert sich nur über einen neuen Upload (neue URL dank ?v=...), daher langes privates Caching.
-            Response.Headers.CacheControl = "private, max-age=86400";
+            // Neue Bilder bekommen eine neue URL (?v=...), daher langes Caching.
+            // Nur öffentlich sichtbare Bilder dürfen in geteilten Caches (Proxy/CDN) landen.
+            Response.Headers.CacheControl = picture.IsPublic ? "public, max-age=86400" : "private, max-age=86400";
+            Response.Headers.Vary = "Authorization";
+
             var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{userId}-{picture.UpdatedAt.Ticks}\"");
             return File(picture.Content, picture.ContentType, lastModified: new DateTimeOffset(picture.UpdatedAt, TimeSpan.Zero), entityTag: etag);
         }

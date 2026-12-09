@@ -14,7 +14,16 @@ namespace Shared.Interfaces.Logic.Administration
 
         Task<UserProfileDto> DeleteProfilePictureAsync(long userId, CancellationToken ct = default);
 
-        /// <summary>Bilddaten zur Auslieferung, null wenn der Benutzer kein Profilbild hat.</summary>
-        Task<ProfilePictureContent?> GetProfilePictureAsync(long userId, CancellationToken ct = default);
+        /// <summary>Setzt Sichtbarkeit und freigegebene Felder des eigenen Profils.</summary>
+        Task<UserProfileDto> UpdateVisibilityAsync(long userId, UpdateProfileVisibilityRequest request, CancellationToken ct = default);
+
+        /// <summary>
+        /// Profil eines Spielers aus Sicht des Betrachters (null = nicht angemeldet).
+        /// Liefert null, wenn das Profil für den Betrachter nicht sichtbar ist.
+        /// </summary>
+        Task<PublicProfileDto?> GetPublicProfileAsync(long userId, long? viewerUserId, CancellationToken ct = default);
+
+        /// <summary>Bilddaten zur Auslieferung, null wenn kein Bild vorhanden oder für den Betrachter nicht sichtbar.</summary>
+        Task<ProfilePictureContent?> GetProfilePictureAsync(long userId, long? viewerUserId, CancellationToken ct = default);
     }
 }

@@ -92,3 +92,17 @@ Authorization: Bearer {{login.response.body.$.accessToken}}
 ### Profilbild löschen
 DELETE {{baseUrl}}/api/Profile/Picture
 Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Sichtbarkeit setzen (Private | Members | Public) und Felder freigeben
+PUT {{baseUrl}}/api/Profile/Visibility
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "visibility": "Public", "sharedFields": [ "ProfilePicture", "Country", "Age" ] }
+
+### Profil eines Spielers ansehen (angemeldet; userId anpassen)
+GET {{baseUrl}}/api/Profile/User/1
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Profil eines Spielers ansehen (ohne Anmeldung – nur bei "Public")
+GET {{baseUrl}}/api/Profile/User/1

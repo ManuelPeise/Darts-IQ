@@ -99,13 +99,80 @@ namespace Logic.Administration
             return ToDto(profile);
         }
 
-        public async Task<ProfilePictureContent?> GetProfilePictureAsync(long userId, CancellationToken ct = default)
+        public async Task<UserProfileDto> UpdateVisibilityAsync(long userId, UpdateProfileVisibilityRequest request, CancellationToken ct = default)
         {
+            if (!Enum.IsDefined(request.Visibility))
+            {
+                throw new ProfileException(ProfileErrorTypeEnum.InvalidProfileData, "Ungültige Sichtbarkeit.");
+            }
+
+            var profile = await GetOrCreateProfileAsync(userId, ct);
+            var sharedFields = request.SharedFields.ToFlags();
+
+            if (profile.Visibility != request.Visibility || profile.SharedFields != sharedFields)
+            {
+                profile.Visibility = request.Visibility;
+                profile.SharedFields = sharedFields;
+                profile.VisibilityChangedAt = DateTime.UtcNow;
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+
+            return ToDto(profile);
+        }
+
+        public async Task<PublicProfileDto?> GetPublicProfileAsync(long userId, long? viewerUserId, CancellationToken ct = default)
+        {
+            var profile = await _unitOfWork.Profiles.GetByUserIdAsync(userId, ct);
+
+            if (profile == null || !ProfileVisibilityRules.CanView(profile, viewerUserId))
+            {
+                return null;
+            }
+
+            bool Can(ProfileFieldEnum field) => ProfileVisibilityRules.CanSeeField(profile, viewerUserId, field);
+
+            var dto = new PublicProfileDto
+            {
+                UserId = profile.UserId,
+                DisplayName = profile.DisplayName ?? profile.User.Username,
+                FirstName = Can(ProfileFieldEnum.RealName) ? profile.FirstName : null,
+                LastName = Can(ProfileFieldEnum.RealName) ? profile.LastName : null,
+                DateOfBirth = Can(ProfileFieldEnum.DateOfBirth) ? profile.DateOfBirth : null,
+                Country = Can(ProfileFieldEnum.Country) ? profile.Country : null,
+                Bio = Can(ProfileFieldEnum.Bio) ? profile.Bio : null
+            };
+
+            if (profile.DateOfBirth is { } dateOfBirth && (Can(ProfileFieldEnum.Age) || Can(ProfileFieldEnum.DateOfBirth)))
+            {
+                dto.Age = ProfileVisibilityRules.CalculateAge(dateOfBirth, DateOnly.FromDateTime(DateTime.UtcNow));
+            }
+
+            if (profile.ProfilePictureUpdatedAt is { } pictureUpdatedAt && Can(ProfileFieldEnum.ProfilePicture))
+            {
+                dto.ProfilePictureUrl = BuildPictureUrl(profile.UserId, pictureUpdatedAt);
+            }
+
+            return dto;
+        }
+
+        public async Task<ProfilePictureContent?> GetProfilePictureAsync(long userId, long? viewerUserId, CancellationToken ct = default)
+        {
+            var profile = await _unitOfWork.Profiles.GetByUserIdAsync(userId, ct);
+
+            if (profile == null || !ProfileVisibilityRules.CanSeeField(profile, viewerUserId, ProfileFieldEnum.ProfilePicture))
+            {
+                return null;
+            }
+
             var picture = await _unitOfWork.ProfilePictures.GetByUserIdAsync(userId, ct);
 
             return picture == null
                 ? null
-                : new ProfilePictureContent(picture.Content, picture.ContentType, picture.UpdatedAt ?? picture.CreatedAt);
+                : new ProfilePictureContent(
+                    picture.Content,
+                    picture.ContentType,
+                    picture.UpdatedAt ?? picture.CreatedAt,
+                    ProfileVisibilityRules.IsPictureAnonymouslyVisible(profile));
         }
 
         /// <summary>Lädt das Profil; für Benutzer ohne Profil (z. B. Altbestand) wird es angelegt.</summary>
@@ -158,7 +225,10 @@ namespace Logic.Administration
             Country = profile.Country,
             Bio = profile.Bio,
             ProfilePictureUrl = profile.ProfilePictureUpdatedAt is { } updatedAt ? BuildPictureUrl(profile.UserId, updatedAt) : null,
-            ProfilePictureUpdatedAt = profile.ProfilePictureUpdatedAt
+            ProfilePictureUpdatedAt = profile.ProfilePictureUpdatedAt,
+            Visibility = profile.Visibility,
+            SharedFields = profile.SharedFields.ToFieldList(),
+            VisibilityChangedAt = profile.VisibilityChangedAt
         };
     }
 }

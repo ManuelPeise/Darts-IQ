@@ -22,7 +22,7 @@ Darts-IQ/
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
 | 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Images/SkiaImageProcessor` (SkiaSharp, MIT) |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
-| 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild |
+| 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild und Sichtbarkeit (`ProfileVisibilityRules`) |
 | 04 Data | `Data.Database` | `DartIqContext`, Repositories, `UnitOfWork`, Migrations |
 | 05 Shared | `Shared.Enums` | Enums (`*Enum`) und Enum-Erweiterungen |
 | 05 Shared | `Shared.Models` | `Entities/` (EF-Entities), `External/` (DTOs der API), `Internal/` (interne Modelle, Exceptions) |
@@ -48,6 +48,7 @@ Regeln:
 - **Rollen:** `UserRoleEnum` ist `[Flags]`. Werte nie ändern, neue Rollen bekommen die nächste Zweierpotenz. Pro Rolle ein `role`-Claim im JWT.
 - **Tokens** (Refresh, Aktivierung, Passwort-Reset) nur als SHA256-Hash speichern, nie im Klartext; einmal verwendbar, mit Ablaufzeit. Passwortänderungen sperren alle Refresh-Tokens.
 - **Zeit** immer `DateTime.UtcNow`.
+- **Datenschutz (Privacy by Default, Art. 25 DSGVO):** Personenbezogene Daten anderer Spieler nur ausliefern, wenn der Spieler sie freigegeben hat. Profil-Sichtbarkeit `ProfileVisibilityEnum` (Standard `Members`) und Feld-Freigaben `ProfileFieldEnum` (Standard `None`); Regeln zentral in `ProfileVisibilityRules`. Nicht sichtbare Profile → 404 (nicht 403), damit ihre Existenz nicht verraten wird.
 - **Benutzerdateien** (z. B. Profilbilder) **niemals im Dateisystem des Servers und nicht in externem Speicher** ablegen, sondern **in der Datenbank** (eigene Tabelle mit `byte[]`, getrennt von der Haupt-Entity, damit Binärdaten nur bei Bedarf geladen werden). Uploads vor dem Speichern prüfen (Größe, Format per Inhalt) und neu kodieren (Metadaten/EXIF entfernen, verkleinern).
 - **NuGet:** Microsoft-Pakete auf dieselbe Patch-Version halten (aktuell 10.0.12), sonst NU1605-Downgrade-Fehler. `System.Security.Cryptography.Pkcs` ist wegen CVEs auf ≥ 10.0.13 gepinnt.
 - **Sicherheitswarnungen (NU1902/NU1903)** nie ignorieren: Advisory prüfen und auf die gepatchte Version aktualisieren. `SkiaSharp` ≥ 4.148.0 (CVE-2026-58641). Uploads: Format per Codec-Header prüfen und nur JPEG/PNG/WebP dekodieren.
@@ -93,4 +94,4 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 - Vor Strukturänderungen (Projekte anlegen/löschen, Dateien verschieben) daran erinnern, **Visual Studio zu schließen** – sonst schreibt VS die alte `Darts-IQ.slnx` bzw. gelöschte `.csproj` zurück.
 - Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
 - Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
-- Offene Punkte: Bearer-Schema in OpenAPI, Admin-Endpunkt zur Rollenvergabe, öffentliche Profilansicht anderer Spieler, Frontend.
+- Offene Punkte: Bearer-Schema in OpenAPI, Admin-Endpunkt zur Rollenvergabe, Spielersuche, Frontend.

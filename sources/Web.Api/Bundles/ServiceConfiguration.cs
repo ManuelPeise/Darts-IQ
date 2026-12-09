@@ -27,7 +27,13 @@ namespace Web.Api.Bundles
         public static void ConfigureServices(this IServiceCollection services, IConfiguration configuration)
         {
             services.AddControllers()
-                .AddApplicationPart(typeof(Service.Api.ApiControllerBase).Assembly);
+                .AddApplicationPart(typeof(Service.Api.ApiControllerBase).Assembly)
+                .AddJsonOptions(options =>
+                {
+                    // Enums als Namen ("Members") statt Zahlen; nicht freigegebene Felder (null) weglassen.
+                    options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+                    options.JsonSerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull;
+                });
             services.AddOpenApi();
             services.AddHttpContextAccessor();
 

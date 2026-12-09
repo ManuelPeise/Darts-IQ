@@ -248,6 +248,9 @@ namespace Data.Database.Migrations
                     b.Property<DateTime?>("ProfilePictureUpdatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int>("SharedFields")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -256,6 +259,12 @@ namespace Data.Database.Migrations
 
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
+
+                    b.Property<int>("Visibility")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("VisibilityChangedAt")
+                        .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
 
