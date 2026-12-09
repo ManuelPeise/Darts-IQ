@@ -20,7 +20,7 @@ Darts-IQ/
 |---|---|---|
 | 01 Web | `Web.Api` | Startprojekt: DI-Verdrahtung (`Bundles/`), appsettings, `HttpContextCurrentUserProvider`, `.http`-Dateien |
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
-| 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Storage/S3FileStorage` (AWSSDK.S3), `Images/ImageSharpImageProcessor` |
+| 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Images/ImageSharpImageProcessor` (ImageSharp) |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
 | 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild |
 | 04 Data | `Data.Database` | `DartIqContext`, Repositories, `UnitOfWork`, Migrations |
@@ -48,13 +48,14 @@ Regeln:
 - **Rollen:** `UserRoleEnum` ist `[Flags]`. Werte nie ändern, neue Rollen bekommen die nächste Zweierpotenz. Pro Rolle ein `role`-Claim im JWT.
 - **Tokens** (Refresh, Aktivierung, Passwort-Reset) nur als SHA256-Hash speichern, nie im Klartext; einmal verwendbar, mit Ablaufzeit. Passwortänderungen sperren alle Refresh-Tokens.
 - **Zeit** immer `DateTime.UtcNow`.
-- **Benutzerdateien** (z. B. Profilbilder) **niemals im Dateisystem des Servers** speichern – auch nicht in Dev. Immer Objektspeicher über die S3-API (`IFileStorage` → `S3FileStorage`); in der DB nur der Objekt-Schlüssel. Lokal: S3-kompatibler Container im Docker-Compose (kein MinIO – Community-Edition eingestellt). Uploads vor dem Speichern prüfen (Größe, Format per Inhalt) und neu kodieren (EXIF entfernen).
+- **Benutzerdateien** (z. B. Profilbilder) **niemals im Dateisystem des Servers und nicht in externem Speicher** ablegen, sondern **in der Datenbank** (eigene Tabelle mit `byte[]`, getrennt von der Haupt-Entity, damit Binärdaten nur bei Bedarf geladen werden). Uploads vor dem Speichern prüfen (Größe, Format per Inhalt) und neu kodieren (Metadaten/EXIF entfernen, verkleinern).
 - **NuGet:** Microsoft-Pakete auf dieselbe Patch-Version halten (aktuell 10.0.12), sonst NU1605-Downgrade-Fehler. `System.Security.Cryptography.Pkcs` ist wegen CVEs auf ≥ 10.0.13 gepinnt.
+- **Sicherheitswarnungen (NU1902/NU1903)** nie ignorieren: Advisory prüfen und auf die gepatchte Version aktualisieren. `SixLabors.ImageSharp` ≥ 4.1.2 (ältere Hauptversionen bekommen keine Fixes); Uploads nur mit eingeschränkter Decoder-Konfiguration (JPEG/PNG/WebP) einlesen.
 
 ## Befehle
 
 ```powershell
-# Docker (MySQL :3306, Mailpit UI :8025 / SMTP :1025, SeaweedFS S3 :8333 / Filer-UI :8888)
+# Docker (MySQL :3306, Mailpit UI :8025 / SMTP :1025)
 cd scripts\docker; .\mysql.ps1            # start | stop | status | logs | shell | reset
 
 # Build & Migrationen (aus sources\)
@@ -71,7 +72,7 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 ## Konfiguration
 
 - Dev-Werte in `Web.Api/appsettings.Development.json` (DB root/root, JWT-Dev-Key, Mailpit).
-- Produktion per Umgebungsvariablen, z. B. `Jwt__SigningKey`, `Mail__Host`, `Mail__FromAddress`, `Account__ActivationUrl`, `Account__PasswordResetUrl`, `Storage__ServiceUrl`, `Storage__AccessKey`, `Storage__SecretKey`, `Storage__BucketName`. Fehlende Pflichtwerte → App startet nicht (`ValidateOnStart`).
+- Produktion per Umgebungsvariablen, z. B. `Jwt__SigningKey`, `Mail__Host`, `Mail__FromAddress`, `Account__ActivationUrl`, `Account__PasswordResetUrl`. Fehlende Pflichtwerte → App startet nicht (`ValidateOnStart`).
 
 ## Git-Workflow
 

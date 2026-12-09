@@ -6,12 +6,9 @@ namespace Logic.Administration
     {
         public const string SectionName = "Profile";
 
+        /// <summary>Maximale Größe der hochgeladenen Datei (vor der Verarbeitung).</summary>
         [Range(1, 20)]
         public int MaxPictureSizeMb { get; set; } = 5;
-
-        /// <summary>Gültigkeit der vorsignierten Bild-URL.</summary>
-        [Range(1, 1440)]
-        public int PictureUrlMinutes { get; set; } = 60;
 
         public long MaxPictureBytes => MaxPictureSizeMb * 1024L * 1024L;
     }

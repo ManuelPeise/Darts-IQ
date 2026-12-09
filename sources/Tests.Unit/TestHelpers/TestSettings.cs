@@ -17,8 +17,7 @@ namespace Tests.Unit.TestHelpers
 
         public static IOptions<ProfileSettings> Profile() => Options.Create(new ProfileSettings
         {
-            MaxPictureSizeMb = 5,
-            PictureUrlMinutes = 60
+            MaxPictureSizeMb = 5
         });
 
         public static IOptions<AccountSettings> Account() => Options.Create(new AccountSettings

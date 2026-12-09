@@ -14,6 +14,7 @@ namespace Data.Database
         public DbSet<AccountActivationTokenEntity> AccountActivationTokens => Set<AccountActivationTokenEntity>();
         public DbSet<PasswordResetTokenEntity> PasswordResetTokens => Set<PasswordResetTokenEntity>();
         public DbSet<UserProfileEntity> UserProfiles => Set<UserProfileEntity>();
+        public DbSet<UserProfilePictureEntity> UserProfilePictures => Set<UserProfilePictureEntity>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -54,6 +55,17 @@ namespace Data.Database
                 entity.HasOne(p => p.User)
                     .WithOne(u => u.Profile)
                     .HasForeignKey<UserProfileEntity>(p => p.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<UserProfilePictureEntity>(entity =>
+            {
+                entity.ToTable("user_profile_pictures");
+                entity.HasIndex(p => p.UserId).IsUnique();
+                entity.Property(p => p.Content).HasColumnType("mediumblob"); // bis 16 MB, verarbeitete Bilder sind deutlich kleiner
+                entity.HasOne(p => p.User)
+                    .WithOne()
+                    .HasForeignKey<UserProfilePictureEntity>(p => p.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 

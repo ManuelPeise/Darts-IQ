@@ -1,5 +1,4 @@
 ﻿using Logic.Shared;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Shared.Enums;
 using Shared.Interfaces.Data;
@@ -13,33 +12,19 @@ namespace Logic.Administration
 {
     public class ProfileLogic : ALogicBase, IProfileLogic
     {
-        private const string ProfilePictureFolder = "profile-pictures";
-
         private readonly IUnitOfWork _unitOfWork;
-        private readonly IFileStorage _fileStorage;
         private readonly IImageProcessor _imageProcessor;
         private readonly ProfileSettings _settings;
-        private readonly ILogger<ProfileLogic> _logger;
 
-        public ProfileLogic(
-            IUnitOfWork unitOfWork,
-            IFileStorage fileStorage,
-            IImageProcessor imageProcessor,
-            IOptions<ProfileSettings> settings,
-            ILogger<ProfileLogic> logger)
+        public ProfileLogic(IUnitOfWork unitOfWork, IImageProcessor imageProcessor, IOptions<ProfileSettings> settings)
         {
             _unitOfWork = unitOfWork;
-            _fileStorage = fileStorage;
             _imageProcessor = imageProcessor;
             _settings = settings.Value;
-            _logger = logger;
         }
 
         public async Task<UserProfileDto> GetProfileAsync(long userId, CancellationToken ct = default)
-        {
-            var profile = await GetOrCreateProfileAsync(userId, ct);
-            return await ToDtoAsync(profile, ct);
-        }
+            => ToDto(await GetOrCreateProfileAsync(userId, ct));
 
         public async Task<UserProfileDto> UpdateProfileAsync(long userId, UpdateProfileRequest request, CancellationToken ct = default)
         {
@@ -55,7 +40,7 @@ namespace Logic.Administration
             profile.Bio = Normalize(request.Bio);
 
             await _unitOfWork.SaveChangesAsync(ct);
-            return await ToDtoAsync(profile, ct);
+            return ToDto(profile);
         }
 
         public async Task<UserProfileDto> UploadProfilePictureAsync(long userId, Stream content, long length, CancellationToken ct = default)
@@ -79,49 +64,48 @@ namespace Logic.Administration
 
             var image = await _imageProcessor.ProcessProfilePictureAsync(buffer, ct);
 
-            var newKey = $"{ProfilePictureFolder}/{userId}/{Guid.NewGuid():N}{image.FileExtension}";
-            using (var upload = new MemoryStream(image.Content, writable: false))
+            var picture = await _unitOfWork.ProfilePictures.GetByUserIdAsync(userId, ct);
+            if (picture == null)
             {
-                await _fileStorage.UploadAsync(newKey, upload, image.ContentType, ct);
+                picture = new UserProfilePictureEntity { UserId = userId };
+                await _unitOfWork.ProfilePictures.AddAsync(picture, ct);
             }
 
-            var oldKey = profile.ProfilePictureKey;
-            profile.ProfilePictureKey = newKey;
+            picture.Content = image.Content;
+            picture.ContentType = image.ContentType;
+            picture.SizeBytes = image.Content.Length;
             profile.ProfilePictureUpdatedAt = DateTime.UtcNow;
 
-            try
-            {
-                await _unitOfWork.SaveChangesAsync(ct);
-            }
-            catch
-            {
-                // DB-Update fehlgeschlagen: hochgeladenes Objekt nicht verwaist zurücklassen.
-                await TryDeleteAsync(newKey);
-                throw;
-            }
-
-            if (oldKey != null)
-            {
-                await TryDeleteAsync(oldKey);
-            }
-
-            return await ToDtoAsync(profile, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+            return ToDto(profile);
         }
 
         public async Task<UserProfileDto> DeleteProfilePictureAsync(long userId, CancellationToken ct = default)
         {
             var profile = await GetOrCreateProfileAsync(userId, ct);
-            var oldKey = profile.ProfilePictureKey;
+            var picture = await _unitOfWork.ProfilePictures.GetByUserIdAsync(userId, ct);
 
-            if (oldKey != null)
+            if (picture != null || profile.ProfilePictureUpdatedAt != null)
             {
-                profile.ProfilePictureKey = null;
-                profile.ProfilePictureUpdatedAt = DateTime.UtcNow;
+                if (picture != null)
+                {
+                    _unitOfWork.ProfilePictures.Remove(picture);
+                }
+
+                profile.ProfilePictureUpdatedAt = null;
                 await _unitOfWork.SaveChangesAsync(ct);
-                await TryDeleteAsync(oldKey);
             }
 
-            return await ToDtoAsync(profile, ct);
+            return ToDto(profile);
+        }
+
+        public async Task<ProfilePictureContent?> GetProfilePictureAsync(long userId, CancellationToken ct = default)
+        {
+            var picture = await _unitOfWork.ProfilePictures.GetByUserIdAsync(userId, ct);
+
+            return picture == null
+                ? null
+                : new ProfilePictureContent(picture.Content, picture.ContentType, picture.UpdatedAt ?? picture.CreatedAt);
         }
 
         /// <summary>Lädt das Profil; für Benutzer ohne Profil (z. B. Altbestand) wird es angelegt.</summary>
@@ -142,18 +126,6 @@ namespace Logic.Administration
             return profile;
         }
 
-        private async Task TryDeleteAsync(string key)
-        {
-            try
-            {
-                await _fileStorage.DeleteAsync(key);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Objekt {Key} konnte nicht aus dem Speicher gelöscht werden.", key);
-            }
-        }
-
         private static void ValidateDateOfBirth(DateOnly? dateOfBirth)
         {
             if (dateOfBirth is not { } date)
@@ -171,7 +143,11 @@ namespace Logic.Administration
         private static string? Normalize(string? value)
             => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-        private async Task<UserProfileDto> ToDtoAsync(UserProfileEntity profile, CancellationToken ct) => new()
+        /// <summary>Pfad zum Bild mit Versions-Parameter: neues Bild = neue URL, damit Browser-Caches nicht stören.</summary>
+        public static string BuildPictureUrl(long userId, DateTime updatedAt)
+            => $"/api/Profile/Picture/{userId}?v={updatedAt.Ticks}";
+
+        private static UserProfileDto ToDto(UserProfileEntity profile) => new()
         {
             UserId = profile.UserId,
             Username = profile.User.Username,
@@ -181,9 +157,7 @@ namespace Logic.Administration
             DateOfBirth = profile.DateOfBirth,
             Country = profile.Country,
             Bio = profile.Bio,
-            ProfilePictureUrl = profile.ProfilePictureKey == null
-                ? null
-                : await _fileStorage.GetReadUrlAsync(profile.ProfilePictureKey, TimeSpan.FromMinutes(_settings.PictureUrlMinutes), ct),
+            ProfilePictureUrl = profile.ProfilePictureUpdatedAt is { } updatedAt ? BuildPictureUrl(profile.UserId, updatedAt) : null,
             ProfilePictureUpdatedAt = profile.ProfilePictureUpdatedAt
         };
     }

@@ -48,6 +48,29 @@ namespace Service.Api.Controllers
                 return Ok(await _profileLogic.UploadProfilePictureAsync(userId, stream, file.Length, ct));
             });
 
+        /// <summary>
+        /// Liefert das Profilbild eines Benutzers (nur für angemeldete Benutzer).
+        /// Hinweis Frontend: per fetch mit Bearer-Token laden und als Blob-URL anzeigen.
+        /// </summary>
+        [HttpGet("{userId:long}")]
+        [ActionName("Picture")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status304NotModified)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetPicture(long userId, CancellationToken ct)
+        {
+            var picture = await _profileLogic.GetProfilePictureAsync(userId, ct);
+            if (picture == null)
+            {
+                return NotFound();
+            }
+
+            // Bild ändert sich nur über einen neuen Upload (neue URL dank ?v=...), daher langes privates Caching.
+            Response.Headers.CacheControl = "private, max-age=86400";
+            var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{userId}-{picture.UpdatedAt.Ticks}\"");
+            return File(picture.Content, picture.ContentType, lastModified: new DateTimeOffset(picture.UpdatedAt, TimeSpan.Zero), entityTag: etag);
+        }
+
         /// <summary>Entfernt das Profilbild.</summary>
         [HttpDelete]
         [ActionName("Picture")]

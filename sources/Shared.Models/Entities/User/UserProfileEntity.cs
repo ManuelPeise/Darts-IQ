@@ -26,10 +26,10 @@ namespace Shared.Models.Entities.User
         [MaxLength(500)]
         public string? Bio { get; set; }
 
-        /// <summary>Objekt-Schlüssel im Objektspeicher (S3). Das Bild selbst liegt nie in der DB oder im Server-Dateisystem.</summary>
-        [MaxLength(255)]
-        public string? ProfilePictureKey { get; set; }
-
+        /// <summary>
+        /// Zeitpunkt des letzten Bild-Uploads, null = kein Profilbild.
+        /// Das Bild selbst liegt in <see cref="UserProfilePictureEntity"/>, damit es nicht bei jedem Profilzugriff mitgeladen wird.
+        /// </summary>
         public DateTime? ProfilePictureUpdatedAt { get; set; }
     }
 }

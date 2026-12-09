@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Startet/stoppt die Darts-IQ Entwicklungsumgebung (MySQL + Mailpit + SeaweedFS) im Docker.
+  Startet/stoppt die Darts-IQ Entwicklungsumgebung (MySQL + Mailpit) im Docker.
 .EXAMPLE
   .\mysql.ps1           # starten (Standard)
   .\mysql.ps1 stop      # stoppen
@@ -53,7 +53,6 @@ switch ($Action) {
         if ($health -eq "healthy") {
             Write-Host "MySQL bereit: server=localhost;port=$Port;database=darts_iq;user=root;password=root" -ForegroundColor Green
             Write-Host "Mailpit:      Web-UI http://localhost:8025  |  SMTP localhost:1025" -ForegroundColor Green
-            Write-Host "SeaweedFS:    S3-API http://localhost:8333  |  Filer-UI http://localhost:8888  (Bucket: darts-iq)" -ForegroundColor Green
         } else {
             Write-Warning "MySQL ist (noch) nicht bereit. Logs: .\mysql.ps1 logs"
         }

@@ -1,6 +1,6 @@
 # Docker-Scripte – Darts-IQ
 
-Lokale Entwicklungsumgebung in Docker: MySQL-Datenbank, Mailpit (SMTP-Testserver mit Web-UI) und SeaweedFS (S3-kompatibler Objektspeicher).
+Lokale Entwicklungsumgebung in Docker: MySQL-Datenbank und Mailpit (SMTP-Testserver mit Web-UI).
 
 ## Voraussetzungen
 
@@ -11,8 +11,7 @@ Lokale Entwicklungsumgebung in Docker: MySQL-Datenbank, Mailpit (SMTP-Testserver
 
 | Datei | Zweck |
 |---|---|
-| `docker-compose.yml` | Definiert die Container für MySQL, Mailpit und SeaweedFS (Images, Ports, Volumes, Healthchecks) |
-| `seaweedfs/s3.json` | S3-Zugangsdaten für SeaweedFS (nur Dev) |
+| `docker-compose.yml` | Definiert die Container für MySQL und Mailpit (Images, Ports, Volume, Healthchecks) |
 | `mysql.ps1` | Hilfsscript zum Starten, Stoppen und Verwalten der Container |
 
 ## Schnellstart
@@ -79,24 +78,6 @@ Passende Konfiguration in `appsettings.Development.json`:
 
 Mails werden nicht persistiert – nach einem Neustart des Containers ist das Postfach leer.
 
-## SeaweedFS (S3-Objektspeicher)
-
-Benutzerdateien wie Profilbilder werden **nie im Dateisystem des API-Servers** gespeichert, sondern in einem
-S3-kompatiblen Objektspeicher. Lokal übernimmt das SeaweedFS; in Produktion z. B. AWS S3, Cloudflare R2
-oder Hetzner Object Storage – der Code ist derselbe (`S3FileStorage`).
-
-| Parameter | Wert |
-|---|---|
-| S3-Endpunkt | <http://localhost:8333> |
-| Filer-UI | <http://localhost:8888> (Dateien unter `/buckets/darts-iq/` ansehen) |
-| Access Key / Secret | `dartsiq` / `dartsiq-dev-secret` (siehe `seaweedfs/s3.json`) |
-| Bucket | `darts-iq` – wird beim API-Start automatisch angelegt (`Storage:CreateBucketIfMissing`) |
-| Containername | `darts-iq-seaweedfs` |
-
-Die Daten liegen im Volume `darts-iq-seaweedfs-data` und werden mit `.\mysql.ps1 reset` gelöscht.
-
-> MinIO wird bewusst nicht verwendet: Die Community-Edition wird nicht mehr als Docker-Image veröffentlicht und ist archiviert.
-
 ## Details zum MySQL-Container
 
 - **Image:** `mysql:8.4`
@@ -117,7 +98,6 @@ docker compose -f docker-compose.yml down -v    # inkl. Daten löschen
 
 ## Fehlerbehebung
 
-- **Port 8333/8888 belegt** – Anderen S3-Testserver stoppen oder Ports per `SEAWEEDFS_S3_PORT`/`SEAWEEDFS_FILER_PORT` ändern (dann `Storage:ServiceUrl` anpassen).
 - **Port 1025/8025 belegt** – Andere Mail-Testserver (z. B. MailHog) stoppen.
 - **„Docker läuft nicht“** – Docker Desktop starten und warten, bis es bereit ist.
 - **Port 3306 belegt** – Eine lokale MySQL-Installation läuft bereits. Diese stoppen oder mit `.\mysql.ps1 -Port 3307` starten

@@ -10,6 +10,4 @@ app.ConfigureApp();
 
 app.MigrateDatabase();
 
-app.EnsureStorage();
-
 app.Run();

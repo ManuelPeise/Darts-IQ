@@ -9,6 +9,7 @@ namespace Shared.Interfaces.Data
         IAccountActivationTokenRepository ActivationTokens { get; }
         IPasswordResetTokenRepository PasswordResetTokens { get; }
         IUserProfileRepository Profiles { get; }
+        IUserProfilePictureRepository ProfilePictures { get; }
 
         /// <summary>Speichert alle Änderungen atomar und setzt die Audit-Felder.</summary>
         Task<int> SaveChangesAsync(CancellationToken ct = default);

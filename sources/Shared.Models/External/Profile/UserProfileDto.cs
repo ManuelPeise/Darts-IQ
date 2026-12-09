@@ -11,7 +11,7 @@
         public string? Country { get; set; }
         public string? Bio { get; set; }
 
-        /// <summary>Zeitlich begrenzte (vorsignierte) URL zum Profilbild, null wenn keins vorhanden.</summary>
+        /// <summary>Relativer API-Pfad zum Profilbild (mit Versions-Parameter für Caching), null wenn keins vorhanden.</summary>
         public string? ProfilePictureUrl { get; set; }
         public DateTime? ProfilePictureUpdatedAt { get; set; }
     }

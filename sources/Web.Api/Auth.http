@@ -85,6 +85,10 @@ Content-Type: image/jpeg
 < ./avatar.jpg
 --DartsIqBoundary--
 
+### Profilbild abrufen (userId anpassen)
+GET {{baseUrl}}/api/Profile/Picture/1
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
 ### Profilbild löschen
 DELETE {{baseUrl}}/api/Profile/Picture
 Authorization: Bearer {{login.response.body.$.accessToken}}

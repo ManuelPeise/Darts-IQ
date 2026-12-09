@@ -18,6 +18,7 @@ namespace Data.Database.UnitsOfWork
         private IAccountActivationTokenRepository? _activationTokens;
         private IPasswordResetTokenRepository? _passwordResetTokens;
         private IUserProfileRepository? _profiles;
+        private IUserProfilePictureRepository? _profilePictures;
 
         public UnitOfWork(DartIqContext context, ICurrentUserProvider currentUserProvider)
         {
@@ -30,6 +31,7 @@ namespace Data.Database.UnitsOfWork
         public IAccountActivationTokenRepository ActivationTokens => _activationTokens ??= new AccountActivationTokenRepository(_context);
         public IPasswordResetTokenRepository PasswordResetTokens => _passwordResetTokens ??= new PasswordResetTokenRepository(_context);
         public IUserProfileRepository Profiles => _profiles ??= new UserProfileRepository(_context);
+        public IUserProfilePictureRepository ProfilePictures => _profilePictures ??= new UserProfilePictureRepository(_context);
 
         public Task<int> SaveChangesAsync(CancellationToken ct = default)
         {

@@ -1,5 +1,4 @@
 ﻿using Logic.Administration;
-using Microsoft.Extensions.Logging.Abstractions;
 using Shared.Enums;
 using Shared.Interfaces.Services;
 using Shared.Models.Entities.User;
@@ -12,26 +11,36 @@ namespace Tests.Unit.Administration
 {
     public class ProfileLogicTests
     {
+        private static readonly byte[] ProcessedBytes = { 1, 2, 3, 4 };
+
         private readonly FakeUnitOfWork _uow = new();
-        private readonly IFileStorage _storage = Substitute.For<IFileStorage>();
         private readonly IImageProcessor _images = Substitute.For<IImageProcessor>();
         private readonly ProfileLogic _sut;
         private readonly UserEntity _user = TestUsers.Create(id: 7);
 
         public ProfileLogicTests()
         {
-            _sut = new ProfileLogic(_uow.UnitOfWork, _storage, _images, TestSettings.Profile(), NullLogger<ProfileLogic>.Instance);
-            _storage.GetReadUrlAsync(Arg.Any<string>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
-                .Returns(ci => $"https://s3.test/{ci.Arg<string>()}?sig=x");
+            _sut = new ProfileLogic(_uow.UnitOfWork, _images, TestSettings.Profile());
             _images.ProcessProfilePictureAsync(Arg.Any<Stream>(), Arg.Any<CancellationToken>())
-                .Returns(new ProcessedImage(new byte[] { 1, 2, 3 }, "image/webp", ".webp"));
+                .Returns(new ProcessedImage(ProcessedBytes, "image/webp", ".webp"));
         }
 
-        private UserProfileEntity GivenProfile(string? pictureKey = null)
+        private UserProfileEntity GivenProfile(DateTime? pictureUpdatedAt = null)
         {
-            var profile = new UserProfileEntity { User = _user, UserId = _user.Id, DisplayName = "testuser", ProfilePictureKey = pictureKey };
+            var profile = new UserProfileEntity { User = _user, UserId = _user.Id, DisplayName = "testuser", ProfilePictureUpdatedAt = pictureUpdatedAt };
             _uow.Profiles.GetByUserIdAsync(_user.Id, Arg.Any<CancellationToken>()).Returns(profile);
             return profile;
+        }
+
+        private UserProfilePictureEntity GivenPicture()
+        {
+            var picture = new UserProfilePictureEntity
+            {
+                UserId = _user.Id, Content = new byte[] { 9, 9 }, ContentType = "image/webp", SizeBytes = 2,
+                CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            };
+            _uow.ProfilePictures.GetByUserIdAsync(_user.Id, Arg.Any<CancellationToken>()).Returns(picture);
+            return picture;
         }
 
         private static Stream Bytes(int count) => new MemoryStream(new byte[count]);
@@ -44,17 +53,19 @@ namespace Tests.Unit.Administration
             var dto = await _sut.GetProfileAsync(_user.Id);
 
             Assert.Equal("testuser", dto.DisplayName);
+            Assert.Null(dto.ProfilePictureUrl);
             await _uow.Profiles.Received(1).AddAsync(Arg.Is<UserProfileEntity>(p => p.UserId == _user.Id), Arg.Any<CancellationToken>());
         }
 
         [Fact]
-        public async Task GetProfile_WithPicture_ReturnsSignedUrl()
+        public async Task GetProfile_WithPicture_ReturnsVersionedPictureUrl()
         {
-            GivenProfile("profile-pictures/7/abc.webp");
+            var updatedAt = new DateTime(2026, 12, 9, 12, 0, 0, DateTimeKind.Utc);
+            GivenProfile(updatedAt);
 
             var dto = await _sut.GetProfileAsync(_user.Id);
 
-            Assert.Equal("https://s3.test/profile-pictures/7/abc.webp?sig=x", dto.ProfilePictureUrl);
+            Assert.Equal($"/api/Profile/Picture/7?v={updatedAt.Ticks}", dto.ProfilePictureUrl);
         }
 
         [Fact]
@@ -94,45 +105,66 @@ namespace Tests.Unit.Administration
 
             Assert.Equal(ProfileErrorTypeEnum.ImageTooLarge, ex.ErrorType);
             await _images.DidNotReceiveWithAnyArgs().ProcessProfilePictureAsync(default!, default);
-            await _storage.DidNotReceiveWithAnyArgs().UploadAsync(default!, default!, default!, default);
+            await _uow.ProfilePictures.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
         }
 
         [Fact]
-        public async Task UploadPicture_StoresProcessedImageAndDeletesOldOne()
+        public async Task UploadPicture_FirstPicture_StoresProcessedBytesInDatabase()
         {
-            var profile = GivenProfile("profile-pictures/7/old.webp");
+            var profile = GivenProfile();
+            UserProfilePictureEntity? added = null;
+            await _uow.ProfilePictures.AddAsync(Arg.Do<UserProfilePictureEntity>(p => added = p), Arg.Any<CancellationToken>());
 
             var dto = await _sut.UploadProfilePictureAsync(_user.Id, Bytes(100), 100);
 
-            Assert.StartsWith("profile-pictures/7/", profile.ProfilePictureKey);
-            Assert.EndsWith(".webp", profile.ProfilePictureKey);
-            Assert.NotEqual("profile-pictures/7/old.webp", profile.ProfilePictureKey);
+            Assert.NotNull(added);
+            Assert.Equal(ProcessedBytes, added!.Content);
+            Assert.Equal("image/webp", added.ContentType);
+            Assert.Equal(ProcessedBytes.Length, added.SizeBytes);
+            Assert.NotNull(profile.ProfilePictureUpdatedAt);
             Assert.NotNull(dto.ProfilePictureUrl);
-            await _storage.Received(1).UploadAsync(profile.ProfilePictureKey!, Arg.Any<Stream>(), "image/webp", Arg.Any<CancellationToken>());
-            await _storage.Received(1).DeleteAsync("profile-pictures/7/old.webp", Arg.Any<CancellationToken>());
         }
 
         [Fact]
-        public async Task UploadPicture_SaveFails_DeletesUploadedObject()
+        public async Task UploadPicture_ExistingPicture_ReplacesContent()
         {
-            GivenProfile();
-            _uow.UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns<int>(_ => throw new InvalidOperationException("DB down"));
+            GivenProfile(DateTime.UtcNow.AddDays(-1));
+            var picture = GivenPicture();
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.UploadProfilePictureAsync(_user.Id, Bytes(100), 100));
+            await _sut.UploadProfilePictureAsync(_user.Id, Bytes(100), 100);
 
-            await _storage.Received(1).DeleteAsync(Arg.Is<string>(k => k.StartsWith("profile-pictures/7/")), Arg.Any<CancellationToken>());
+            Assert.Equal(ProcessedBytes, picture.Content);
+            await _uow.ProfilePictures.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
         }
 
         [Fact]
-        public async Task DeletePicture_RemovesKeyAndObject()
+        public async Task DeletePicture_RemovesPictureAndResetsTimestamp()
         {
-            var profile = GivenProfile("profile-pictures/7/old.webp");
+            var profile = GivenProfile(DateTime.UtcNow);
+            var picture = GivenPicture();
 
             var dto = await _sut.DeleteProfilePictureAsync(_user.Id);
 
-            Assert.Null(profile.ProfilePictureKey);
+            _uow.ProfilePictures.Received(1).Remove(picture);
+            Assert.Null(profile.ProfilePictureUpdatedAt);
             Assert.Null(dto.ProfilePictureUrl);
-            await _storage.Received(1).DeleteAsync("profile-pictures/7/old.webp", Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task GetPicture_None_ReturnsNull()
+            => Assert.Null(await _sut.GetProfilePictureAsync(_user.Id));
+
+        [Fact]
+        public async Task GetPicture_Existing_ReturnsContent()
+        {
+            var picture = GivenPicture();
+
+            var result = await _sut.GetProfilePictureAsync(_user.Id);
+
+            Assert.NotNull(result);
+            Assert.Equal(picture.Content, result!.Content);
+            Assert.Equal("image/webp", result.ContentType);
+            Assert.Equal(picture.CreatedAt, result.UpdatedAt);
         }
     }
 }
