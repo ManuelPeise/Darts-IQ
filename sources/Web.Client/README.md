@@ -36,3 +36,29 @@ src/
 ## Sitzung
 
 Access-Token nur im Speicher, Refresh-Token in `localStorage`. Bei 401 wird einmal automatisch erneuert. Später ggf. auf ein HttpOnly-Cookie umstellen (braucht eine API-Änderung).
+
+## E2E-Tests (Playwright)
+
+Die Tests laufen gegen eine komplette Umgebung mit API, Datenbank und Mailpit. Aktivierungs- und Passwort-Links holen sie über die Mailpit-API ab. Jeder Test legt eigene Benutzer an, deshalb laufen die Tests parallel und brauchen keine Vorbereitung der Datenbank.
+
+```powershell
+# einmalig
+npm install
+npx playwright install chromium
+
+# Umgebung starten (Docker, Web-App auf :8080)
+..\..\scripts\docker\mysql.ps1 -App
+
+npm run e2e            # alle Tests, je einmal als Handy (Pixel 7) und Desktop (1440×900)
+npm run e2e:ui         # interaktiv
+npm run e2e:report     # HTML-Bericht des letzten Laufs
+```
+
+Gegen `npm run dev` mit lokal gestarteter API testen: `$env:E2E_BASE_URL = "http://localhost:5173"`. Die API braucht dann ein höheres Anmelde-Limit, z. B. `RateLimiting:AuthPermitLimit = 1000` in `appsettings.Development.json`. Sonst laufen die vielen Anmeldungen in HTTP 429. Im Docker-Betrieb ist das Limit bereits erhöht (`AUTH_RATE_LIMIT`).
+
+| Datei | Inhalt |
+|---|---|
+| `e2e/auth.spec.ts` | Registrierung mit Mail-Aktivierung, Login, falsches Passwort, Passwort zurücksetzen, Weiterleitung zum Login |
+| `e2e/x01.spec.ts` | X01 bis zum Sieg (inkl. Rückgängig, Anwurf-Wechsel), Bot wirft selbstständig |
+| `e2e/modes.spec.ts` | Segment-Training bis zum Ergebnis, Cricket-Marks und -Punkte, Eingabe per Dartscheibe |
+| `e2e/profile.spec.ts` | Profil öffentlich schalten und anonym ansehen, privates Profil, App-Bar und Abmelden |

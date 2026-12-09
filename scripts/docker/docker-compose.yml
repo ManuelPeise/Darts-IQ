@@ -66,6 +66,8 @@ services:
       Mail__Port: 1025
       Account__ActivationUrl: "http://localhost:${WEB_PORT:-8080}/activate?token={token}"
       Account__PasswordResetUrl: "http://localhost:${WEB_PORT:-8080}/reset-password?token={token}"
+      # Lokale Dev-Umgebung: hohes Limit, damit die E2E-Tests (viele Logins) nicht in 429 laufen. Produktion: Standard 10.
+      RateLimiting__AuthPermitLimit: ${AUTH_RATE_LIMIT:-1000}
     ports:
       - "${API_PORT:-5080}:8080"   # direkt, z. B. für http://localhost:5080/scalar
 

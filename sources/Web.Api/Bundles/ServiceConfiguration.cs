@@ -102,6 +102,9 @@ namespace Web.Api.Bundles
 
             services.AddAuthorization();
 
+            // Anmelde-/Konto-Endpunkte: Anfragen je IP und Minute (Standard 10). Für E2E-Tests im Dev-Container erhöht.
+            var authPermitLimit = configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
+
             services.AddRateLimiter(options =>
             {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -110,7 +113,7 @@ namespace Web.Api.Bundles
                         httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                         _ => new FixedWindowRateLimiterOptions
                         {
-                            PermitLimit = 10,
+                            PermitLimit = authPermitLimit,
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0
                         }));
