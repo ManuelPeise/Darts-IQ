@@ -2,8 +2,8 @@ import { useState } from 'react'
 import type { StatisticsPeriod, TrendPointDto } from '@/api/types'
 import { fmt1 } from './format'
 
-const W = 640
-const H = 240
+const W = 960
+const H = 280
 const PAD = { top: 16, right: 16, bottom: 28, left: 36 }
 
 function periodLabel(iso: string, period: StatisticsPeriod) {

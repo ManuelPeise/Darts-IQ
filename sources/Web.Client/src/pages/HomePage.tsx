@@ -12,7 +12,7 @@ export function HomePage() {
   const games = useQuery({ queryKey: ['games'], queryFn: () => gameApi.list(1, 10) })
 
   return (
-    <main className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+    <main className="page grid gap-6 py-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:py-8 xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="flex flex-col gap-4">
         <div>
           <p className="text-sm text-muted-foreground">Hallo {user?.username}</p>

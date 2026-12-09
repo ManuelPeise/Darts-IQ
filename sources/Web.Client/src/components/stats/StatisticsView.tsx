@@ -61,8 +61,9 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-6">
         <Segmented<Range>
+          className="md:w-[28rem]"
           label="Zeitraum"
           value={range}
           onChange={setRange}
@@ -73,7 +74,7 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
             { value: 'all', label: 'Gesamt' },
           ]}
         />
-        <SwitchRow id={`exclude-bots-${subject}`} label="Spiele gegen Bots ausblenden" checked={excludeBots} onChange={setExcludeBots} />
+        <div className="md:w-80"><SwitchRow id={`exclude-bots-${subject}`} label="Spiele gegen Bots ausblenden" checked={excludeBots} onChange={setExcludeBots} /></div>
       </div>
 
       {summary.error && <p role="alert" className="text-destructive">{errorMessage(summary.error)}</p>}
@@ -81,7 +82,7 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
 
       {s && (
         <>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
             <StatTile large label="3-Dart-Ø" value={fmt1(s.threeDartAverage)} accent="primary" hint={`${fmtInt(s.dartsThrown)} Darts`} />
             <StatTile large label="First 9 Ø" value={fmt1(s.first9Average)} accent="success" />
             <StatTile label="Checkout" value={fmtPct(s.checkoutRate)} hint={`${s.checkoutHits}/${s.checkoutAttempts}`} />
@@ -103,9 +104,12 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
             </div>
           </div>
 
+          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="lg:col-span-2">
           <Section title="Verlauf" hint={period === 'Day' ? 'Je Tag' : period === 'Week' ? 'Je Woche' : 'Je Monat'}>
             {trend.data ? <TrendChart points={trend.data} period={period} /> : loading}
           </Section>
+          </div>
 
           <Section title="Doppelquoten" hint="Checkout-Versuche je Doppel (Double Out)">
             {doubles.data ? <DoublesList doubles={doubles.data} /> : loading}
@@ -118,7 +122,7 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
           <Section title="Training">
             {!t ? loading : (
               <div className="flex flex-col gap-4">
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   <StatTile label="Bob's 27 Bestwert" value={fmtInt(t.bobs27.bestScore)} hint={`${t.bobs27.games} Spiele · Ø ${fmt1(t.bobs27.averageScore)}`} />
                   <StatTile label="Around the Clock" value={t.aroundTheClock.bestDarts ? `${t.aroundTheClock.bestDarts} Darts` : '–'} hint={`${t.aroundTheClock.completed}/${t.aroundTheClock.games} geschafft`} />
                   <StatTile label="Cricket MPR" value={fmt1(t.cricket.marksPerRound)} hint={`${t.cricket.legsWon}/${t.cricket.legsPlayed} Legs gewonnen`} />
@@ -140,6 +144,7 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
               </div>
             )}
           </Section>
+          </div>
         </>
       )}
     </div>

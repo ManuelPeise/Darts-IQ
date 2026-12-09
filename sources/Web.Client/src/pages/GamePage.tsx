@@ -164,7 +164,7 @@ export function GamePage() {
   })()
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-lg flex-col gap-3.5 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <main className="page flex h-dvh flex-col gap-3.5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] lg:gap-6 lg:py-6">
       <header className="flex items-center justify-between gap-2">
         <Button asChild variant="outline" size="icon" aria-label="Zurück zur Übersicht">
           <Link to="/"><ChevronLeft /></Link>
@@ -183,19 +183,25 @@ export function GamePage() {
         )}
       </header>
 
-      <div className="max-h-[40dvh] shrink-0 overflow-y-auto">
-        <Scoreboard state={state} />
-      </div>
+      {/* Mobil eine Spalte (Spielstand oben, Eingabe unten); ab lg zwei Spalten nebeneinander. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex shrink-0 flex-col gap-3.5 lg:min-h-0 lg:overflow-y-auto">
+          <div className="max-h-[40dvh] shrink-0 overflow-y-auto lg:max-h-none">
+            <Scoreboard state={state} />
+          </div>
+          {!finished && (
+            <>
+              <div className="flex min-h-12 shrink-0 items-center gap-2.5 rounded-lg bg-surface px-3.5 py-2.5" aria-live="polite">{info}</div>
+              <DartSlots darts={turn?.darts ?? []} />
+              {notice && <p role="status" className="-my-1 text-center text-sm text-warning lg:my-0 lg:text-left">{notice}</p>}
+            </>
+          )}
+        </div>
 
-      {finished ? (
-        <ResultView state={state} />
-      ) : (
-        <>
-          <div className="flex min-h-12 shrink-0 items-center gap-2.5 rounded-lg bg-surface px-3.5 py-2.5" aria-live="polite">{info}</div>
-          <DartSlots darts={turn?.darts ?? []} />
-          {notice && <p role="status" className="-my-1 text-center text-sm text-warning">{notice}</p>}
-
-          {state.isBotTurn ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          {finished ? (
+            <ResultView state={state} />
+          ) : state.isBotTurn ? (
             <div className="flex flex-1 items-center justify-center text-muted-foreground">Bot wirft …</div>
           ) : inputMode === 'board' ? (
             <BoardInput onDart={throwDart} onUndo={undo} onRedo={redo} canUndo={state.canUndo} canRedo={state.canRedo}
@@ -204,8 +210,8 @@ export function GamePage() {
             <Keypad multiplier={multiplier} onMultiplierChange={setMultiplier} onDart={throwDart} onUndo={undo} onRedo={redo}
               canUndo={state.canUndo} canRedo={state.canRedo} disabled={inputDisabled} />
           )}
-        </>
-      )}
+        </div>
+      </div>
     </main>
   )
 }

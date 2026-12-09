@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { MODE_INFO, segmentLabel } from './modes'
+import { MODE_INFO, isTrainingMode, segmentLabel } from './modes'
 
 const MAX_PARTICIPANTS = 8
 
@@ -92,7 +92,7 @@ export function NewGameForm() {
 
   return (
     <Card className="flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Spielmodus">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5" role="radiogroup" aria-label="Spielmodus">
         {(Object.keys(MODE_INFO) as GameMode[]).map((m) => (
           <button
             key={m}
@@ -111,6 +111,8 @@ export function NewGameForm() {
         ))}
       </div>
 
+      <div className="grid gap-6 md:grid-cols-2 md:gap-8">
+      <div className="flex flex-col gap-6">
       {mode === 'X01' && (
         <>
           <Field label="Startpunkte">
@@ -155,6 +157,12 @@ export function NewGameForm() {
         </div>
       )}
 
+      {isTrainingMode(mode) && mode !== 'SegmentTraining' && (
+        <p className="text-sm text-muted-foreground">Dieser Modus hat keine weiteren Einstellungen – ein Durchgang pro Spieler.</p>
+      )}
+      </div>
+
+      <div className="flex flex-col gap-6">
       <Field label={`Spieler (${entries.length}/${MAX_PARTICIPANTS}) – in Wurfreihenfolge`}>
         <ul className="flex flex-col gap-2">
           {entries.map((e, i) => (
@@ -204,8 +212,11 @@ export function NewGameForm() {
         </Field>
       )}
 
+      </div>
+      </div>
+
       {create.error && <p role="alert" className="text-sm text-destructive">{errorMessage(create.error)}</p>}
-      <Button size="lg" onClick={() => create.mutate()} disabled={create.isPending || invalidUser}>
+      <Button size="lg" className="md:self-end md:px-10" onClick={() => create.mutate()} disabled={create.isPending || invalidUser}>
         {create.isPending ? 'Startet …' : `${MODE_INFO[mode].label} starten`}
       </Button>
     </Card>

@@ -26,7 +26,7 @@ export function ProfilePage() {
   const profile = useQuery({ queryKey: PROFILE_KEY, queryFn: profileApi.me })
 
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-col gap-5 px-4 py-5">
+    <main className="page flex flex-col gap-5 py-5 lg:py-8">
       <PageHeader
         title="Profil"
         action={
@@ -40,12 +40,16 @@ export function ProfilePage() {
       {profile.isLoading && <p className="text-muted-foreground">Lädt …</p>}
       {profile.error && <p role="alert" className="text-destructive">{errorMessage(profile.error)}</p>}
       {profile.data && (
-        <>
-          <PictureSection profile={profile.data} />
-          <DetailsSection profile={profile.data} />
-          <VisibilitySection profile={profile.data} />
-          <PasswordSection />
-        </>
+        <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+          <div className="flex flex-col gap-5">
+            <PictureSection profile={profile.data} />
+            <DetailsSection profile={profile.data} />
+          </div>
+          <div className="flex flex-col gap-5">
+            <VisibilitySection profile={profile.data} />
+            <PasswordSection />
+          </div>
+        </div>
       )}
     </main>
   )

@@ -18,7 +18,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-40 border-b border-border bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-5xl items-center gap-2 px-4">
+        <div className="page flex h-16 items-center gap-2">
           <Link to="/" className="mr-2 flex items-center gap-2.5 rounded-md">
             <LogoMark />
             <span className="font-display text-lg font-bold tracking-tight max-[380px]:sr-only">Darts-IQ</span>
