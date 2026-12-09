@@ -98,3 +98,4 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 - Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
 - Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
 - Offene Punkte: Spielersuche, Darts-Kernfunktionen (Spiele, Würfe, Statistiken), Frontend.
+- **Darts-Kernfunktionen:** Regeln, Datenmodell und Etappen stehen in `docs/darts-core-plan.md` – vor Änderungen an Spiellogik dort nachlesen und bei Regeländerungen mitpflegen.
