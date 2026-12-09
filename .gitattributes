@@ -1,0 +1,19 @@
+# Zeilenenden: im Repo immer LF, in der Arbeitskopie CRLF (Windows / Visual Studio).
+* text=auto eol=crlf
+
+# Shell-Skripte brauchen LF (laufen im Container / unter Linux)
+*.sh text eol=lf
+
+# Binärdateien nie konvertieren
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.dll binary
+*.exe binary
+*.woff binary
+*.woff2 binary

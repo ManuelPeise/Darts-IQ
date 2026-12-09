@@ -40,7 +40,8 @@ Regeln:
 
 - **Benennung:** Entities `XyzEntity` (erben von `AEntityBase`), Enums `XyzEnum`, abstrakte Basisklassen `A…`, Logik-Klassen `XyzLogic` mit Interface `IXyzLogic`.
 - **Namespaces** entsprechen Projekt + Ordner (z. B. `Shared.Models.Entities.User`). Block-Namespaces (`namespace X { … }`), keine File-scoped Namespaces.
-- **Dateien:** UTF-8 mit BOM, CRLF-Zeilenenden (wie die bestehenden `.cs`-Dateien).
+- **Dateien:** `.cs`/`.csproj` UTF-8 mit BOM; **alle Textdateien mit CRLF** in der Arbeitskopie (Repo speichert LF, geregelt über `.gitattributes`; Ausnahme `*.sh` = LF).
+- **Zeilenenden prüfen:** Nach jedem Schreiben von Dateien kontrollieren, dass keine Textdatei LF-only oder gemischt ist (sonst Git-Warnung „LF will be replaced by CRLF“). Prüfung z. B.: `grep -c $'\r$' datei` muss der Zeilenzahl entsprechen.
 - **Datenzugriff** nur über `IUnitOfWork` und Repositories. Repositories speichern nie selbst; `SaveChangesAsync` der UoW setzt die Audit-Felder (`CreatedAt/By`, `UpdatedAt/By`).
 - **Entities** bleiben frei von EF-Code; Mapping (Tabellennamen snake_case, Indizes, Relationen) gehört in `DartIqContext.OnModelCreating`.
 - **Controller** geben nie Entities zurück, nur DTOs aus `Shared.Models/External`. Fachliche Fehler als `AuthException` (o. ä.) werfen und über `Execute()` übersetzen.
