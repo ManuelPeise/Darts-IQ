@@ -20,7 +20,7 @@ export const AREAS: Record<GameKind, AreaInfo> = {
     title: 'Lokal spielen',
     description: 'Alle an einem Gerät – gegen Freunde, Gäste oder Bots.',
     icon: Users,
-    modes: ['X01', 'Cricket'],
+    modes: ['X01', 'Cricket', 'AroundTheClock'],
   },
   Online: {
     kind: 'Online',
@@ -36,9 +36,9 @@ export const AREAS: Record<GameKind, AreaInfo> = {
     path: '/training',
     label: 'Training',
     title: 'Training',
-    description: 'Gezielt üben: Around the Clock, Bob’s 27 und Segment-Training.',
+    description: 'Gezielt üben: X01 allein, Around the Clock, Bob’s 27 und Segment-Training.',
     icon: Dumbbell,
-    modes: ['AroundTheClock', 'Bobs27', 'SegmentTraining'],
+    modes: ['X01', 'AroundTheClock', 'Bobs27', 'SegmentTraining'],
   },
 }
 

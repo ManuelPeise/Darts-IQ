@@ -78,7 +78,7 @@ export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
             return { type: 'Bot', botLevel: e.botLevel }
         }
       })
-      const request: CreateGameRequest = { mode, participants, startingParticipantIndex: starter }
+      const request: CreateGameRequest = { mode, kind: area, participants, startingParticipantIndex: starter }
       if (mode === 'X01') request.x01 = { startScore, outMode, legsToWin }
       if (mode === 'Cricket') request.cricket = { legsToWin }
       if (mode === 'SegmentTraining') request.segmentTraining = { targetSegment, targetMultiplier: targetSegment === 25 ? Math.min(targetMultiplier, 2) : targetMultiplier, dartCount }
@@ -94,7 +94,7 @@ export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
 
   return (
     <Card className="flex flex-col gap-6">
-      <div className={cn('grid grid-cols-2 gap-2', modes.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')} role="radiogroup" aria-label="Spielmodus">
+      <div className={cn('grid grid-cols-2 gap-2', modes.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-4')} role="radiogroup" aria-label="Spielmodus">
         {modes.map((m) => (
           <button
             key={m}
@@ -117,6 +117,9 @@ export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
       <div className="flex flex-col gap-6">
       {mode === 'X01' && (
         <>
+          {area === 'Training' && (
+            <p className="text-sm text-muted-foreground">Allein üben – Averages und Checkouts zählen in deine Statistik (Bereich Training).</p>
+          )}
           <Field label="Startpunkte">
             <Segmented label="Startpunkte" value={startScore} onChange={setStartScore} className="bg-surface-2"
               options={[301, 501, 701].map((v) => ({ value: v, label: String(v) }))} />

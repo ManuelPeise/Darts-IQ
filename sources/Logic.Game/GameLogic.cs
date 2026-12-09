@@ -70,7 +70,7 @@ namespace Logic.Game
             var game = new GameEntity
             {
                 Mode = request.Mode,
-                Kind = KindFor(request.Mode),
+                Kind = ResolveKind(request.Kind, request.Mode),
                 Status = GameStatusEnum.InProgress,
                 SettingsJson = GameSettingsSerializer.Serialize(settings),
                 StartingParticipantIndex = request.StartingParticipantIndex,
@@ -89,12 +89,32 @@ namespace Logic.Game
             return ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
         }
 
-        /// <summary>Lokal angelegte Spiele: Trainingsmodi gehören in den Bereich "Training", der Rest in "Lokal".</summary>
+        /// <summary>Standard-Bereich, wenn der Client keinen angibt: Trainingsmodi → Training, sonst Lokal.</summary>
         public static GameKindEnum KindFor(GameModeEnum mode) => mode switch
         {
             GameModeEnum.AroundTheClock or GameModeEnum.Bobs27 or GameModeEnum.SegmentTraining => GameKindEnum.Training,
             _ => GameKindEnum.Local
         };
+
+        /// <summary>Welche Modi in welchem Bereich (an einem Gerät) gespielt werden können.</summary>
+        public static bool IsAllowed(GameKindEnum kind, GameModeEnum mode) => kind switch
+        {
+            GameKindEnum.Local => mode is GameModeEnum.X01 or GameModeEnum.Cricket or GameModeEnum.AroundTheClock,
+            GameKindEnum.Training => mode is GameModeEnum.X01 or GameModeEnum.AroundTheClock or GameModeEnum.Bobs27 or GameModeEnum.SegmentTraining,
+            _ => false
+        };
+
+        private static GameKindEnum ResolveKind(GameKindEnum? requested, GameModeEnum mode)
+        {
+            var kind = requested ?? KindFor(mode);
+
+            if (kind == GameKindEnum.Online)
+            {
+                throw Invalid("Online-Spiele werden über den Online-Bereich ausgeschrieben.");
+            }
+
+            return IsAllowed(kind, mode) ? kind : throw Invalid($"{mode} ist im Bereich {kind} nicht verfügbar.");
+        }
 
         // ------------------------------------------------------------------ Lesen
 

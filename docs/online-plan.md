@@ -17,13 +17,13 @@ Die App trennt klar zwischen drei Bereichen. Jeder hat einen eigenen Eintrag in 
 
 | Bereich | Route | Inhalt | Modi | Gegner |
 |---|---|---|---|---|
-| **Lokal** (offline) | `/local` | Spiele an einem Gerät | X01, Cricket | Gäste, Bots, Mitglieder am selben Gerät |
+| **Lokal** (offline) | `/local` | Spiele an einem Gerät | X01, Cricket, Around the Clock | Gäste, Bots, Mitglieder am selben Gerät |
 | **Online** | `/online` | Spiele mit Mitspielern an ihren eigenen Geräten: Einladungen, Lobby, Freunde, laufende Spiele | X01, Cricket, Around the Clock | nur registrierte Benutzer |
-| **Training** | `/training` | Übungen allein (optional mit Gästen am selben Gerät) | Around the Clock, Bob's 27, Segment-Training | – |
+| **Training** | `/training` | Übungen allein (optional mit Gästen am selben Gerät) | X01, Around the Clock, Bob's 27, Segment-Training | – |
 
 - **Startseite `/`:** eine Übersicht mit drei großen Einstiegen. Dazu offene Einladungen und laufende Online-Spiele als Hinweis („Du bist am Zug“).
 - **Spielansicht:** gleiche Seite für alle Bereiche. Ein Kennzeichen oben zeigt Lokal, Online oder Training. „Zurück“ führt in den jeweiligen Bereich.
-- **Kennzeichnung im Backend:** `GameEntity.Kind` = `Local`, `Online` oder `Training`. Die Spieleliste der API filtert danach (`GameListQuery.Kind`).
+- **Kennzeichnung im Backend:** `GameEntity.Kind` = `Local`, `Online` oder `Training`. Der Client schickt beim Anlegen den Bereich mit (`CreateGameRequest.Kind`), der Server prüft, ob der Modus dort erlaubt ist. Die Spieleliste der API filtert danach (`GameListQuery.Kind`).
 - **Statistiken:** Der Filter bekommt zusätzlich den Bereich (alle, lokal, online). Trainingswerte bleiben im eigenen Abschnitt.
 - **Online gespieltes Around the Clock** steht unter Online, zählt in der Statistik aber wie Training (keine Wertung).
 

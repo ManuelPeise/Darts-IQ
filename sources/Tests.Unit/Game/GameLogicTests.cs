@@ -133,6 +133,55 @@ namespace Tests.Unit.Game
         public void KindFor_SeparatesLocalAndTraining(GameModeEnum mode, GameKindEnum expected)
             => Assert.Equal(expected, GameLogic.KindFor(mode));
 
+        [Theory]
+        [InlineData(GameKindEnum.Training, GameModeEnum.X01, true)]
+        [InlineData(GameKindEnum.Local, GameModeEnum.AroundTheClock, true)]
+        [InlineData(GameKindEnum.Local, GameModeEnum.Bobs27, false)]
+        [InlineData(GameKindEnum.Local, GameModeEnum.SegmentTraining, false)]
+        [InlineData(GameKindEnum.Training, GameModeEnum.Cricket, false)]
+        [InlineData(GameKindEnum.Online, GameModeEnum.X01, false)]
+        public void IsAllowed_ModesPerArea(GameKindEnum kind, GameModeEnum mode, bool expected)
+            => Assert.Equal(expected, GameLogic.IsAllowed(kind, mode));
+
+        [Fact]
+        public async Task Create_X01InTraining_UsesRequestedKind()
+        {
+            GameEntity? added = null;
+            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g =>
+            {
+                added = g;
+                g.Id = GameId;
+                foreach (var participant in g.Participants)
+                {
+                    participant.Id = 10 + participant.Order;
+                }
+            }), Arg.Any<CancellationToken>());
+
+            var request = Request(Guest("Tom"));
+            request.Kind = GameKindEnum.Training;
+            var dto = await _sut.CreateGameAsync(OwnerId, request);
+
+            Assert.Equal(GameKindEnum.Training, added!.Kind);
+            Assert.Equal(GameKindEnum.Training, dto.Kind);
+        }
+
+        [Fact]
+        public async Task Create_OnlineOrDisallowedKind_ThrowsInvalidSetup()
+        {
+            var online = Request(Guest("Tom"));
+            online.Kind = GameKindEnum.Online;
+            var cricketTraining = Request(Guest("Tom"));
+            cricketTraining.Mode = GameModeEnum.Cricket;
+            cricketTraining.Cricket = new CricketSettingsDto { LegsToWin = 3 };
+            cricketTraining.Kind = GameKindEnum.Training;
+
+            var a = await Assert.ThrowsAsync<GameException>(() => _sut.CreateGameAsync(OwnerId, online));
+            var b = await Assert.ThrowsAsync<GameException>(() => _sut.CreateGameAsync(OwnerId, cricketTraining));
+
+            Assert.Equal(GameErrorTypeEnum.InvalidSetup, a.ErrorType);
+            Assert.Equal(GameErrorTypeEnum.InvalidSetup, b.ErrorType);
+        }
+
         [Fact]
         public async Task Create_UnknownOrInactiveUser_ThrowsParticipantNotFound()
         {

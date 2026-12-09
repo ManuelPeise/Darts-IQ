@@ -9,19 +9,21 @@ test('Bereiche Lokal, Online und Training sind klar getrennt', async ({ page, re
   await expect(page.getByRole('heading', { name: 'Was spielst du heute?' })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Hauptnavigation' })
 
-  // Lokal: nur Wettkampfmodi
+  // Lokal: X01, Cricket, Around the Clock – keine reinen Trainingsmodi
   await nav.getByRole('link', { name: 'Lokal' }).click()
   await expect(page).toHaveURL(/\/local$/)
   const localModes = page.getByRole('radiogroup', { name: 'Spielmodus' }).getByRole('radio')
-  await expect(localModes).toHaveCount(2)
+  await expect(localModes).toHaveCount(3)
   await expect(localModes.first()).toContainText('X01')
+  await expect(page.getByRole('radio', { name: /^Bob/ })).toHaveCount(0)
 
-  // Training: nur Trainingsmodi, ohne Gegner
+  // Training: X01 allein und die Trainingsmodi, ohne Gegner und ohne Cricket
   await nav.getByRole('link', { name: 'Training' }).click()
   await expect(page).toHaveURL(/\/training$/)
   const trainingModes = page.getByRole('radiogroup', { name: 'Spielmodus' }).getByRole('radio')
-  await expect(trainingModes).toHaveCount(3)
-  await expect(page.getByRole('radio', { name: /^X01/ })).toHaveCount(0)
+  await expect(trainingModes).toHaveCount(4)
+  await expect(page.getByRole('radio', { name: /^Cricket/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /entfernen$/ })).toHaveCount(0)
 
   // Online: eigener Bereich
   await nav.getByRole('link', { name: 'Online' }).click()

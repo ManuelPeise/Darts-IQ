@@ -79,6 +79,8 @@ export interface CreateParticipantRequest {
 
 export interface CreateGameRequest {
   mode: GameMode
+  /** Bereich, in dem das Spiel gestartet wird (Local oder Training) */
+  kind?: GameKind
   x01?: X01Settings
   cricket?: CricketSettings
   segmentTraining?: SegmentTrainingSettings

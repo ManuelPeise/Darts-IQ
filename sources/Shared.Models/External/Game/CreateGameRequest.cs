@@ -8,6 +8,12 @@ namespace Shared.Models.External.Game
         [Required]
         public GameModeEnum Mode { get; set; } = GameModeEnum.X01;
 
+        /// <summary>
+        /// Bereich: Local (X01, Cricket, Around the Clock) oder Training (X01, Around the Clock, Bob's 27, Segment-Training).
+        /// Leer = aus dem Modus abgeleitet (Trainingsmodi → Training, sonst Local). Online-Spiele entstehen nur über /api/Online.
+        /// </summary>
+        public GameKindEnum? Kind { get; set; }
+
         /// <summary>Pflicht bei Mode = X01.</summary>
         public X01SettingsDto? X01 { get; set; }
 
