@@ -10,8 +10,13 @@ namespace Shared.Interfaces.Data
         IPasswordResetTokenRepository PasswordResetTokens { get; }
         IUserProfileRepository Profiles { get; }
         IUserProfilePictureRepository ProfilePictures { get; }
+        IGameRepository Games { get; }
+        IPlayerLegStatsRepository PlayerLegStats { get; }
 
-        /// <summary>Speichert alle Änderungen atomar und setzt die Audit-Felder.</summary>
+        /// <summary>
+        /// Speichert alle Änderungen atomar und setzt die Audit-Felder.
+        /// Wirft <c>ConcurrencyConflictException</c> bei parallelem Zugriff (Concurrency-Token oder eindeutiger Index).
+        /// </summary>
         Task<int> SaveChangesAsync(CancellationToken ct = default);
 
         Task BeginTransactionAsync(CancellationToken ct = default);

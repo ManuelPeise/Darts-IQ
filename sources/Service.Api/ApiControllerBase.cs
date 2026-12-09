@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Shared.Enums;
 using Shared.Models.Internal.Auth;
+using Shared.Models.Internal.Game;
 using Shared.Models.Internal.Admin;
 using Shared.Models.Internal.Profile;
 
@@ -36,6 +37,17 @@ namespace Service.Api
                     AuthErrorTypeEnum.InvalidCurrentPassword => StatusCodes.Status400BadRequest,
                     AuthErrorTypeEnum.InvalidPasswordResetToken => StatusCodes.Status400BadRequest,
                     _ => StatusCodes.Status401Unauthorized
+                };
+
+                return Problem(detail: ex.Message, statusCode: status);
+            }
+            catch (GameException ex)
+            {
+                var status = ex.ErrorType switch
+                {
+                    GameErrorTypeEnum.GameNotFound => StatusCodes.Status404NotFound,
+                    GameErrorTypeEnum.NotBotTurn => StatusCodes.Status409Conflict,
+                    _ => StatusCodes.Status400BadRequest
                 };
 
                 return Problem(detail: ex.Message, statusCode: status);

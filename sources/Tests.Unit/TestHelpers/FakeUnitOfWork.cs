@@ -1,5 +1,6 @@
 ﻿using Shared.Interfaces.Data;
 using Shared.Interfaces.Data.Repositories;
+using Shared.Models.Entities.Game;
 using Shared.Models.Entities.User;
 
 namespace Tests.Unit.TestHelpers
@@ -14,6 +15,8 @@ namespace Tests.Unit.TestHelpers
         public IPasswordResetTokenRepository PasswordResetTokens { get; } = Substitute.For<IPasswordResetTokenRepository>();
         public IUserProfileRepository Profiles { get; } = Substitute.For<IUserProfileRepository>();
         public IUserProfilePictureRepository ProfilePictures { get; } = Substitute.For<IUserProfilePictureRepository>();
+        public IGameRepository Games { get; } = Substitute.For<IGameRepository>();
+        public IPlayerLegStatsRepository PlayerLegStats { get; } = Substitute.For<IPlayerLegStatsRepository>();
 
         public FakeUnitOfWork()
         {
@@ -23,6 +26,8 @@ namespace Tests.Unit.TestHelpers
             UnitOfWork.PasswordResetTokens.Returns(PasswordResetTokens);
             UnitOfWork.Profiles.Returns(Profiles);
             UnitOfWork.ProfilePictures.Returns(ProfilePictures);
+            UnitOfWork.Games.Returns(Games);
+            UnitOfWork.PlayerLegStats.Returns(PlayerLegStats);
             UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(1);
 
             RefreshTokens.GetActiveByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
@@ -31,6 +36,8 @@ namespace Tests.Unit.TestHelpers
                 .Returns(Array.Empty<AccountActivationTokenEntity>());
             PasswordResetTokens.GetOpenByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
                 .Returns(Array.Empty<PasswordResetTokenEntity>());
+            PlayerLegStats.GetByGameAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+                .Returns(Array.Empty<PlayerLegStatsEntity>());
         }
     }
 }

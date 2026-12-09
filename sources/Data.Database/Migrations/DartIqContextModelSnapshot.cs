@@ -19,6 +19,241 @@ namespace Data.Database.Migrations
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("Shared.Models.Entities.Game.GameDartEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("GameId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Multiplier")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ParticipantId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("RevokedAtVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("RevokedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Segment")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("StartsTurn")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<Guid>("ThrowId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameId", "Sequence")
+                        .IsUnique();
+
+                    b.HasIndex("GameId", "ThrowId")
+                        .IsUnique();
+
+                    b.ToTable("game_darts", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Game.GameEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("CreatedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SettingsJson")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<int>("StartingParticipantIndex")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("WinnerParticipantId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.ToTable("games", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Game.GameParticipantEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("BotLevel")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("GameId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("GuestName")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<long?>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("GameId", "Order")
+                        .IsUnique();
+
+                    b.ToTable("game_participants", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Game.PlayerLegStatsEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("CheckoutAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CheckoutHits")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CheckoutScore")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Count100Plus")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Count140Plus")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Count180")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("DartsThrown")
+                        .HasColumnType("int");
+
+                    b.Property<int>("First9Darts")
+                        .HasColumnType("int");
+
+                    b.Property<int>("First9Points")
+                        .HasColumnType("int");
+
+                    b.Property<long>("GameId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("LegNumber")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ParticipantId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("PointsScored")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Won")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("GameId", "ParticipantId", "LegNumber")
+                        .IsUnique();
+
+                    b.ToTable("player_leg_stats", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.User.AccountActivationTokenEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -316,6 +551,57 @@ namespace Data.Database.Migrations
                     b.ToTable("user_profile_pictures", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.Game.GameDartEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.Game.GameEntity", "Game")
+                        .WithMany("Darts")
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Game.GameEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.User.UserEntity", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Game.GameParticipantEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.Game.GameEntity", "Game")
+                        .WithMany("Participants")
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Models.Entities.User.UserEntity", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Game");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Game.PlayerLegStatsEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.Game.GameEntity", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.User.AccountActivationTokenEntity", b =>
                 {
                     b.HasOne("Shared.Models.Entities.User.UserEntity", "User")
@@ -369,6 +655,13 @@ namespace Data.Database.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Game.GameEntity", b =>
+                {
+                    b.Navigation("Darts");
+
+                    b.Navigation("Participants");
                 });
 
             modelBuilder.Entity("Shared.Models.Entities.User.UserEntity", b =>

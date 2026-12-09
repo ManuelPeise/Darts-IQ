@@ -20,7 +20,7 @@ Darts-IQ/
 |---|---|---|
 | 01 Web | `Web.Api` | Startprojekt: DI-Verdrahtung (`Bundles/`), appsettings, `HttpContextCurrentUserProvider`, `.http`-Dateien |
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
-| 03 Logic | `Logic.Game` | Spiel-Engine ohne DB (nur Implementierungen): `Engine/ThrowEngine` (Erfassung, Idempotenz, Version, Undo/Redo, Replay), `Modes/` (X01, Checkout-Rechner) |
+| 03 Logic | `Logic.Game` | Spiele: `GameLogic` (API-Fassade, Speichern, Leg-Statistiken), `Engine/ThrowEngine` (Erfassung, Idempotenz, Version, Undo/Redo, Replay), `Modes/` (X01, Checkout-Rechner), `Bots/SimpleBot`, `Stats/`, `Settings/` |
 | 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Images/SkiaImageProcessor` (SkiaSharp, MIT) |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
 | 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild und Sichtbarkeit (`ProfileVisibilityRules`); Admin-Benutzerverwaltung (`AdminLogic`), erster Admin beim Start (`AdminSeeder`) |
@@ -49,6 +49,7 @@ Regeln:
 - **Controller** geben nie Entities zurück, nur DTOs aus `Shared.Models/External`. Fachliche Fehler als `AuthException` (o. ä.) werfen und über `Execute()` übersetzen.
 - **Admin-Regeln:** Admins können sich nicht selbst sperren oder die eigene Admin-Rolle entziehen; der letzte aktive Admin bleibt immer erhalten. Rollenänderung/Sperre beendet alle Sitzungen des Benutzers.
 - **Rollen:** `UserRoleEnum` ist `[Flags]`. Werte nie ändern, neue Rollen bekommen die nächste Zweierpotenz. Pro Rolle ein `role`-Claim im JWT.
+- **Spiele:** Spielstand nie speichern, immer aus `game_darts` über die Throw-Engine berechnen. Darts sind append-only (Undo setzt `RevokedAtVersion`). `games.Version` ist Concurrency-Token; `ConcurrencyConflictException` aus der Unit of Work → `Conflict`. Leg-Statistiken (`player_leg_stats`) nur für registrierte Spieler, bei jeder Änderung mit dem berechneten Stand abgleichen.
 - **Tokens** (Refresh, Aktivierung, Passwort-Reset) nur als SHA256-Hash speichern, nie im Klartext; einmal verwendbar, mit Ablaufzeit. Passwortänderungen sperren alle Refresh-Tokens.
 - **Zeit** immer `DateTime.UtcNow`.
 - **Datenschutz (Privacy by Default, Art. 25 DSGVO):** Personenbezogene Daten anderer Spieler nur ausliefern, wenn der Spieler sie freigegeben hat. Profil-Sichtbarkeit `ProfileVisibilityEnum` (Standard `Members`) und Feld-Freigaben `ProfileFieldEnum` (Standard `None`); Regeln zentral in `ProfileVisibilityRules`. Nicht sichtbare Profile → 404 (nicht 403), damit ihre Existenz nicht verraten wird.

@@ -1,0 +1,29 @@
+﻿using Shared.Models.External;
+using Shared.Models.External.Game;
+
+namespace Shared.Interfaces.Logic.Game
+{
+    /// <summary>
+    /// Spiele für die API: anlegen, Würfe erfassen (über die Throw-Engine), Undo/Redo, Bot-Würfe, Spielstand.
+    /// <paramref name="userId"/> ist der angemeldete Benutzer.
+    /// </summary>
+    public interface IGameLogic
+    {
+        Task<GameStateDto> CreateGameAsync(long userId, CreateGameRequest request, CancellationToken ct = default);
+
+        /// <summary>Für Ersteller und teilnehmende Benutzer.</summary>
+        Task<GameStateDto> GetStateAsync(long userId, long gameId, CancellationToken ct = default);
+
+        Task<PagedResult<GameSummaryDto>> GetGamesAsync(long userId, GameListQuery query, CancellationToken ct = default);
+
+        /// <summary>Nur der Ersteller (bedient das Gerät bei lokalen Spielen).</summary>
+        Task<ThrowResponseDto> ThrowAsync(long userId, long gameId, ThrowRequest request, CancellationToken ct = default);
+
+        Task<ThrowResponseDto> UndoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default);
+
+        Task<ThrowResponseDto> RedoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default);
+
+        /// <summary>Lässt den Bot am Zug genau einen Dart werfen.</summary>
+        Task<ThrowResponseDto> BotThrowAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default);
+    }
+}

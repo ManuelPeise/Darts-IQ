@@ -2,6 +2,7 @@
 using Shared.Interfaces.Data;
 using Shared.Interfaces.Data.Repositories;
 using Shared.Models.Entities;
+using Shared.Models.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -19,6 +20,8 @@ namespace Data.Database.UnitsOfWork
         private IPasswordResetTokenRepository? _passwordResetTokens;
         private IUserProfileRepository? _profiles;
         private IUserProfilePictureRepository? _profilePictures;
+        private IGameRepository? _games;
+        private IPlayerLegStatsRepository? _playerLegStats;
 
         public UnitOfWork(DartIqContext context, ICurrentUserProvider currentUserProvider)
         {
@@ -32,12 +35,30 @@ namespace Data.Database.UnitsOfWork
         public IPasswordResetTokenRepository PasswordResetTokens => _passwordResetTokens ??= new PasswordResetTokenRepository(_context);
         public IUserProfileRepository Profiles => _profiles ??= new UserProfileRepository(_context);
         public IUserProfilePictureRepository ProfilePictures => _profilePictures ??= new UserProfilePictureRepository(_context);
+        public IGameRepository Games => _games ??= new GameRepository(_context);
+        public IPlayerLegStatsRepository PlayerLegStats => _playerLegStats ??= new PlayerLegStatsRepository(_context);
 
-        public Task<int> SaveChangesAsync(CancellationToken ct = default)
+        public async Task<int> SaveChangesAsync(CancellationToken ct = default)
         {
             ApplyAuditInformation();
-            return _context.SaveChangesAsync(ct);
+
+            try
+            {
+                return await _context.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                throw new ConcurrencyConflictException("Der Datensatz wurde zwischenzeitlich geändert.", ex);
+            }
+            catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+            {
+                throw new ConcurrencyConflictException("Ein eindeutiger Schlüssel wurde verletzt (paralleler Zugriff).", ex);
+            }
         }
+
+        /// <summary>MySQL-Fehler 1062: Duplicate entry für einen eindeutigen Index.</summary>
+        private static bool IsDuplicateKey(DbUpdateException ex)
+            => ex.InnerException is MySql.Data.MySqlClient.MySqlException { Number: 1062 };
 
         public async Task BeginTransactionAsync(CancellationToken ct = default)
         {

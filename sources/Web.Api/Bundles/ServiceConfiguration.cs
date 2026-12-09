@@ -4,6 +4,12 @@ using Data.Database;
 using Data.Database.UnitsOfWork;
 using Logic.Administration;
 using Logic.Authentication;
+using Logic.Game;
+using Logic.Game.Bots;
+using Logic.Game.Engine;
+using Logic.Game.Stats;
+using Logic.Shared.Randomness;
+using Shared.Interfaces.Logic.Game;
 using Logic.Shared.Images;
 using Logic.Shared.Mail;
 using Shared.Interfaces.Logic.Administration;
@@ -138,6 +144,13 @@ namespace Web.Api.Bundles
             services.AddOptions<AdminSeedSettings>().Bind(configuration.GetSection(AdminSeedSettings.SectionName));
             services.AddScoped<IAdminSeeder, AdminSeeder>();
             services.AddScoped<IAdminLogic, AdminLogic>();
+
+            // Spiele
+            services.AddSingleton<IRandomProvider, SystemRandomProvider>();
+            services.AddSingleton<IThrowEngine, ThrowEngine>();
+            services.AddSingleton<IBotPlayer, SimpleBot>();
+            services.AddSingleton<IGameStatsCalculator, X01StatsCalculator>();
+            services.AddScoped<IGameLogic, GameLogic>();
         }
     }
 }

@@ -1,0 +1,443 @@
+﻿using Logic.Game.Settings;
+using Logic.Shared;
+using Shared.Enums;
+using Shared.Interfaces.Data;
+using Shared.Interfaces.Logic.Game;
+using Shared.Models.Entities.Game;
+using Shared.Models.External;
+using Shared.Models.External.Game;
+using Shared.Models.Internal;
+using Shared.Models.Internal.Game;
+
+namespace Logic.Game
+{
+    /// <summary>
+    /// Lokale Spiele: Anlage, Würfe über die Throw-Engine, Undo/Redo, Bot-Würfe, Spielstand und Leg-Statistiken.
+    /// Der Spielstand wird nie gespeichert, sondern immer aus den Darts berechnet.
+    /// </summary>
+    public class GameLogic : ALogicBase, IGameLogic
+    {
+        private const int MaxParticipants = 8;
+
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IThrowEngine _engine;
+        private readonly IBotPlayer _bot;
+        private readonly IGameStatsCalculator _stats;
+
+        public GameLogic(IUnitOfWork unitOfWork, IThrowEngine engine, IBotPlayer bot, IGameStatsCalculator stats)
+        {
+            _unitOfWork = unitOfWork;
+            _engine = engine;
+            _bot = bot;
+            _stats = stats;
+        }
+
+        // ------------------------------------------------------------------ Anlage
+
+        public async Task<GameStateDto> CreateGameAsync(long userId, CreateGameRequest request, CancellationToken ct = default)
+        {
+            var settings = BuildSettings(request);
+
+            if (request.Participants.Count is < 1 or > MaxParticipants)
+            {
+                throw Invalid($"Ein Spiel braucht 1 bis {MaxParticipants} Teilnehmer.");
+            }
+
+            if (request.StartingParticipantIndex < 0 || request.StartingParticipantIndex >= request.Participants.Count)
+            {
+                throw Invalid("Ungültiger Startspieler.");
+            }
+
+            var game = new GameEntity
+            {
+                Mode = request.Mode,
+                Kind = GameKindEnum.Local,
+                Status = GameStatusEnum.InProgress,
+                SettingsJson = GameSettingsSerializer.Serialize(settings),
+                StartingParticipantIndex = request.StartingParticipantIndex,
+                CreatedByUserId = userId
+            };
+
+            var userIds = new HashSet<long>();
+            for (var order = 0; order < request.Participants.Count; order++)
+            {
+                game.Participants.Add(await BuildParticipantAsync(request.Participants[order], order, userIds, ct));
+            }
+
+            await _unitOfWork.Games.AddAsync(game, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            return ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
+        }
+
+        // ------------------------------------------------------------------ Lesen
+
+        public async Task<GameStateDto> GetStateAsync(long userId, long gameId, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(userId, gameId, requireOwner: false, ct);
+            return ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
+        }
+
+        public async Task<PagedResult<GameSummaryDto>> GetGamesAsync(long userId, GameListQuery query, CancellationToken ct = default)
+        {
+            var page = Math.Max(1, query.Page);
+            var pageSize = Math.Clamp(query.PageSize, 1, 100);
+            var (items, total) = await _unitOfWork.Games.GetForUserAsync(userId, (page - 1) * pageSize, pageSize, ct);
+
+            return new PagedResult<GameSummaryDto>
+            {
+                Items = items.Select(g => new GameSummaryDto
+                {
+                    GameId = g.Id,
+                    Mode = g.Mode,
+                    Status = g.Status,
+                    Participants = g.Participants.OrderBy(p => p.Order).Select(NameOf).ToList(),
+                    WinnerName = g.Participants.FirstOrDefault(p => p.Id == g.WinnerParticipantId) is { } winner ? NameOf(winner) : null,
+                    StartedAt = g.CreatedAt,
+                    FinishedAt = g.FinishedAt
+                }).ToList(),
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = total
+            };
+        }
+
+        // ------------------------------------------------------------------ Würfe
+
+        public async Task<ThrowResponseDto> ThrowAsync(long userId, long gameId, ThrowRequest request, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            var command = new ThrowCommand(request.ThrowId, request.ParticipantId, request.ExpectedVersion, request.Segment, request.Multiplier);
+
+            return await ApplyAsync(game, userId, (setup, log) => _engine.Submit(setup, log, command), ct);
+        }
+
+        public async Task<ThrowResponseDto> UndoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            return await ApplyAsync(game, userId, (setup, log) => _engine.Undo(setup, log, new UndoCommand(request.ExpectedVersion)), ct);
+        }
+
+        public async Task<ThrowResponseDto> RedoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            return await ApplyAsync(game, userId, (setup, log) => _engine.Redo(setup, log, new RedoCommand(request.ExpectedVersion)), ct);
+        }
+
+        public async Task<ThrowResponseDto> BotThrowAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+
+            return await ApplyAsync(game, userId, (setup, log) =>
+            {
+                var state = _engine.Replay(setup, log);
+                var participants = game.Participants.OrderBy(p => p.Order).ToList();
+                var index = participants.FindIndex(p => p.Id == state.CurrentParticipantId);
+
+                if (index < 0 || participants[index].Type != ParticipantTypeEnum.Bot)
+                {
+                    throw new GameException(GameErrorTypeEnum.NotBotTurn, "Es ist kein Bot am Zug.");
+                }
+
+                var target = _bot.ChooseTarget(state, index);
+                var dart = _bot.Throw(target, participants[index].BotLevel ?? 3);
+
+                // Neue ThrowId je Anfrage: Wiederholungen scheitern an der Version (Conflict) – der Bot wirft nie doppelt.
+                var command = new ThrowCommand(Guid.NewGuid(), participants[index].Id, request.ExpectedVersion, dart.Segment, dart.Multiplier);
+                return _engine.Submit(setup, log, command);
+            }, ct);
+        }
+
+        // ------------------------------------------------------------------ Kern: Ergebnis übernehmen
+
+        private async Task<ThrowResponseDto> ApplyAsync(
+            GameEntity game,
+            long userId,
+            Func<GameSetup, ThrowLog, ThrowResult> operation,
+            CancellationToken ct)
+        {
+            var setup = BuildSetup(game);
+            var log = BuildLog(game);
+            var result = operation(setup, log);
+
+            if (result.Status != ThrowStatusEnum.Accepted)
+            {
+                return ToResponse(game, result);
+            }
+
+            PersistDartChange(game, result.Dart!, userId);
+
+            game.Version = result.Log.Version;
+            game.Status = result.State.IsFinished ? GameStatusEnum.Finished : GameStatusEnum.InProgress;
+            game.WinnerParticipantId = result.State.WinnerParticipantId;
+            game.FinishedAt = result.State.IsFinished ? game.FinishedAt ?? DateTime.UtcNow : null;
+
+            await SyncLegStatsAsync(game, result.State, ct);
+
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                // Paralleler Zugriff (anderes Gerät/Tab): nichts übernommen. Client lädt den Stand neu (GET State).
+                return ToResponse(game, result with { Status = ThrowStatusEnum.Conflict, Log = log, State = _engine.Replay(setup, log), Dart = null });
+            }
+
+            return ToResponse(game, result);
+        }
+
+        /// <summary>Append-only: neuer Dart wird angehängt, Undo/Redo ändern nur die Rücknahme-Markierung.</summary>
+        private static void PersistDartChange(GameEntity game, RecordedDart dart, long userId)
+        {
+            var existing = game.Darts.FirstOrDefault(d => d.Sequence == dart.Sequence);
+
+            if (existing == null)
+            {
+                game.Darts.Add(new GameDartEntity
+                {
+                    GameId = game.Id,
+                    ThrowId = dart.ThrowId,
+                    Sequence = dart.Sequence,
+                    ParticipantId = dart.ParticipantId,
+                    Segment = dart.Dart.Segment,
+                    Multiplier = dart.Dart.Multiplier,
+                    StartsTurn = dart.StartsTurn
+                });
+                return;
+            }
+
+            existing.RevokedAtVersion = dart.RevokedAtVersion;
+            existing.RevokedByUserId = dart.IsRevoked ? userId : null;
+        }
+
+        /// <summary>Gleicht die gespeicherten Leg-Statistiken registrierter Spieler mit dem berechneten Stand ab (auch nach Undo).</summary>
+        private async Task SyncLegStatsAsync(GameEntity game, GameState state, CancellationToken ct)
+        {
+            var userByParticipant = game.Participants
+                .Where(p => p.Type == ParticipantTypeEnum.User && p.UserId != null)
+                .ToDictionary(p => p.Id, p => p.UserId!.Value);
+
+            var computed = _stats.Calculate(state)
+                .Where(s => userByParticipant.ContainsKey(s.ParticipantId))
+                .ToDictionary(s => (s.ParticipantId, s.LegNumber));
+
+            IReadOnlyList<PlayerLegStatsEntity> existing = game.Id == 0
+                ? Array.Empty<PlayerLegStatsEntity>()
+                : await _unitOfWork.PlayerLegStats.GetByGameAsync(game.Id, ct);
+
+            foreach (var row in existing)
+            {
+                if (computed.TryGetValue((row.ParticipantId, row.LegNumber), out var stats))
+                {
+                    Map(stats, row);
+                    computed.Remove((row.ParticipantId, row.LegNumber));
+                }
+                else
+                {
+                    _unitOfWork.PlayerLegStats.Remove(row);
+                }
+            }
+
+            foreach (var stats in computed.Values)
+            {
+                var row = new PlayerLegStatsEntity { GameId = game.Id, UserId = userByParticipant[stats.ParticipantId] };
+                Map(stats, row);
+                await _unitOfWork.PlayerLegStats.AddAsync(row, ct);
+            }
+        }
+
+        private static void Map(PlayerLegStats stats, PlayerLegStatsEntity row)
+        {
+            row.ParticipantId = stats.ParticipantId;
+            row.LegNumber = stats.LegNumber;
+            row.Won = stats.Won;
+            row.DartsThrown = stats.DartsThrown;
+            row.PointsScored = stats.PointsScored;
+            row.First9Darts = stats.First9Darts;
+            row.First9Points = stats.First9Points;
+            row.CheckoutAttempts = stats.CheckoutAttempts;
+            row.CheckoutHits = stats.CheckoutHits;
+            row.CheckoutScore = stats.CheckoutScore;
+            row.Count180 = stats.Count180;
+            row.Count140Plus = stats.Count140Plus;
+            row.Count100Plus = stats.Count100Plus;
+        }
+
+        // ------------------------------------------------------------------ Hilfen
+
+        private async Task<GameEntity> LoadAsync(long userId, long gameId, bool requireOwner, CancellationToken ct)
+        {
+            var game = await _unitOfWork.Games.GetWithDetailsAsync(gameId, ct);
+
+            var allowed = game != null
+                          && (game.CreatedByUserId == userId
+                              || (!requireOwner && game.Participants.Any(p => p.UserId == userId)));
+
+            // 404 statt 403: fremde Spiele werden nicht verraten.
+            return allowed ? game! : throw new GameException(GameErrorTypeEnum.GameNotFound, "Spiel nicht gefunden.");
+        }
+
+        private static GameSettings BuildSettings(CreateGameRequest request)
+        {
+            if (request.Mode != GameModeEnum.X01)
+            {
+                throw Invalid($"Spielmodus {request.Mode} ist noch nicht verfügbar.");
+            }
+
+            if (request.X01 == null)
+            {
+                throw Invalid("X01-Einstellungen fehlen.");
+            }
+
+            var settings = new X01Settings
+            {
+                StartScore = request.X01.StartScore,
+                OutMode = request.X01.OutMode,
+                LegsToWin = request.X01.LegsToWin
+            };
+
+            var errors = settings.Validate();
+            return errors.Count == 0 ? settings : throw Invalid(string.Join(" ", errors));
+        }
+
+        private async Task<GameParticipantEntity> BuildParticipantAsync(CreateParticipantRequest request, int order, HashSet<long> userIds, CancellationToken ct)
+        {
+            switch (request.Type)
+            {
+                case ParticipantTypeEnum.User:
+                {
+                    var username = request.Username?.Trim();
+                    if (string.IsNullOrEmpty(username))
+                    {
+                        throw Invalid("Benutzername fehlt.");
+                    }
+
+                    var user = await _unitOfWork.Users.GetByUsernameAsync(username, ct);
+                    if (user == null || !user.IsActive || !user.IsActivated)
+                    {
+                        throw new GameException(GameErrorTypeEnum.ParticipantNotFound, $"Spieler \"{username}\" wurde nicht gefunden.");
+                    }
+
+                    if (!userIds.Add(user.Id))
+                    {
+                        throw Invalid($"Spieler \"{username}\" ist doppelt eingetragen.");
+                    }
+
+                    return new GameParticipantEntity { Order = order, Type = ParticipantTypeEnum.User, UserId = user.Id, User = user };
+                }
+
+                case ParticipantTypeEnum.Guest:
+                {
+                    var name = request.GuestName?.Trim();
+                    return string.IsNullOrEmpty(name)
+                        ? throw Invalid("Name des Gasts fehlt.")
+                        : new GameParticipantEntity { Order = order, Type = ParticipantTypeEnum.Guest, GuestName = name };
+                }
+
+                case ParticipantTypeEnum.Bot:
+                    return request.BotLevel is >= 1 and <= 5
+                        ? new GameParticipantEntity { Order = order, Type = ParticipantTypeEnum.Bot, BotLevel = request.BotLevel }
+                        : throw Invalid("Bot-Stärke muss zwischen 1 und 5 liegen.");
+
+                default:
+                    throw Invalid("Ungültiger Teilnehmertyp.");
+            }
+        }
+
+        private static GameException Invalid(string message) => new(GameErrorTypeEnum.InvalidSetup, message);
+
+        internal static GameSetup BuildSetup(GameEntity game)
+        {
+            var participants = game.Participants
+                .OrderBy(p => p.Order)
+                .Select(p => new ParticipantInfo(p.Id, NameOf(p)))
+                .ToList();
+
+            return new GameSetup(GameSettingsSerializer.Deserialize(game.Mode, game.SettingsJson), participants, game.StartingParticipantIndex);
+        }
+
+        internal static ThrowLog BuildLog(GameEntity game)
+            => new(game.Darts
+                    .OrderBy(d => d.Sequence)
+                    .Select(d => new RecordedDart(d.ThrowId, d.Sequence, d.ParticipantId, new Dart(d.Segment, d.Multiplier), d.StartsTurn, d.RevokedAtVersion))
+                    .ToList(),
+                game.Version);
+
+        private static string NameOf(GameParticipantEntity participant) => participant.Type switch
+        {
+            ParticipantTypeEnum.User => participant.User?.Username ?? $"Spieler {participant.UserId}",
+            ParticipantTypeEnum.Guest => participant.GuestName ?? "Gast",
+            _ => $"Bot (Stufe {participant.BotLevel})"
+        };
+
+        // ------------------------------------------------------------------ Mapping
+
+        private static ThrowResponseDto ToResponse(GameEntity game, ThrowResult result) => new()
+        {
+            Status = result.Status,
+            RejectReason = result.RejectReason,
+            Dart = result.Dart is { } d ? ToDto(d.Dart) : null,
+            State = ToDto(game, result.State)
+        };
+
+        private static GameStateDto ToDto(GameEntity game, GameState state)
+        {
+            var participants = game.Participants.OrderBy(p => p.Order).ToList();
+            var x01Leg = state.CurrentLeg as X01LegState;
+            var x01 = state.Setup.Settings as X01Settings;
+
+            return new GameStateDto
+            {
+                GameId = game.Id,
+                Mode = game.Mode,
+                Status = state.IsFinished ? GameStatusEnum.Finished : GameStatusEnum.InProgress,
+                Version = state.Version,
+                X01 = x01 == null ? null : new X01SettingsDto { StartScore = x01.StartScore, OutMode = x01.OutMode, LegsToWin = x01.LegsToWin },
+                Participants = participants.Select((p, i) => new ParticipantStateDto
+                {
+                    Id = p.Id,
+                    Name = NameOf(p),
+                    Type = p.Type,
+                    UserId = p.UserId,
+                    BotLevel = p.BotLevel,
+                    LegsWon = state.LegsWon.GetValueOrDefault(p.Id),
+                    Remaining = x01Leg?.GetRemaining(i)
+                }).ToList(),
+                CurrentLegNumber = state.CurrentLegNumber,
+                CurrentParticipantId = state.CurrentParticipantId,
+                DartsInCurrentTurn = state.DartsInCurrentTurn,
+                Suggestions = state.Suggestions.Select(s => s.ToString()).ToList(),
+                WinnerParticipantId = state.WinnerParticipantId,
+                CanUndo = state.CanUndo,
+                CanRedo = state.CanRedo,
+                IsBotTurn = participants.FirstOrDefault(p => p.Id == state.CurrentParticipantId)?.Type == ParticipantTypeEnum.Bot,
+                Legs = state.Legs.Select(l => new LegDto
+                {
+                    LegNumber = l.LegNumber,
+                    StarterParticipantId = l.StarterParticipantId,
+                    WinnerParticipantId = l.WinnerParticipantId,
+                    Turns = l.Turns.Select(t => new TurnDto
+                    {
+                        ParticipantId = t.ParticipantId,
+                        TurnNumber = t.TurnNumber,
+                        Darts = t.Darts.Select(d => ToDto(d.Dart)).ToList(),
+                        Points = t.Points,
+                        IsBust = t.IsBust,
+                        IsComplete = t.IsComplete
+                    }).ToList()
+                }).ToList(),
+                StartedAt = game.CreatedAt,
+                FinishedAt = game.FinishedAt
+            };
+        }
+
+        private static DartDto ToDto(Dart dart) => new()
+        {
+            Segment = dart.Segment,
+            Multiplier = dart.Multiplier,
+            Label = dart.ToString(),
+            Score = dart.Score
+        };
+    }
+}

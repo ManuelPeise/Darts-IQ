@@ -1,4 +1,5 @@
-﻿using Shared.Models.Entities.User;
+﻿using Shared.Models.Entities.Game;
+using Shared.Models.Entities.User;
 using Microsoft.EntityFrameworkCore;
 
 namespace Data.Database
@@ -15,6 +16,10 @@ namespace Data.Database
         public DbSet<PasswordResetTokenEntity> PasswordResetTokens => Set<PasswordResetTokenEntity>();
         public DbSet<UserProfileEntity> UserProfiles => Set<UserProfileEntity>();
         public DbSet<UserProfilePictureEntity> UserProfilePictures => Set<UserProfilePictureEntity>();
+        public DbSet<GameEntity> Games => Set<GameEntity>();
+        public DbSet<GameParticipantEntity> GameParticipants => Set<GameParticipantEntity>();
+        public DbSet<GameDartEntity> GameDarts => Set<GameDartEntity>();
+        public DbSet<PlayerLegStatsEntity> PlayerLegStats => Set<PlayerLegStatsEntity>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -66,6 +71,55 @@ namespace Data.Database
                 entity.HasOne(p => p.User)
                     .WithOne()
                     .HasForeignKey<UserProfilePictureEntity>(p => p.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<GameEntity>(entity =>
+            {
+                entity.ToTable("games");
+                entity.Property(g => g.Version).IsConcurrencyToken();
+                entity.HasIndex(g => g.CreatedByUserId);
+                entity.HasOne(g => g.CreatedByUser)
+                    .WithMany()
+                    .HasForeignKey(g => g.CreatedByUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<GameParticipantEntity>(entity =>
+            {
+                entity.ToTable("game_participants");
+                entity.HasIndex(p => new { p.GameId, p.Order }).IsUnique();
+                entity.HasIndex(p => p.UserId);
+                entity.HasOne(p => p.Game)
+                    .WithMany(g => g.Participants)
+                    .HasForeignKey(p => p.GameId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(p => p.User)
+                    .WithMany()
+                    .HasForeignKey(p => p.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<GameDartEntity>(entity =>
+            {
+                entity.ToTable("game_darts");
+                // Robustheit: keine doppelten oder lückenhaft parallel vergebenen Würfe.
+                entity.HasIndex(d => new { d.GameId, d.Sequence }).IsUnique();
+                entity.HasIndex(d => new { d.GameId, d.ThrowId }).IsUnique();
+                entity.HasOne(d => d.Game)
+                    .WithMany(g => g.Darts)
+                    .HasForeignKey(d => d.GameId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<PlayerLegStatsEntity>(entity =>
+            {
+                entity.ToTable("player_leg_stats");
+                entity.HasIndex(s => new { s.GameId, s.ParticipantId, s.LegNumber }).IsUnique();
+                entity.HasIndex(s => s.UserId);
+                entity.HasOne(s => s.Game)
+                    .WithMany()
+                    .HasForeignKey(s => s.GameId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 

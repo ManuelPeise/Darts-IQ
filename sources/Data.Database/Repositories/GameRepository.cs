@@ -1,0 +1,36 @@
+﻿using Microsoft.EntityFrameworkCore;
+using Shared.Interfaces.Data.Repositories;
+using Shared.Models.Entities.Game;
+
+namespace Data.Database.Repositories
+{
+    public class GameRepository : Repository<GameEntity>, IGameRepository
+    {
+        public GameRepository(DartIqContext context) : base(context)
+        {
+        }
+
+        public Task<GameEntity?> GetWithDetailsAsync(long gameId, CancellationToken ct = default)
+            => DbSet
+                .Include(g => g.Participants).ThenInclude(p => p.User)
+                .Include(g => g.Darts)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(g => g.Id == gameId, ct);
+
+        public async Task<(IReadOnlyList<GameEntity> Items, int TotalCount)> GetForUserAsync(long userId, int skip, int take, CancellationToken ct = default)
+        {
+            var query = DbSet.Where(g => g.CreatedByUserId == userId || g.Participants.Any(p => p.UserId == userId));
+
+            var total = await query.CountAsync(ct);
+            var items = await query
+                .Include(g => g.Participants).ThenInclude(p => p.User)
+                .OrderByDescending(g => g.CreatedAt)
+                .Skip(skip)
+                .Take(take)
+                .AsSplitQuery()
+                .ToListAsync(ct);
+
+            return (items, total);
+        }
+    }
+}

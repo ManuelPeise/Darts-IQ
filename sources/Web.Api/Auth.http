@@ -136,3 +136,49 @@ Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
 ###
 POST {{baseUrl}}/api/Admin/Activate/2
 Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+### ---------- Spiele (lokal) ----------
+# @name createGame
+POST {{baseUrl}}/api/Game/Create
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "mode": "X01",
+  "x01": { "startScore": 501, "outMode": "Double", "legsToWin": 3 },
+  "participants": [
+    { "type": "User", "username": "{{username}}" },
+    { "type": "Guest", "guestName": "Tom" },
+    { "type": "Bot", "botLevel": 3 }
+  ],
+  "startingParticipantIndex": 0
+}
+
+### Spielstand
+GET {{baseUrl}}/api/Game/State/{{createGame.response.body.$.gameId}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Dart werfen (participantId + expectedVersion aus dem Spielstand; throwId bei Wiederholung beibehalten)
+POST {{baseUrl}}/api/Game/Throw/{{createGame.response.body.$.gameId}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "throwId": "{{$guid}}", "participantId": 1, "expectedVersion": 0, "segment": 20, "multiplier": 3 }
+
+### Undo / Redo
+POST {{baseUrl}}/api/Game/Undo/{{createGame.response.body.$.gameId}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "expectedVersion": 1 }
+
+### Bot wirft einen Dart (wenn isBotTurn = true)
+POST {{baseUrl}}/api/Game/BotThrow/{{createGame.response.body.$.gameId}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "expectedVersion": 0 }
+
+### Eigene Spiele
+GET {{baseUrl}}/api/Game/List?page=1&pageSize=20
+Authorization: Bearer {{login.response.body.$.accessToken}}
