@@ -1,5 +1,5 @@
 # Darts-IQ Entwicklungsumgebung
-#   Standard:        MySQL + Mailpit (API/Client laufen lokal aus VS bzw. pnpm dev)
+#   Standard:        MySQL + Mailpit (API/Client laufen lokal aus VS bzw. npm run dev)
 #   Profil "app":    zusätzlich API und Web-Client als Container  →  .\mysql.ps1 -App
 name: darts-iq
 

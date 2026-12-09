@@ -6,7 +6,7 @@ Sprache im Projekt: Code, Bezeichner und Commit-Messages auf **Englisch**; Komme
 ## Projektüberblick
 
 Darts-IQ ist eine Web-Anwendung rund um Darts.
-Stack: .NET 10 Web-API, EF Core mit MySQL, JWT-Authentifizierung. Frontend: Vite + React + TypeScript (pnpm) mit Tailwind CSS und shadcn/ui in `sources/Web.Client`. Geplant: Tests mit Playwright.
+Stack: .NET 10 Web-API, EF Core mit MySQL, JWT-Authentifizierung. Frontend: Vite + React + TypeScript (npm) mit Tailwind CSS und shadcn/ui in `sources/Web.Client`. Geplant: Tests mit Playwright.
 
 ```
 Darts-IQ/
@@ -73,9 +73,9 @@ dotnet ef database update -p Data.Database -s Web.Api   # läuft auch automatisc
 dotnet test Tests.Unit
 
 # Frontend (aus sources\Web.Client; API muss auf http://localhost:5125 laufen)
-pnpm install
-pnpm dev        # http://localhost:5173, /api wird an die API weitergeleitet
-pnpm build      # Typecheck + Produktions-Build
+npm install
+npm run dev    # http://localhost:5173, /api wird an die API weitergeleitet
+npm run build  # Typecheck + Produktions-Build
 ```
 
 API-Referenz (nur Development): `https://localhost:7009/scalar` – dort über `Auth/Login` anmelden, `accessToken` als Bearer-Token eintragen und Endpunkte direkt ausprobieren. OpenAPI-Dokument: `/openapi/v1.json`.

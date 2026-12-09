@@ -1,6 +1,6 @@
 # =============================================================================
 # Darts-IQ .gitignore
-# Stack: .NET 10 (API, Libraries, xUnit), Vite + React + TypeScript (pnpm),
+# Stack: .NET 10 (API, Libraries, xUnit), Vite + React + TypeScript (npm),
 #        Docker / docker-compose (MySQL), Playwright, Coverage
 # Patterns are path-independent so they work with any folder structure.
 # =============================================================================
@@ -71,7 +71,7 @@ playwright/.cache/
 playwright/.auth/
 
 # -----------------------------------------------------------------------------
-# Node / Vite / React / TypeScript (pnpm)
+# Node / Vite / React / TypeScript (npm)
 # -----------------------------------------------------------------------------
 node_modules/
 .pnpm-store/

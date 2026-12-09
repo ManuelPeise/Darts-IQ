@@ -4,13 +4,13 @@ Frontend für Darts-IQ: Vite + React 19 + TypeScript, Tailwind CSS 4 und Kompone
 
 ## Start
 
-Voraussetzungen: Node.js 22 und pnpm (`corepack enable` oder `npm i -g pnpm`). Die API muss laufen (`sources/Web.Api`, Profil `http` auf `http://localhost:5125`).
+Voraussetzungen: Node.js 22 mit npm. Die API muss laufen (`sources/Web.Api`, Profil `http` auf `http://localhost:5125`).
 
 ```powershell
 cd sources\Web.Client
-pnpm install
-pnpm dev      # http://localhost:5173
-pnpm build    # Typecheck + Build nach dist/
+npm install
+npm run dev  # http://localhost:5173
+npm run build # Typecheck + Build nach dist/
 ```
 
 Im Dev-Modus leitet Vite alle Aufrufe unter `/api` an die API weiter (kein CORS nötig). Andere API-Adresse: Umgebungsvariable `DARTS_API_URL` setzen.
@@ -31,7 +31,7 @@ src/
 
 - Farben, Radien und Schriften nur in `src/index.css` festlegen und über Tailwind-Klassen nutzen (`bg-surface`, `text-muted-foreground`, `text-primary`, `text-success`, `font-display` …).
 - Schriften werden lokal über Fontsource ausgeliefert (keine Google-Fonts-Aufrufe).
-- Weitere shadcn/ui-Komponenten: `pnpm dlx shadcn@latest add <name>` (Konfiguration in `components.json`). Der Code landet in `src/components/ui` und gehört uns.
+- Weitere shadcn/ui-Komponenten: `npx shadcn@latest add <name>` (Konfiguration in `components.json`). Der Code landet in `src/components/ui` und gehört uns.
 
 ## Sitzung
 
