@@ -20,7 +20,7 @@ Darts-IQ/
 |---|---|---|
 | 01 Web | `Web.Api` | Startprojekt: DI-Verdrahtung (`Bundles/`), appsettings, `HttpContextCurrentUserProvider`, `.http`-Dateien |
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
-| 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Images/ImageSharpImageProcessor` (ImageSharp) |
+| 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Images/SkiaImageProcessor` (SkiaSharp, MIT) |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
 | 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild |
 | 04 Data | `Data.Database` | `DartIqContext`, Repositories, `UnitOfWork`, Migrations |
@@ -50,7 +50,8 @@ Regeln:
 - **Zeit** immer `DateTime.UtcNow`.
 - **Benutzerdateien** (z. B. Profilbilder) **niemals im Dateisystem des Servers und nicht in externem Speicher** ablegen, sondern **in der Datenbank** (eigene Tabelle mit `byte[]`, getrennt von der Haupt-Entity, damit Binärdaten nur bei Bedarf geladen werden). Uploads vor dem Speichern prüfen (Größe, Format per Inhalt) und neu kodieren (Metadaten/EXIF entfernen, verkleinern).
 - **NuGet:** Microsoft-Pakete auf dieselbe Patch-Version halten (aktuell 10.0.12), sonst NU1605-Downgrade-Fehler. `System.Security.Cryptography.Pkcs` ist wegen CVEs auf ≥ 10.0.13 gepinnt.
-- **Sicherheitswarnungen (NU1902/NU1903)** nie ignorieren: Advisory prüfen und auf die gepatchte Version aktualisieren. `SixLabors.ImageSharp` ≥ 4.1.2 (ältere Hauptversionen bekommen keine Fixes); Uploads nur mit eingeschränkter Decoder-Konfiguration (JPEG/PNG/WebP) einlesen.
+- **Sicherheitswarnungen (NU1902/NU1903)** nie ignorieren: Advisory prüfen und auf die gepatchte Version aktualisieren. `SkiaSharp` ≥ 4.148.0 (CVE-2026-58641). Uploads: Format per Codec-Header prüfen und nur JPEG/PNG/WebP dekodieren.
+- **Lizenzen:** Nur Pakete mit freier Lizenz (MIT, Apache 2.0, BSD) ohne Lizenzschlüssel verwenden – z. B. kein SixLabors.ImageSharp (Split License).
 
 ## Befehle
 
