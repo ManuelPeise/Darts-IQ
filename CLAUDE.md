@@ -6,12 +6,13 @@ Sprache im Projekt: Code, Bezeichner und Commit-Messages auf **Englisch**; Komme
 ## Projektüberblick
 
 Darts-IQ ist eine Web-Anwendung rund um Darts.
-Stack: .NET 10 Web-API, EF Core mit MySQL, JWT-Authentifizierung. Geplant: Frontend mit Vite + React + TypeScript (pnpm), Tests mit xUnit und Playwright.
+Stack: .NET 10 Web-API, EF Core mit MySQL, JWT-Authentifizierung. Frontend: Vite + React + TypeScript (pnpm) mit Tailwind CSS und shadcn/ui in `sources/Web.Client`. Geplant: Tests mit Playwright.
 
 ```
 Darts-IQ/
 ├─ scripts/docker/        Docker-Compose (MySQL + Mailpit) und mysql.ps1 – siehe README dort
 └─ sources/               .NET-Solution (Darts-IQ.slnx)
+   └─ Web.Client/         Frontend (Vite + React + TS) – siehe README dort
 ```
 
 ## Solution-Struktur und Abhängigkeiten
@@ -70,6 +71,11 @@ dotnet build
 dotnet ef migrations add <Name> -p Data.Database -s Web.Api
 dotnet ef database update -p Data.Database -s Web.Api   # läuft auch automatisch beim API-Start (MigrateDatabase)
 dotnet test Tests.Unit
+
+# Frontend (aus sources\Web.Client; API muss auf http://localhost:5125 laufen)
+pnpm install
+pnpm dev        # http://localhost:5173, /api wird an die API weitergeleitet
+pnpm build      # Typecheck + Produktions-Build
 ```
 
 API-Referenz (nur Development): `https://localhost:7009/scalar` – dort über `Auth/Login` anmelden, `accessToken` als Bearer-Token eintragen und Endpunkte direkt ausprobieren. OpenAPI-Dokument: `/openapi/v1.json`.
@@ -101,5 +107,6 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 - Vor Strukturänderungen (Projekte anlegen/löschen, Dateien verschieben) daran erinnern, **Visual Studio zu schließen** – sonst schreibt VS die alte `Darts-IQ.slnx` bzw. gelöschte `.csproj` zurück.
 - Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
 - Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
-- Offene Punkte: Spielersuche, Online-Spiele (SignalR), intelligente Bots, Frontend.
+- Frontend-Design: Richtung A "Dartbar" (dunkel, Board-Rot #D9363E / -Grün #2FBF71, Inter + Space Grotesk). Tokens in `Web.Client/src/index.css`; neue Farben/Abstände nur dort definieren. Komponenten im shadcn-Stil unter `src/components/ui` (Code gehört uns, nach Bedarf anpassen).
+- Offene Punkte: Spielersuche, Online-Spiele (SignalR), TV-Ansicht (Scoreboard im Broadcast-Stil für Fernseher/Beamer, `/game/:id/tv`, nur Anzeige, live per SignalR), Dartscheibe als zweiter Eingabemodus, intelligente Bots, weitere Spielmodi im Client, Statistik-Seiten.
 - **Darts-Kernfunktionen:** Regeln, Datenmodell und Etappen stehen in `docs/darts-core-plan.md` – vor Änderungen an Spiellogik dort nachlesen und bei Regeländerungen mitpflegen.

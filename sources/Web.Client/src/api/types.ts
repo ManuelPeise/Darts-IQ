@@ -1,0 +1,154 @@
+// Spiegel der DTOs aus Shared.Models/External. Enums kommen als Strings, null-Werte werden weggelassen.
+// TODO: später aus /openapi/v1.json generieren (openapi-typescript), sobald das Schema stabil ist.
+
+export interface UserDto {
+  id: number
+  username: string
+  email: string
+  roles: string[]
+}
+
+export interface AuthResponse {
+  accessToken: string
+  accessTokenExpiresAt: string
+  refreshToken: string
+  refreshTokenExpiresAt: string
+  user: UserDto
+}
+
+export interface LoginRequest {
+  usernameOrEmail: string
+  password: string
+}
+
+export interface RegisterRequest {
+  username: string
+  email: string
+  password: string
+}
+
+export interface ProblemDetails {
+  type?: string
+  title?: string
+  status?: number
+  detail?: string
+  errors?: Record<string, string[]>
+}
+
+export type GameMode = 'X01' | 'Cricket' | 'AroundTheClock' | 'Bobs27' | 'SegmentTraining'
+export type GameStatus = 'InProgress' | 'Finished'
+export type ParticipantType = 'User' | 'Guest' | 'Bot'
+export type X01OutMode = 'Double' | 'Straight'
+export type ThrowStatus = 'Accepted' | 'Duplicate' | 'Rejected' | 'Conflict'
+export type ThrowRejectReason =
+  | 'InvalidDart'
+  | 'UnknownParticipant'
+  | 'NotYourTurn'
+  | 'GameFinished'
+  | 'NothingToUndo'
+  | 'TurnLocked'
+  | 'NothingToRedo'
+
+export interface X01Settings {
+  startScore: number
+  outMode: X01OutMode
+  legsToWin: number
+}
+
+export interface CreateParticipantRequest {
+  type: ParticipantType
+  username?: string
+  guestName?: string
+  botLevel?: number
+}
+
+export interface CreateGameRequest {
+  mode: GameMode
+  x01?: X01Settings
+  participants: CreateParticipantRequest[]
+  startingParticipantIndex: number
+}
+
+export interface DartDto {
+  segment: number
+  multiplier: number
+  label: string
+  score: number
+}
+
+export interface TurnDto {
+  participantId: number
+  turnNumber: number
+  darts: DartDto[]
+  points: number
+  isBust: boolean
+  isComplete: boolean
+}
+
+export interface LegDto {
+  legNumber: number
+  starterParticipantId: number
+  winnerParticipantId?: number
+  turns: TurnDto[]
+}
+
+export interface ParticipantStateDto {
+  id: number
+  name: string
+  type: ParticipantType
+  userId?: number
+  botLevel?: number
+  legsWon: number
+  remaining?: number
+  score?: number
+  target?: string
+  progress?: number
+  cricketMarks?: Record<string, number>
+  dartsRemaining?: number
+  hitRate?: number
+  isFinished: boolean
+}
+
+export interface GameStateDto {
+  gameId: number
+  mode: GameMode
+  status: GameStatus
+  version: number
+  x01?: X01Settings
+  participants: ParticipantStateDto[]
+  currentLegNumber: number
+  currentParticipantId?: number
+  dartsInCurrentTurn: number
+  suggestions: string[]
+  winnerParticipantId?: number
+  canUndo: boolean
+  canRedo: boolean
+  isBotTurn: boolean
+  legs: LegDto[]
+  startedAt: string
+  finishedAt?: string
+}
+
+export interface ThrowResponseDto {
+  status: ThrowStatus
+  rejectReason?: ThrowRejectReason
+  dart?: DartDto
+  state: GameStateDto
+}
+
+export interface GameSummaryDto {
+  gameId: number
+  mode: GameMode
+  status: GameStatus
+  participants: string[]
+  winnerName?: string
+  startedAt: string
+  finishedAt?: string
+}
+
+export interface PagedResult<T> {
+  items: T[]
+  totalCount: number
+  page: number
+  pageSize: number
+}

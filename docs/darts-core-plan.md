@@ -207,7 +207,8 @@ Fremde Statistiken nur bei sichtbarem Profil und freigegebenem Feld `Statistics`
 | 2 | `feature/#10-local-games-api` | Speicherung, API für Solo/Lokal: Spiel anlegen, Teilnehmer (User/Gast/Bot), Dart werfen, Undo, Spielstand; einfacher Bot; X01-`PlayerLegStats` |
 | 3 | `feature/#11-game-modes` | Cricket, Around the Clock, Bob's 27, Segment-Training (Engine + API + Bot-Ziele) |
 | 4 | `feature/#12-statistics-api` | Statistik-Endpunkte: Verlauf, Doppelquoten, Heatmap, Bestwerte |
-| 5 | `feature/#13-online-games` | Lobby, Einladungen, SignalR-Hub, Wiederverbinden |
-| 6 | `feature/#14-smart-bots` | Intelligente Bots |
+| 5 | `feature/#13-frontend-setup` | Frontend-Grundgerüst (`sources/Web.Client`): Design-Tokens Richtung A, Login/Registrierung, neues X01-Spiel, Spielseite mit Tastatur und Bot |
+| 6 | `feature/#14-online-games` | Lobby, Einladungen, SignalR-Hub, Wiederverbinden; **TV-Ansicht** (Scoreboard im Broadcast-Stil, nur Anzeige) |
+| 7 | `feature/#15-smart-bots` | Intelligente Bots |
 
 Das Frontend kann ab Etappe 2 parallel entstehen.
