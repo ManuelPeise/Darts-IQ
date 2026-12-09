@@ -33,7 +33,7 @@ export function PlayerProfilePage() {
 
   return (
     <main className="mx-auto flex w-full max-w-lg flex-col gap-5 px-4 py-5">
-      <PageHeader title="Spielerprofil" back={user ? '/' : '/login'} />
+      <PageHeader title="Spielerprofil" />
       {profile.isLoading && <p className="text-muted-foreground">Lädt …</p>}
       {profile.error && (
         <Card className="text-muted-foreground">
