@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Shared.Enums;
 using Shared.Models.Internal.Auth;
+using Shared.Models.Internal.Admin;
 using Shared.Models.Internal.Profile;
 
 namespace Service.Api
@@ -35,6 +36,18 @@ namespace Service.Api
                     AuthErrorTypeEnum.InvalidCurrentPassword => StatusCodes.Status400BadRequest,
                     AuthErrorTypeEnum.InvalidPasswordResetToken => StatusCodes.Status400BadRequest,
                     _ => StatusCodes.Status401Unauthorized
+                };
+
+                return Problem(detail: ex.Message, statusCode: status);
+            }
+            catch (AdminException ex)
+            {
+                var status = ex.ErrorType switch
+                {
+                    AdminErrorTypeEnum.UserNotFound => StatusCodes.Status404NotFound,
+                    AdminErrorTypeEnum.CannotModifySelf => StatusCodes.Status409Conflict,
+                    AdminErrorTypeEnum.LastAdmin => StatusCodes.Status409Conflict,
+                    _ => StatusCodes.Status400BadRequest
                 };
 
                 return Problem(detail: ex.Message, statusCode: status);

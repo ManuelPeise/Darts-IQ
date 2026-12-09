@@ -106,3 +106,33 @@ Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Profil eines Spielers ansehen (ohne Anmeldung – nur bei "Public")
 GET {{baseUrl}}/api/Profile/User/1
+
+### ---------- Admin (Login als admin / Admin!Dev12345) ----------
+# @name adminLogin
+POST {{baseUrl}}/api/Auth/Login
+Content-Type: application/json
+
+{ "usernameOrEmail": "admin", "password": "Admin!Dev12345" }
+
+### Benutzerliste
+GET {{baseUrl}}/api/Admin/Users?search=test&page=1&pageSize=25
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+### Rollen setzen (userId anpassen)
+PUT {{baseUrl}}/api/Admin/Roles/2
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "roles": [ "User", "Admin" ] }
+
+### Sperren / Entsperren / manuell aktivieren
+POST {{baseUrl}}/api/Admin/Lock/2
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+###
+POST {{baseUrl}}/api/Admin/Unlock/2
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+###
+POST {{baseUrl}}/api/Admin/Activate/2
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}

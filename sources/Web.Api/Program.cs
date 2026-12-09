@@ -10,4 +10,6 @@ app.ConfigureApp();
 
 app.MigrateDatabase();
 
+app.SeedAdmin();
+
 app.Run();

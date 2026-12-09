@@ -22,7 +22,7 @@ Darts-IQ/
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
 | 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Images/SkiaImageProcessor` (SkiaSharp, MIT) |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
-| 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild und Sichtbarkeit (`ProfileVisibilityRules`) |
+| 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild und Sichtbarkeit (`ProfileVisibilityRules`); Admin-Benutzerverwaltung (`AdminLogic`), erster Admin beim Start (`AdminSeeder`) |
 | 04 Data | `Data.Database` | `DartIqContext`, Repositories, `UnitOfWork`, Migrations |
 | 05 Shared | `Shared.Enums` | Enums (`*Enum`) und Enum-Erweiterungen |
 | 05 Shared | `Shared.Models` | `Entities/` (EF-Entities), `External/` (DTOs der API), `Internal/` (interne Modelle, Exceptions) |
@@ -45,6 +45,7 @@ Regeln:
 - **Datenzugriff** nur über `IUnitOfWork` und Repositories. Repositories speichern nie selbst; `SaveChangesAsync` der UoW setzt die Audit-Felder (`CreatedAt/By`, `UpdatedAt/By`).
 - **Entities** bleiben frei von EF-Code; Mapping (Tabellennamen snake_case, Indizes, Relationen) gehört in `DartIqContext.OnModelCreating`.
 - **Controller** geben nie Entities zurück, nur DTOs aus `Shared.Models/External`. Fachliche Fehler als `AuthException` (o. ä.) werfen und über `Execute()` übersetzen.
+- **Admin-Regeln:** Admins können sich nicht selbst sperren oder die eigene Admin-Rolle entziehen; der letzte aktive Admin bleibt immer erhalten. Rollenänderung/Sperre beendet alle Sitzungen des Benutzers.
 - **Rollen:** `UserRoleEnum` ist `[Flags]`. Werte nie ändern, neue Rollen bekommen die nächste Zweierpotenz. Pro Rolle ein `role`-Claim im JWT.
 - **Tokens** (Refresh, Aktivierung, Passwort-Reset) nur als SHA256-Hash speichern, nie im Klartext; einmal verwendbar, mit Ablaufzeit. Passwortänderungen sperren alle Refresh-Tokens.
 - **Zeit** immer `DateTime.UtcNow`.
@@ -76,7 +77,7 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 ## Konfiguration
 
 - Dev-Werte in `Web.Api/appsettings.Development.json` (DB root/root, JWT-Dev-Key, Mailpit).
-- Produktion per Umgebungsvariablen, z. B. `Jwt__SigningKey`, `Mail__Host`, `Mail__FromAddress`, `Account__ActivationUrl`, `Account__PasswordResetUrl`. Fehlende Pflichtwerte → App startet nicht (`ValidateOnStart`).
+- Produktion per Umgebungsvariablen, z. B. `Jwt__SigningKey`, `Mail__Host`, `Mail__FromAddress`, `Account__ActivationUrl`, `Account__PasswordResetUrl`, einmalig `AdminSeed__Username`/`AdminSeed__Email`/`AdminSeed__Password` (erster Admin, danach entfernen). Fehlende Pflichtwerte → App startet nicht (`ValidateOnStart`).
 
 ## Git-Workflow
 
@@ -96,4 +97,4 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 - Vor Strukturänderungen (Projekte anlegen/löschen, Dateien verschieben) daran erinnern, **Visual Studio zu schließen** – sonst schreibt VS die alte `Darts-IQ.slnx` bzw. gelöschte `.csproj` zurück.
 - Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
 - Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
-- Offene Punkte: Admin-Endpunkt zur Rollenvergabe, Spielersuche, Frontend.
+- Offene Punkte: Spielersuche, Darts-Kernfunktionen (Spiele, Würfe, Statistiken), Frontend.

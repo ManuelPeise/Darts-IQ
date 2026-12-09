@@ -134,6 +134,10 @@ namespace Web.Api.Bundles
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
             services.AddScoped<IProfileLogic, ProfileLogic>();
+
+            services.AddOptions<AdminSeedSettings>().Bind(configuration.GetSection(AdminSeedSettings.SectionName));
+            services.AddScoped<IAdminSeeder, AdminSeeder>();
+            services.AddScoped<IAdminLogic, AdminLogic>();
         }
     }
 }
