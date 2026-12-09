@@ -1,31 +1,39 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { RequireAuth } from '@/auth/RequireAuth'
-import { LoginPage } from '@/pages/LoginPage'
-import { RegisterPage } from '@/pages/RegisterPage'
-import { HomePage } from '@/pages/HomePage'
-import { GamePage } from '@/pages/GamePage'
+import { AppLayout } from '@/components/layout/AppLayout'
 import { ActivatePage } from '@/pages/ActivatePage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
-import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
-import { ProfilePage } from '@/pages/ProfilePage'
+import { GamePage } from '@/pages/GamePage'
+import { HomePage } from '@/pages/HomePage'
+import { LoginPage } from '@/pages/LoginPage'
 import { PlayerProfilePage } from '@/pages/PlayerProfilePage'
+import { ProfilePage } from '@/pages/ProfilePage'
+import { RegisterPage } from '@/pages/RegisterPage'
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { StatisticsPage } from '@/pages/StatisticsPage'
 
 export function App() {
   return (
     <Routes>
+      {/* Ohne App-Bar: Anmeldung & Co. sowie die Spielansicht (volle Höhe für die Eingabe) */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/activate" element={<ActivatePage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/players/:userId" element={<PlayerProfilePage />} />
       <Route element={<RequireAuth />}>
-        <Route path="/" element={<HomePage />} />
         <Route path="/game/:gameId" element={<GamePage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/statistics" element={<StatisticsPage />} />
       </Route>
+
+      <Route element={<AppLayout />}>
+        <Route path="/players/:userId" element={<PlayerProfilePage />} />
+        <Route element={<RequireAuth />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/statistics" element={<StatisticsPage />} />
+        </Route>
+      </Route>
+
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

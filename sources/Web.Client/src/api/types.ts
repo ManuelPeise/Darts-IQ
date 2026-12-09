@@ -55,6 +55,19 @@ export interface X01Settings {
   legsToWin: number
 }
 
+export interface CricketSettings {
+  legsToWin: number
+}
+
+export interface SegmentTrainingSettings {
+  /** 1–20 oder 25 (Bull) */
+  targetSegment: number
+  /** 1 = Single, 2 = Double, 3 = Triple (Bull: 1 = Outer, 2 = Bullseye) */
+  targetMultiplier: number
+  /** Vielfaches von 3, max. 300 */
+  dartCount: number
+}
+
 export interface CreateParticipantRequest {
   type: ParticipantType
   username?: string
@@ -65,6 +78,8 @@ export interface CreateParticipantRequest {
 export interface CreateGameRequest {
   mode: GameMode
   x01?: X01Settings
+  cricket?: CricketSettings
+  segmentTraining?: SegmentTrainingSettings
   participants: CreateParticipantRequest[]
   startingParticipantIndex: number
 }
@@ -115,6 +130,8 @@ export interface GameStateDto {
   status: GameStatus
   version: number
   x01?: X01Settings
+  cricket?: CricketSettings
+  segmentTraining?: SegmentTrainingSettings
   participants: ParticipantStateDto[]
   currentLegNumber: number
   currentParticipantId?: number

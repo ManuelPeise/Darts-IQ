@@ -21,7 +21,7 @@ export function HeatmapBoard({ heatmap }: { heatmap: HeatmapDto }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <svg viewBox="-172 -172 344 344" className="mx-auto w-full max-w-sm" role="img"
+      <svg viewBox="-172 -172 344 344" className="mx-auto w-full max-w-md" role="img"
         aria-label={`Heatmap über ${heatmap.totalDarts} Darts. Häufigstes Feld: ${top[0]?.label ?? '–'}`}>
         <circle r="170" fill="var(--surface)" />
         {BOARD_ORDER.map((n, i) => {

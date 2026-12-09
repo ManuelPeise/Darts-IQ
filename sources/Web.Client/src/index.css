@@ -90,6 +90,11 @@
   }
 }
 
+/* Seitenrahmen: volle Breite, mit Innenabstand je Breakpoint; erst auf sehr breiten Monitoren begrenzt. */
+@utility page {
+  @apply mx-auto w-full max-w-[1800px] px-4 sm:px-6 lg:px-8;
+}
+
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
