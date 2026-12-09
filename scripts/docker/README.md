@@ -106,3 +106,23 @@ docker compose -f docker-compose.yml down -v    # inkl. Daten löschen
 - **Datenbank neu aufsetzen** – `.\mysql.ps1 reset`, danach `.\mysql.ps1` und ggf. EF-Migrationen erneut ausführen.
 
 > ⚠️ Die Zugangsdaten sind nur für die lokale Entwicklung gedacht – nicht in Produktion verwenden.
+
+## API und Web-Client als Container
+
+Mit `-App` startet das Skript zusätzlich die API und den Web-Client (Compose-Profil `app`). Die Images werden dabei jedes Mal neu gebaut, unveränderte Schritte kommen aus dem Cache.
+
+```powershell
+.\mysql.ps1 -App
+```
+
+| Dienst | Adresse | Hinweis |
+|---|---|---|
+| Web-App | http://localhost:8080 | nginx liefert den Client aus und leitet `/api` an die API weiter |
+| API / Scalar | http://localhost:5080/scalar | Umgebung `Development` (Dev-Signing-Key, Admin-Seed `admin` / `Admin!Dev12345`) |
+| Mailpit | http://localhost:8025 | Aktivierungslinks zeigen auf http://localhost:8080 |
+
+- Die API wartet, bis MySQL und Mailpit bereit sind, und führt die Migrationen beim Start aus.
+- Ports ändern: Umgebungsvariablen `WEB_PORT` und `API_PORT` vor dem Aufruf setzen.
+- Die Container nutzen dieselbe Datenbank wie die lokal gestartete API (Volume `darts-iq-mysql-data`).
+- `stop`, `status`, `logs` und `reset` beziehen API und Web-Client immer mit ein.
+- Dockerfiles: `sources/Web.Api/Dockerfile` (Kontext `sources/`) und `sources/Web.Client/Dockerfile` (mit `nginx.conf`).

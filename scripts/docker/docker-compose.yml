@@ -1,4 +1,6 @@
-# MySQL + Mailpit für Darts-IQ (passend zu appsettings.Development.json)
+# Darts-IQ Entwicklungsumgebung
+#   Standard:        MySQL + Mailpit (API/Client laufen lokal aus VS bzw. pnpm dev)
+#   Profil "app":    zusätzlich API und Web-Client als Container  →  .\mysql.ps1 -App
 name: darts-iq
 
 services:
@@ -42,6 +44,44 @@ services:
       timeout: 5s
       retries: 20
 
+  api:
+    profiles: ["app"]
+    build:
+      context: ../../sources
+      dockerfile: Web.Api/Dockerfile
+    image: darts-iq-api:dev
+    container_name: darts-iq-api
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    environment:
+      TZ: Europe/Berlin
+      # Development: Scalar unter /scalar, Dev-Signing-Key und Admin-Seed aus appsettings.Development.json
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DartIqContext: "server=mysql;port=3306;database=darts_iq;user=root;password=root"
+      Mail__Host: mailpit
+      Mail__Port: 1025
+      Account__ActivationUrl: "http://localhost:${WEB_PORT:-8080}/api/Account/Activate?token={token}"
+      Account__PasswordResetUrl: "http://localhost:${WEB_PORT:-8080}/reset-password?token={token}"
+    ports:
+      - "${API_PORT:-5080}:8080"   # direkt, z. B. für http://localhost:5080/scalar
+
+  web:
+    profiles: ["app"]
+    build:
+      context: ../../sources/Web.Client
+    image: darts-iq-web:dev
+    container_name: darts-iq-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      TZ: Europe/Berlin
+    ports:
+      - "${WEB_PORT:-8080}:80"     # Web-App; /api wird an den API-Container weitergeleitet
 
 volumes:
   darts-iq-mysql-data:

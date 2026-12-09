@@ -3,6 +3,10 @@
 
 # Shell-Skripte brauchen LF (laufen im Container / unter Linux)
 *.sh text eol=lf
+# Dateien, die in Linux-Containern gelesen werden
+Dockerfile text eol=lf
+*.conf text eol=lf
+.dockerignore text eol=lf
 
 # Binärdateien nie konvertieren
 *.png binary
