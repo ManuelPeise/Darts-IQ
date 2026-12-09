@@ -25,31 +25,6 @@ namespace Logic.Authentication
             _passwordHasher = passwordHasher;
         }
 
-        public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
-        {
-            var username = request.Username.Trim();
-            var email = request.Email.Trim().ToLowerInvariant();
-
-            if (await _unitOfWork.Users.ExistsAsync(username, email, ct))
-            {
-                throw new AuthException(AuthErrorTypeEnum.UserAlreadyExists, "Benutzername oder E-Mail ist bereits vergeben.");
-            }
-
-            var user = new UserEntity
-            {
-                Username = username,
-                Email = email
-            };
-            user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
-            user.LastLoginAt = DateTime.UtcNow;
-
-            await _unitOfWork.Users.AddAsync(user, ct);
-            // Erst speichern, damit der User eine Id für den Access-Token hat.
-            await _unitOfWork.SaveChangesAsync(ct);
-
-            return await IssueTokensAsync(user, ct);
-        }
-
         public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
         {
             var login = request.UsernameOrEmail.Trim();
@@ -64,6 +39,11 @@ namespace Logic.Authentication
             if (result == PasswordVerificationResult.Failed)
             {
                 throw new AuthException(AuthErrorTypeEnum.InvalidCredentials, InvalidCredentialsMessage);
+            }
+
+            if (!user.IsActivated)
+            {
+                throw new AuthException(AuthErrorTypeEnum.AccountNotActivated, "Der Account ist noch nicht aktiviert. Bitte prüfe deine E-Mails.");
             }
 
             if (result == PasswordVerificationResult.SuccessRehashNeeded)

@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace Shared.Models.External.Auth
+namespace Shared.Models.External.Account
 {
     public class RegisterRequest
     {

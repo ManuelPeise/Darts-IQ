@@ -1,4 +1,4 @@
-﻿<Solution>
+<Solution>
   <Folder Name="/01 Web/">
     <Project Path="Web.Api/Web.Api.csproj" Id="09ac12f4-f6a5-46ea-86bc-f2576288439f" />
   </Folder>
@@ -6,6 +6,7 @@
     <Project Path="Service.Api/Service.Api.csproj" Id="8ee71672-ce73-497d-a39f-57040f808451" />
   </Folder>
   <Folder Name="/03 Logic/">
+    <Project Path="Logic.Administration/Logic.Administration.csproj" Id="580a5119-5986-492b-8319-fb667a942ca1" />
     <Project Path="Logic.Authentication/Logic.Authentication.csproj" Id="55b708cd-d053-4e22-8676-c4ed74a53e98" />
     <Project Path="Logic.Shared/Logic.Shared.csproj" Id="78079088-eb76-4a59-b351-40ace567d58d" />
   </Folder>

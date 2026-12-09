@@ -11,6 +11,7 @@ namespace Data.Database
 
         public DbSet<UserEntity> Users => Set<UserEntity>();
         public DbSet<RefreshTokenEntity> RefreshTokens => Set<RefreshTokenEntity>();
+        public DbSet<AccountActivationTokenEntity> AccountActivationTokens => Set<AccountActivationTokenEntity>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -21,6 +22,7 @@ namespace Data.Database
                 entity.ToTable("users");
                 entity.HasIndex(u => u.Username).IsUnique();
                 entity.HasIndex(u => u.Email).IsUnique();
+                entity.Ignore(u => u.IsActivated);
             });
 
             modelBuilder.Entity<RefreshTokenEntity>(entity =>
@@ -29,6 +31,16 @@ namespace Data.Database
                 entity.HasIndex(t => t.TokenHash).IsUnique();
                 entity.HasOne(t => t.User)
                     .WithMany(u => u.RefreshTokens)
+                    .HasForeignKey(t => t.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<AccountActivationTokenEntity>(entity =>
+            {
+                entity.ToTable("account_activation_tokens");
+                entity.HasIndex(t => t.TokenHash).IsUnique();
+                entity.HasOne(t => t.User)
+                    .WithMany(u => u.ActivationTokens)
                     .HasForeignKey(t => t.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });

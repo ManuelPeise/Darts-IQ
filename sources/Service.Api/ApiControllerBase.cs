@@ -1,4 +1,7 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Shared.Enums;
+using Shared.Models.Internal.Auth;
 
 namespace Service.Api
 {
@@ -6,6 +9,29 @@ namespace Service.Api
     [Route("api/[controller]/[action]")]
     public abstract class ApiControllerBase : ControllerBase
     {
+        /// <summary>Gemeinsame Rate-Limit-Policy für Auth- und Account-Endpunkte.</summary>
+        public const string AuthRateLimitPolicy = "auth";
 
+        /// <summary>Führt die Aktion aus und übersetzt fachliche Fehler in ProblemDetails.</summary>
+        protected async Task<IActionResult> Execute(Func<Task<IActionResult>> action)
+        {
+            try
+            {
+                return await action();
+            }
+            catch (AuthException ex)
+            {
+                var status = ex.ErrorType switch
+                {
+                    AuthErrorTypeEnum.UserAlreadyExists => StatusCodes.Status409Conflict,
+                    AuthErrorTypeEnum.UserNotFound => StatusCodes.Status404NotFound,
+                    AuthErrorTypeEnum.AccountNotActivated => StatusCodes.Status403Forbidden,
+                    AuthErrorTypeEnum.InvalidActivationToken => StatusCodes.Status400BadRequest,
+                    _ => StatusCodes.Status401Unauthorized
+                };
+
+                return Problem(detail: ex.Message, statusCode: status);
+            }
+        }
     }
 }

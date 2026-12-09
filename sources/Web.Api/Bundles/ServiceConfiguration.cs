@@ -2,12 +2,15 @@
 using System.Threading.RateLimiting;
 using Data.Database;
 using Data.Database.UnitsOfWork;
+using Logic.Administration;
 using Logic.Authentication;
+using Logic.Shared.Mail;
+using Shared.Interfaces.Logic.Administration;
+using Shared.Interfaces.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using Service.Api.Controllers;
 using Shared.Interfaces.Data;
 using Shared.Interfaces.Logic.Auth;
 using Shared.Models.Entities.User;
@@ -29,7 +32,7 @@ namespace Web.Api.Bundles
 
             ConfigureDatabase(services, configuration);
             ConfigureAuthentication(services, configuration);
-            ConfigureLogic(services);
+            ConfigureLogic(services, configuration);
         }
 
         private static void ConfigureDatabase(IServiceCollection services, IConfiguration configuration)
@@ -82,7 +85,7 @@ namespace Web.Api.Bundles
             services.AddRateLimiter(options =>
             {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-                options.AddPolicy(AuthController.RateLimitPolicy, httpContext =>
+                options.AddPolicy(Service.Api.ApiControllerBase.AuthRateLimitPolicy, httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                         _ => new FixedWindowRateLimiterOptions
@@ -94,11 +97,23 @@ namespace Web.Api.Bundles
             });
         }
 
-        private static void ConfigureLogic(IServiceCollection services)
+        private static void ConfigureLogic(IServiceCollection services, IConfiguration configuration)
         {
             services.AddSingleton<IPasswordHasher<UserEntity>, PasswordHasher<UserEntity>>();
             services.AddSingleton<ITokenService, TokenService>();
             services.AddScoped<IAuthLogic, AuthLogic>();
+
+            services.AddOptions<MailSettings>()
+                .Bind(configuration.GetSection(MailSettings.SectionName))
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+            services.AddSingleton<IEmailSender, SmtpEmailSender>();
+
+            services.AddOptions<AccountSettings>()
+                .Bind(configuration.GetSection(AccountSettings.SectionName))
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+            services.AddScoped<IAccountLogic, AccountLogic>();
         }
     }
 }

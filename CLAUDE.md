@@ -1,0 +1,89 @@
+# CLAUDE.md
+
+Leitfaden für Claude (und andere Entwickler) zur Arbeit im Repository **Darts-IQ**.
+Sprache im Projekt: Code, Bezeichner und Commit-Messages auf **Englisch**; Kommentare, Fehlermeldungen für Benutzer und Dokumentation auf **Deutsch**.
+
+## Projektüberblick
+
+Darts-IQ ist eine Web-Anwendung rund um Darts.
+Stack: .NET 10 Web-API, EF Core mit MySQL, JWT-Authentifizierung. Geplant: Frontend mit Vite + React + TypeScript (pnpm), Tests mit xUnit und Playwright.
+
+```
+Darts-IQ/
+├─ scripts/docker/        Docker-Compose (MySQL + Mailpit) und mysql.ps1 – siehe README dort
+└─ sources/               .NET-Solution (Darts-IQ.slnx)
+```
+
+## Solution-Struktur und Abhängigkeiten
+
+| Ordner (slnx) | Projekt | Inhalt |
+|---|---|---|
+| 01 Web | `Web.Api` | Startprojekt: DI-Verdrahtung (`Bundles/`), appsettings, `HttpContextCurrentUserProvider`, `.http`-Dateien |
+| 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
+| 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt (Mail via MailKit, `SecureToken`) |
+| 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
+| 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung per E-Mail |
+| 04 Data | `Data.Database` | `DartIqContext`, Repositories, `UnitOfWork`, Migrations |
+| 05 Shared | `Shared.Enums` | Enums (`*Enum`) und Enum-Erweiterungen |
+| 05 Shared | `Shared.Models` | `Entities/` (EF-Entities), `External/` (DTOs der API), `Internal/` (interne Modelle, Exceptions) |
+| 05 Shared | `Shared.Interfaces` | **Alle** Interfaces: `Data/` (Repositories, UoW), `Logic/<Bereich>/`, `Services/` |
+| 06 Tests | – | noch leer (geplant: `Tests.Unit`) |
+
+Regeln:
+- `Service.Api` und alle `Logic.*`-Projekte kennen **nur** `Shared.*` – niemals `Data.Database` oder andere `Logic.*`-Implementierungen.
+- `Data.Database` ist die einzige Stelle mit EF Core / MySQL.
+- Nur `Web.Api` referenziert alles und registriert die Implementierungen per DI.
+- Neuer fachlicher Bereich = neues Projekt `Logic.<Bereich>` + Interfaces unter `Shared.Interfaces/Logic/<Bereich>/`.
+- Neue Projekte in `Darts-IQ.slnx` im passenden Ordner eintragen.
+
+## Konventionen
+
+- **Benennung:** Entities `XyzEntity` (erben von `AEntityBase`), Enums `XyzEnum`, abstrakte Basisklassen `A…`, Logik-Klassen `XyzLogic` mit Interface `IXyzLogic`.
+- **Namespaces** entsprechen Projekt + Ordner (z. B. `Shared.Models.Entities.User`). Block-Namespaces (`namespace X { … }`), keine File-scoped Namespaces.
+- **Dateien:** UTF-8 mit BOM, CRLF-Zeilenenden (wie die bestehenden `.cs`-Dateien).
+- **Datenzugriff** nur über `IUnitOfWork` und Repositories. Repositories speichern nie selbst; `SaveChangesAsync` der UoW setzt die Audit-Felder (`CreatedAt/By`, `UpdatedAt/By`).
+- **Entities** bleiben frei von EF-Code; Mapping (Tabellennamen snake_case, Indizes, Relationen) gehört in `DartIqContext.OnModelCreating`.
+- **Controller** geben nie Entities zurück, nur DTOs aus `Shared.Models/External`. Fachliche Fehler als `AuthException` (o. ä.) werfen und über `Execute()` übersetzen.
+- **Rollen:** `UserRoleEnum` ist `[Flags]`. Werte nie ändern, neue Rollen bekommen die nächste Zweierpotenz. Pro Rolle ein `role`-Claim im JWT.
+- **Tokens** (Refresh, Aktivierung) nur als SHA256-Hash speichern, nie im Klartext.
+- **Zeit** immer `DateTime.UtcNow`.
+- **NuGet:** Microsoft-Pakete auf dieselbe Patch-Version halten (aktuell 10.0.12), sonst NU1605-Downgrade-Fehler. `System.Security.Cryptography.Pkcs` ist wegen CVEs auf ≥ 10.0.13 gepinnt.
+
+## Befehle
+
+```powershell
+# Docker (MySQL :3306, Mailpit UI :8025 / SMTP :1025)
+cd scripts\docker; .\mysql.ps1            # start | stop | status | logs | shell | reset
+
+# Build & Migrationen (aus sources\)
+dotnet build
+dotnet ef migrations add <Name> -p Data.Database -s Web.Api
+dotnet ef database update -p Data.Database -s Web.Api   # läuft auch automatisch beim API-Start (MigrateDatabase)
+```
+
+Manuell testen: `sources/Web.Api/Auth.http` (Registrieren → Link in Mailpit → Login → Me → Refresh → Logout).
+
+## Konfiguration
+
+- Dev-Werte in `Web.Api/appsettings.Development.json` (DB root/root, JWT-Dev-Key, Mailpit).
+- Produktion per Umgebungsvariablen, z. B. `Jwt__SigningKey`, `Mail__Host`, `Mail__FromAddress`, `Account__ActivationUrl`. Fehlende Pflichtwerte → App startet nicht (`ValidateOnStart`).
+
+## Git-Workflow
+
+- Branches: `feature/#<NN>-<kurze-beschreibung>` (z. B. `feature/#03-add-user-registration`), Basis `Master`.
+- Commit-Messages: Englisch, klein geschrieben, kurze Betreffzeile, bei Bedarf Aufzählung im Body.
+
+### Git-Regeln für Claude (verbindlich)
+
+- **Niemals** `git commit`, `git push`, `git merge`, `git rebase`, `git reset`, `git stash` oder andere Befehle ausführen, die Historie, Branches oder Remote verändern – außer der Benutzer fordert es im Chat ausdrücklich an.
+- Auch keine Branches anlegen, wechseln oder löschen ohne ausdrückliche Anweisung.
+- Erlaubt sind nur lesende Befehle (`git status`, `git diff`, `git log`, `git branch`, `git show`).
+- Nach abgeschlossenen Änderungen stattdessen eine **fertige Commit-Message** im obigen Stil bereitstellen (bei Bedarf Vorschlag für Aufteilung in mehrere Commits), die der Benutzer selbst verwendet.
+- Eine Freigabe gilt nur für den konkret genannten Vorgang, nicht für spätere Commits oder Pushes.
+
+## Hinweise für Claude
+
+- Vor Strukturänderungen (Projekte anlegen/löschen, Dateien verschieben) daran erinnern, **Visual Studio zu schließen** – sonst schreibt VS die alte `Darts-IQ.slnx` bzw. gelöschte `.csproj` zurück.
+- Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
+- Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
+- Offene Punkte: Testprojekt `Tests.Unit`, Bearer-Schema in OpenAPI, Admin-Endpunkt zur Rollenvergabe, Frontend.

@@ -1,10 +1,10 @@
 ﻿<#
 .SYNOPSIS
-  Startet/stoppt die Darts-IQ MySQL-Datenbank im Docker.
+  Startet/stoppt die Darts-IQ Entwicklungsumgebung (MySQL + Mailpit) im Docker.
 .EXAMPLE
   .\mysql.ps1           # starten (Standard)
   .\mysql.ps1 stop      # stoppen
-  .\mysql.ps1 logs      # Logs anzeigen
+  .\mysql.ps1 logs      # Logs aller Container anzeigen
   .\mysql.ps1 shell     # mysql-Konsole öffnen
   .\mysql.ps1 reset     # Container + Daten löschen
 #>
@@ -52,6 +52,7 @@ switch ($Action) {
         Write-Host ""
         if ($health -eq "healthy") {
             Write-Host "MySQL bereit: server=localhost;port=$Port;database=darts_iq;user=root;password=root" -ForegroundColor Green
+            Write-Host "Mailpit:      Web-UI http://localhost:8025  |  SMTP localhost:1025" -ForegroundColor Green
         } else {
             Write-Warning "MySQL ist (noch) nicht bereit. Logs: .\mysql.ps1 logs"
         }
@@ -59,7 +60,7 @@ switch ($Action) {
     "stop"    { docker compose -f $compose stop }
     "restart" { docker compose -f $compose restart }
     "status"  { docker compose -f $compose ps }
-    "logs"    { docker compose -f $compose logs -f mysql }
+    "logs"    { docker compose -f $compose logs -f }
     "shell"   { docker exec -it $container mysql -uroot -proot darts_iq }
     "reset"   {
         $ok = Read-Host "Container UND alle Daten löschen? (j/n)"

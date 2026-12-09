@@ -1,6 +1,6 @@
 # Docker-Scripte – Darts-IQ
 
-Lokale MySQL-Datenbank für die Entwicklung, betrieben in Docker.
+Lokale Entwicklungsumgebung in Docker: MySQL-Datenbank und Mailpit (SMTP-Testserver mit Web-UI).
 
 ## Voraussetzungen
 
@@ -11,8 +11,8 @@ Lokale MySQL-Datenbank für die Entwicklung, betrieben in Docker.
 
 | Datei | Zweck |
 |---|---|
-| `docker-compose.yml` | Definiert den MySQL-Container (Image, Ports, Volume, Healthcheck) |
-| `mysql.ps1` | Hilfsscript zum Starten, Stoppen und Verwalten der Datenbank |
+| `docker-compose.yml` | Definiert die Container für MySQL und Mailpit (Images, Ports, Volume, Healthchecks) |
+| `mysql.ps1` | Hilfsscript zum Starten, Stoppen und Verwalten der Container |
 
 ## Schnellstart
 
@@ -21,7 +21,7 @@ cd D:\WorkBench\Darts-IQ\scripts\docker
 .\mysql.ps1
 ```
 
-Das Script startet den Container und wartet, bis MySQL bereit ist (Healthcheck).
+Das Script startet beide Container und wartet, bis MySQL bereit ist (Healthcheck).
 
 Falls die Ausführung von Scripts blockiert ist:
 
@@ -37,7 +37,7 @@ powershell -ExecutionPolicy Bypass -File .\mysql.ps1
 | `.\mysql.ps1 stop` | Container stoppen (Daten bleiben erhalten) |
 | `.\mysql.ps1 restart` | Container neu starten |
 | `.\mysql.ps1 status` | Status des Containers anzeigen |
-| `.\mysql.ps1 logs` | MySQL-Logs live anzeigen (Abbruch mit `Strg+C`) |
+| `.\mysql.ps1 logs` | Logs aller Container live anzeigen (Abbruch mit `Strg+C`) |
 | `.\mysql.ps1 shell` | MySQL-Konsole in der Datenbank `darts_iq` öffnen |
 | `.\mysql.ps1 reset` | Container **und alle Daten** löschen (mit Rückfrage) |
 | `.\mysql.ps1 -Port 3307` | Anderen Host-Port verwenden, falls 3306 belegt ist (Connection-String anpassen!) |
@@ -58,7 +58,27 @@ Connection-String (wie in `sources/Darts-IQ/Web.Api/appsettings.Development.json
 server=localhost;port=3306;database=darts_iq;user=root;password=root
 ```
 
-## Details zum Container
+## Mailpit (E-Mail-Test)
+
+Mailpit fängt alle E-Mails ab, die die API versendet (z. B. Aktivierungs-Mails nach der Registrierung).
+Es wird nichts an echte Empfänger zugestellt.
+
+| Parameter | Wert |
+|---|---|
+| Web-UI | <http://localhost:8025> |
+| SMTP-Host | `localhost` |
+| SMTP-Port | `1025` (ohne TLS, ohne Anmeldung) |
+| Containername | `darts-iq-mailpit` |
+
+Passende Konfiguration in `appsettings.Development.json`:
+
+```json
+"Mail": { "Host": "localhost", "Port": 1025, "UseSsl": false, "FromAddress": "noreply@darts-iq.local", "FromName": "Darts-IQ" }
+```
+
+Mails werden nicht persistiert – nach einem Neustart des Containers ist das Postfach leer.
+
+## Details zum MySQL-Container
 
 - **Image:** `mysql:8.4`
 - **Containername:** `darts-iq-mysql`
@@ -78,6 +98,7 @@ docker compose -f docker-compose.yml down -v    # inkl. Daten löschen
 
 ## Fehlerbehebung
 
+- **Port 1025/8025 belegt** – Andere Mail-Testserver (z. B. MailHog) stoppen.
 - **„Docker läuft nicht“** – Docker Desktop starten und warten, bis es bereit ist.
 - **Port 3306 belegt** – Eine lokale MySQL-Installation läuft bereits. Diese stoppen oder mit `.\mysql.ps1 -Port 3307` starten
   und den Port im Connection-String anpassen.

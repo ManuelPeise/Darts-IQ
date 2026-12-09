@@ -18,8 +18,15 @@ namespace Shared.Models.Entities.User
 
         public bool IsActive { get; set; } = true;
 
+        /// <summary>Zeitpunkt der Aktivierung über den Link in der E-Mail. null = noch nicht aktiviert.</summary>
+        public DateTime? ActivatedAt { get; set; }
+
+        public bool IsActivated => ActivatedAt != null;
+
         public DateTime? LastLoginAt { get; set; }
 
         public ICollection<RefreshTokenEntity> RefreshTokens { get; set; } = new List<RefreshTokenEntity>();
+
+        public ICollection<AccountActivationTokenEntity> ActivationTokens { get; set; } = new List<AccountActivationTokenEntity>();
     }
 }

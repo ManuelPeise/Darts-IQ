@@ -19,6 +19,49 @@ namespace Data.Database.Migrations
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("Shared.Models.Entities.User.AccountActivationTokenEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("account_activation_tokens", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.User.RefreshTokenEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -72,6 +115,9 @@ namespace Data.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
+                    b.Property<DateTime?>("ActivatedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -120,6 +166,17 @@ namespace Data.Database.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.User.AccountActivationTokenEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.User.UserEntity", "User")
+                        .WithMany("ActivationTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.User.RefreshTokenEntity", b =>
                 {
                     b.HasOne("Shared.Models.Entities.User.UserEntity", "User")
@@ -133,6 +190,8 @@ namespace Data.Database.Migrations
 
             modelBuilder.Entity("Shared.Models.Entities.User.UserEntity", b =>
                 {
+                    b.Navigation("ActivationTokens");
+
                     b.Navigation("RefreshTokens");
                 });
 #pragma warning restore 612, 618

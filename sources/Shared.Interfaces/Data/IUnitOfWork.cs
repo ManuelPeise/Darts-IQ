@@ -6,6 +6,7 @@ namespace Shared.Interfaces.Data
     {
         IUserRepository Users { get; }
         IRefreshTokenRepository RefreshTokens { get; }
+        IAccountActivationTokenRepository ActivationTokens { get; }
 
         /// <summary>Speichert alle Änderungen atomar und setzt die Audit-Felder.</summary>
         Task<int> SaveChangesAsync(CancellationToken ct = default);

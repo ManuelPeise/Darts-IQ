@@ -5,6 +5,8 @@
         InvalidCredentials,
         InvalidRefreshToken,
         UserAlreadyExists,
-        UserNotFound
+        UserNotFound,
+        AccountNotActivated,
+        InvalidActivationToken
     }
 }
