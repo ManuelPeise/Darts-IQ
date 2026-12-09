@@ -1,0 +1,116 @@
+﻿using Data.Database.Repositories;
+using Shared.Interfaces.Data;
+using Shared.Interfaces.Data.Repositories;
+using Shared.Models.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace Data.Database.UnitsOfWork
+{
+    public class UnitOfWork : IUnitOfWork
+    {
+        private readonly DartIqContext _context;
+        private readonly ICurrentUserProvider _currentUserProvider;
+        private IDbContextTransaction? _transaction;
+
+        private IUserRepository? _users;
+        private IRefreshTokenRepository? _refreshTokens;
+
+        public UnitOfWork(DartIqContext context, ICurrentUserProvider currentUserProvider)
+        {
+            _context = context;
+            _currentUserProvider = currentUserProvider;
+        }
+
+        public IUserRepository Users => _users ??= new UserRepository(_context);
+        public IRefreshTokenRepository RefreshTokens => _refreshTokens ??= new RefreshTokenRepository(_context);
+
+        public Task<int> SaveChangesAsync(CancellationToken ct = default)
+        {
+            ApplyAuditInformation();
+            return _context.SaveChangesAsync(ct);
+        }
+
+        public async Task BeginTransactionAsync(CancellationToken ct = default)
+        {
+            if (_transaction != null)
+            {
+                throw new InvalidOperationException("Es läuft bereits eine Transaktion.");
+            }
+
+            _transaction = await _context.Database.BeginTransactionAsync(ct);
+        }
+
+        public async Task CommitTransactionAsync(CancellationToken ct = default)
+        {
+            if (_transaction == null)
+            {
+                throw new InvalidOperationException("Es läuft keine Transaktion.");
+            }
+
+            try
+            {
+                await SaveChangesAsync(ct);
+                await _transaction.CommitAsync(ct);
+            }
+            catch
+            {
+                await _transaction.RollbackAsync(ct);
+                throw;
+            }
+            finally
+            {
+                await DisposeTransactionAsync();
+            }
+        }
+
+        public async Task RollbackTransactionAsync(CancellationToken ct = default)
+        {
+            if (_transaction == null)
+            {
+                return;
+            }
+
+            await _transaction.RollbackAsync(ct);
+            await DisposeTransactionAsync();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await DisposeTransactionAsync();
+            GC.SuppressFinalize(this);
+        }
+
+        private async Task DisposeTransactionAsync()
+        {
+            if (_transaction != null)
+            {
+                await _transaction.DisposeAsync();
+                _transaction = null;
+            }
+        }
+
+        private void ApplyAuditInformation()
+        {
+            var now = DateTime.UtcNow;
+            var userName = _currentUserProvider.CurrentUserName;
+
+            foreach (var entry in _context.ChangeTracker.Entries<AEntityBase>())
+            {
+                switch (entry.State)
+                {
+                    case EntityState.Added:
+                        entry.Entity.CreatedAt = now;
+                        entry.Entity.CreatedBy = userName;
+                        break;
+                    case EntityState.Modified:
+                        entry.Entity.UpdatedAt = now;
+                        entry.Entity.UpdatedBy = userName;
+                        entry.Property(e => e.CreatedAt).IsModified = false;
+                        entry.Property(e => e.CreatedBy).IsModified = false;
+                        break;
+                }
+            }
+        }
+    }
+}

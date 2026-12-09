@@ -40,6 +40,7 @@ powershell -ExecutionPolicy Bypass -File .\mysql.ps1
 | `.\mysql.ps1 logs` | MySQL-Logs live anzeigen (Abbruch mit `Strg+C`) |
 | `.\mysql.ps1 shell` | MySQL-Konsole in der Datenbank `darts_iq` öffnen |
 | `.\mysql.ps1 reset` | Container **und alle Daten** löschen (mit Rückfrage) |
+| `.\mysql.ps1 -Port 3307` | Anderen Host-Port verwenden, falls 3306 belegt ist (Connection-String anpassen!) |
 
 ## Verbindungsdaten
 
@@ -78,8 +79,8 @@ docker compose -f docker-compose.yml down -v    # inkl. Daten löschen
 ## Fehlerbehebung
 
 - **„Docker läuft nicht“** – Docker Desktop starten und warten, bis es bereit ist.
-- **Port 3306 belegt** – Eine lokale MySQL-Installation läuft bereits. Diese stoppen oder in
-  `docker-compose.yml` den Port ändern (z. B. `"3307:3306"`) und den Connection-String anpassen.
+- **Port 3306 belegt** – Eine lokale MySQL-Installation läuft bereits. Diese stoppen oder mit `.\mysql.ps1 -Port 3307` starten
+  und den Port im Connection-String anpassen.
 - **MySQL wird nicht „healthy“** – Logs prüfen mit `.\mysql.ps1 logs`.
 - **Datenbank neu aufsetzen** – `.\mysql.ps1 reset`, danach `.\mysql.ps1` und ggf. EF-Migrationen erneut ausführen.
 

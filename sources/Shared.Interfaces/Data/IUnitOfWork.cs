@@ -1,0 +1,17 @@
+﻿using Shared.Interfaces.Data.Repositories;
+
+namespace Shared.Interfaces.Data
+{
+    public interface IUnitOfWork : IAsyncDisposable
+    {
+        IUserRepository Users { get; }
+        IRefreshTokenRepository RefreshTokens { get; }
+
+        /// <summary>Speichert alle Änderungen atomar und setzt die Audit-Felder.</summary>
+        Task<int> SaveChangesAsync(CancellationToken ct = default);
+
+        Task BeginTransactionAsync(CancellationToken ct = default);
+        Task CommitTransactionAsync(CancellationToken ct = default);
+        Task RollbackTransactionAsync(CancellationToken ct = default);
+    }
+}

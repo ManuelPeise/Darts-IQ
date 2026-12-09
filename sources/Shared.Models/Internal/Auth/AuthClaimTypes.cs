@@ -1,0 +1,11 @@
+﻿namespace Shared.Models.Internal.Auth
+{
+    /// <summary>Claim-Namen im JWT (kurze JWT-Namen, kein Mapping auf .NET-URIs).</summary>
+    public static class AuthClaimTypes
+    {
+        public const string UserId = "sub";
+        public const string Name = "name";
+        public const string Email = "email";
+        public const string Role = "role";
+    }
+}

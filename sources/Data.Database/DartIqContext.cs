@@ -1,0 +1,37 @@
+﻿using Shared.Models.Entities.User;
+using Microsoft.EntityFrameworkCore;
+
+namespace Data.Database
+{
+    public class DartIqContext : DbContext
+    {
+        public DartIqContext(DbContextOptions<DartIqContext> dbContextOptions) : base(dbContextOptions)
+        {
+        }
+
+        public DbSet<UserEntity> Users => Set<UserEntity>();
+        public DbSet<RefreshTokenEntity> RefreshTokens => Set<RefreshTokenEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<UserEntity>(entity =>
+            {
+                entity.ToTable("users");
+                entity.HasIndex(u => u.Username).IsUnique();
+                entity.HasIndex(u => u.Email).IsUnique();
+            });
+
+            modelBuilder.Entity<RefreshTokenEntity>(entity =>
+            {
+                entity.ToTable("refresh_tokens");
+                entity.HasIndex(t => t.TokenHash).IsUnique();
+                entity.HasOne(t => t.User)
+                    .WithMany(u => u.RefreshTokens)
+                    .HasForeignKey(t => t.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+        }
+    }
+}

@@ -1,0 +1,33 @@
+@baseUrl = https://localhost:7009
+@username = testuser
+@password = Passw0rd!123
+
+### Registrieren
+POST {{baseUrl}}/api/Auth/Register
+Content-Type: application/json
+
+{ "username": "{{username}}", "email": "test@darts-iq.local", "password": "{{password}}" }
+
+### Login
+# @name login
+POST {{baseUrl}}/api/Auth/Login
+Content-Type: application/json
+
+{ "usernameOrEmail": "{{username}}", "password": "{{password}}" }
+
+### Eigener Benutzer (geschützt)
+GET {{baseUrl}}/api/Auth/Me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Token erneuern
+# @name refresh
+POST {{baseUrl}}/api/Auth/Refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{login.response.body.$.refreshToken}}" }
+
+### Logout
+POST {{baseUrl}}/api/Auth/Logout
+Content-Type: application/json
+
+{ "refreshToken": "{{refresh.response.body.$.refreshToken}}" }
