@@ -1,0 +1,574 @@
+{
+  "description": "Wurfkodierung Segment x Multiplier nach spec/x01.md. Ungültige Darts weist die Engine mit INVALID_DART ab.",
+  "cases": [
+    {
+      "notation": "MISS",
+      "segment": 0,
+      "multiplier": 0,
+      "valid": true,
+      "value": 0,
+      "ring": "miss"
+    },
+    {
+      "notation": "S1",
+      "segment": 1,
+      "multiplier": 1,
+      "valid": true,
+      "value": 1,
+      "ring": "single"
+    },
+    {
+      "notation": "D1",
+      "segment": 1,
+      "multiplier": 2,
+      "valid": true,
+      "value": 2,
+      "ring": "double"
+    },
+    {
+      "notation": "T1",
+      "segment": 1,
+      "multiplier": 3,
+      "valid": true,
+      "value": 3,
+      "ring": "treble"
+    },
+    {
+      "notation": "S2",
+      "segment": 2,
+      "multiplier": 1,
+      "valid": true,
+      "value": 2,
+      "ring": "single"
+    },
+    {
+      "notation": "D2",
+      "segment": 2,
+      "multiplier": 2,
+      "valid": true,
+      "value": 4,
+      "ring": "double"
+    },
+    {
+      "notation": "T2",
+      "segment": 2,
+      "multiplier": 3,
+      "valid": true,
+      "value": 6,
+      "ring": "treble"
+    },
+    {
+      "notation": "S3",
+      "segment": 3,
+      "multiplier": 1,
+      "valid": true,
+      "value": 3,
+      "ring": "single"
+    },
+    {
+      "notation": "D3",
+      "segment": 3,
+      "multiplier": 2,
+      "valid": true,
+      "value": 6,
+      "ring": "double"
+    },
+    {
+      "notation": "T3",
+      "segment": 3,
+      "multiplier": 3,
+      "valid": true,
+      "value": 9,
+      "ring": "treble"
+    },
+    {
+      "notation": "S4",
+      "segment": 4,
+      "multiplier": 1,
+      "valid": true,
+      "value": 4,
+      "ring": "single"
+    },
+    {
+      "notation": "D4",
+      "segment": 4,
+      "multiplier": 2,
+      "valid": true,
+      "value": 8,
+      "ring": "double"
+    },
+    {
+      "notation": "T4",
+      "segment": 4,
+      "multiplier": 3,
+      "valid": true,
+      "value": 12,
+      "ring": "treble"
+    },
+    {
+      "notation": "S5",
+      "segment": 5,
+      "multiplier": 1,
+      "valid": true,
+      "value": 5,
+      "ring": "single"
+    },
+    {
+      "notation": "D5",
+      "segment": 5,
+      "multiplier": 2,
+      "valid": true,
+      "value": 10,
+      "ring": "double"
+    },
+    {
+      "notation": "T5",
+      "segment": 5,
+      "multiplier": 3,
+      "valid": true,
+      "value": 15,
+      "ring": "treble"
+    },
+    {
+      "notation": "S6",
+      "segment": 6,
+      "multiplier": 1,
+      "valid": true,
+      "value": 6,
+      "ring": "single"
+    },
+    {
+      "notation": "D6",
+      "segment": 6,
+      "multiplier": 2,
+      "valid": true,
+      "value": 12,
+      "ring": "double"
+    },
+    {
+      "notation": "T6",
+      "segment": 6,
+      "multiplier": 3,
+      "valid": true,
+      "value": 18,
+      "ring": "treble"
+    },
+    {
+      "notation": "S7",
+      "segment": 7,
+      "multiplier": 1,
+      "valid": true,
+      "value": 7,
+      "ring": "single"
+    },
+    {
+      "notation": "D7",
+      "segment": 7,
+      "multiplier": 2,
+      "valid": true,
+      "value": 14,
+      "ring": "double"
+    },
+    {
+      "notation": "T7",
+      "segment": 7,
+      "multiplier": 3,
+      "valid": true,
+      "value": 21,
+      "ring": "treble"
+    },
+    {
+      "notation": "S8",
+      "segment": 8,
+      "multiplier": 1,
+      "valid": true,
+      "value": 8,
+      "ring": "single"
+    },
+    {
+      "notation": "D8",
+      "segment": 8,
+      "multiplier": 2,
+      "valid": true,
+      "value": 16,
+      "ring": "double"
+    },
+    {
+      "notation": "T8",
+      "segment": 8,
+      "multiplier": 3,
+      "valid": true,
+      "value": 24,
+      "ring": "treble"
+    },
+    {
+      "notation": "S9",
+      "segment": 9,
+      "multiplier": 1,
+      "valid": true,
+      "value": 9,
+      "ring": "single"
+    },
+    {
+      "notation": "D9",
+      "segment": 9,
+      "multiplier": 2,
+      "valid": true,
+      "value": 18,
+      "ring": "double"
+    },
+    {
+      "notation": "T9",
+      "segment": 9,
+      "multiplier": 3,
+      "valid": true,
+      "value": 27,
+      "ring": "treble"
+    },
+    {
+      "notation": "S10",
+      "segment": 10,
+      "multiplier": 1,
+      "valid": true,
+      "value": 10,
+      "ring": "single"
+    },
+    {
+      "notation": "D10",
+      "segment": 10,
+      "multiplier": 2,
+      "valid": true,
+      "value": 20,
+      "ring": "double"
+    },
+    {
+      "notation": "T10",
+      "segment": 10,
+      "multiplier": 3,
+      "valid": true,
+      "value": 30,
+      "ring": "treble"
+    },
+    {
+      "notation": "S11",
+      "segment": 11,
+      "multiplier": 1,
+      "valid": true,
+      "value": 11,
+      "ring": "single"
+    },
+    {
+      "notation": "D11",
+      "segment": 11,
+      "multiplier": 2,
+      "valid": true,
+      "value": 22,
+      "ring": "double"
+    },
+    {
+      "notation": "T11",
+      "segment": 11,
+      "multiplier": 3,
+      "valid": true,
+      "value": 33,
+      "ring": "treble"
+    },
+    {
+      "notation": "S12",
+      "segment": 12,
+      "multiplier": 1,
+      "valid": true,
+      "value": 12,
+      "ring": "single"
+    },
+    {
+      "notation": "D12",
+      "segment": 12,
+      "multiplier": 2,
+      "valid": true,
+      "value": 24,
+      "ring": "double"
+    },
+    {
+      "notation": "T12",
+      "segment": 12,
+      "multiplier": 3,
+      "valid": true,
+      "value": 36,
+      "ring": "treble"
+    },
+    {
+      "notation": "S13",
+      "segment": 13,
+      "multiplier": 1,
+      "valid": true,
+      "value": 13,
+      "ring": "single"
+    },
+    {
+      "notation": "D13",
+      "segment": 13,
+      "multiplier": 2,
+      "valid": true,
+      "value": 26,
+      "ring": "double"
+    },
+    {
+      "notation": "T13",
+      "segment": 13,
+      "multiplier": 3,
+      "valid": true,
+      "value": 39,
+      "ring": "treble"
+    },
+    {
+      "notation": "S14",
+      "segment": 14,
+      "multiplier": 1,
+      "valid": true,
+      "value": 14,
+      "ring": "single"
+    },
+    {
+      "notation": "D14",
+      "segment": 14,
+      "multiplier": 2,
+      "valid": true,
+      "value": 28,
+      "ring": "double"
+    },
+    {
+      "notation": "T14",
+      "segment": 14,
+      "multiplier": 3,
+      "valid": true,
+      "value": 42,
+      "ring": "treble"
+    },
+    {
+      "notation": "S15",
+      "segment": 15,
+      "multiplier": 1,
+      "valid": true,
+      "value": 15,
+      "ring": "single"
+    },
+    {
+      "notation": "D15",
+      "segment": 15,
+      "multiplier": 2,
+      "valid": true,
+      "value": 30,
+      "ring": "double"
+    },
+    {
+      "notation": "T15",
+      "segment": 15,
+      "multiplier": 3,
+      "valid": true,
+      "value": 45,
+      "ring": "treble"
+    },
+    {
+      "notation": "S16",
+      "segment": 16,
+      "multiplier": 1,
+      "valid": true,
+      "value": 16,
+      "ring": "single"
+    },
+    {
+      "notation": "D16",
+      "segment": 16,
+      "multiplier": 2,
+      "valid": true,
+      "value": 32,
+      "ring": "double"
+    },
+    {
+      "notation": "T16",
+      "segment": 16,
+      "multiplier": 3,
+      "valid": true,
+      "value": 48,
+      "ring": "treble"
+    },
+    {
+      "notation": "S17",
+      "segment": 17,
+      "multiplier": 1,
+      "valid": true,
+      "value": 17,
+      "ring": "single"
+    },
+    {
+      "notation": "D17",
+      "segment": 17,
+      "multiplier": 2,
+      "valid": true,
+      "value": 34,
+      "ring": "double"
+    },
+    {
+      "notation": "T17",
+      "segment": 17,
+      "multiplier": 3,
+      "valid": true,
+      "value": 51,
+      "ring": "treble"
+    },
+    {
+      "notation": "S18",
+      "segment": 18,
+      "multiplier": 1,
+      "valid": true,
+      "value": 18,
+      "ring": "single"
+    },
+    {
+      "notation": "D18",
+      "segment": 18,
+      "multiplier": 2,
+      "valid": true,
+      "value": 36,
+      "ring": "double"
+    },
+    {
+      "notation": "T18",
+      "segment": 18,
+      "multiplier": 3,
+      "valid": true,
+      "value": 54,
+      "ring": "treble"
+    },
+    {
+      "notation": "S19",
+      "segment": 19,
+      "multiplier": 1,
+      "valid": true,
+      "value": 19,
+      "ring": "single"
+    },
+    {
+      "notation": "D19",
+      "segment": 19,
+      "multiplier": 2,
+      "valid": true,
+      "value": 38,
+      "ring": "double"
+    },
+    {
+      "notation": "T19",
+      "segment": 19,
+      "multiplier": 3,
+      "valid": true,
+      "value": 57,
+      "ring": "treble"
+    },
+    {
+      "notation": "S20",
+      "segment": 20,
+      "multiplier": 1,
+      "valid": true,
+      "value": 20,
+      "ring": "single"
+    },
+    {
+      "notation": "D20",
+      "segment": 20,
+      "multiplier": 2,
+      "valid": true,
+      "value": 40,
+      "ring": "double"
+    },
+    {
+      "notation": "T20",
+      "segment": 20,
+      "multiplier": 3,
+      "valid": true,
+      "value": 60,
+      "ring": "treble"
+    },
+    {
+      "notation": "S25",
+      "segment": 25,
+      "multiplier": 1,
+      "valid": true,
+      "value": 25,
+      "ring": "outerBull"
+    },
+    {
+      "notation": "D25",
+      "segment": 25,
+      "multiplier": 2,
+      "valid": true,
+      "value": 50,
+      "ring": "bull"
+    },
+    {
+      "segment": 0,
+      "multiplier": 1,
+      "valid": false
+    },
+    {
+      "segment": 0,
+      "multiplier": 2,
+      "valid": false
+    },
+    {
+      "segment": 0,
+      "multiplier": 3,
+      "valid": false
+    },
+    {
+      "segment": 1,
+      "multiplier": 0,
+      "valid": false
+    },
+    {
+      "segment": 20,
+      "multiplier": 0,
+      "valid": false
+    },
+    {
+      "segment": 25,
+      "multiplier": 0,
+      "valid": false
+    },
+    {
+      "segment": 25,
+      "multiplier": 3,
+      "valid": false
+    },
+    {
+      "segment": 21,
+      "multiplier": 1,
+      "valid": false
+    },
+    {
+      "segment": 24,
+      "multiplier": 2,
+      "valid": false
+    },
+    {
+      "segment": 26,
+      "multiplier": 1,
+      "valid": false
+    },
+    {
+      "segment": -1,
+      "multiplier": 1,
+      "valid": false
+    },
+    {
+      "segment": 20,
+      "multiplier": 4,
+      "valid": false
+    },
+    {
+      "segment": 20,
+      "multiplier": -1,
+      "valid": false
+    }
+  ]
+}
