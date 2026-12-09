@@ -6,6 +6,8 @@ namespace Shared.Models.External.Game
     {
         public long GameId { get; set; }
         public GameModeEnum Mode { get; set; }
+
+        public GameKindEnum Kind { get; set; }
         public GameStatusEnum Status { get; set; }
 
         /// <summary>Für ExpectedVersion bei Wurf/Undo/Redo.</summary>

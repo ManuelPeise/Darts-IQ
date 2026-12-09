@@ -12,6 +12,9 @@ namespace Shared.Models.Internal.Statistics
 
         public GameModeEnum? Mode { get; init; }
 
+        /// <summary>Nur Spiele eines Bereichs; leer = alle.</summary>
+        public GameKindEnum? Kind { get; init; }
+
         public bool ExcludeBotGames { get; init; }
     }
 }

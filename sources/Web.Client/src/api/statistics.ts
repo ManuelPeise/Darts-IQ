@@ -17,6 +17,7 @@ function query(q: StatisticsQuery & { period?: StatisticsPeriod }) {
   if (q.from) params.set('from', q.from)
   if (q.to) params.set('to', q.to)
   if (q.mode) params.set('mode', q.mode)
+  if (q.kind) params.set('kind', q.kind)
   if (q.excludeBotGames) params.set('excludeBotGames', 'true')
   if (q.period) params.set('period', q.period)
   const s = params.toString()

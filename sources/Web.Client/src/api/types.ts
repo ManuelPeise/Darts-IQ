@@ -37,6 +37,8 @@ export interface ProblemDetails {
 
 export type GameMode = 'X01' | 'Cricket' | 'AroundTheClock' | 'Bobs27' | 'SegmentTraining'
 export type GameStatus = 'InProgress' | 'Finished'
+/** Bereich: Lokal (ein Gerät), Online (jeder an seinem Gerät), Training */
+export type GameKind = 'Local' | 'Online' | 'Training'
 export type ParticipantType = 'User' | 'Guest' | 'Bot'
 export type X01OutMode = 'Double' | 'Straight'
 export type ThrowStatus = 'Accepted' | 'Duplicate' | 'Rejected' | 'Conflict'
@@ -127,6 +129,7 @@ export interface ParticipantStateDto {
 export interface GameStateDto {
   gameId: number
   mode: GameMode
+  kind: GameKind
   status: GameStatus
   version: number
   x01?: X01Settings
@@ -156,6 +159,7 @@ export interface ThrowResponseDto {
 export interface GameSummaryDto {
   gameId: number
   mode: GameMode
+  kind: GameKind
   status: GameStatus
   participants: string[]
   winnerName?: string
@@ -225,6 +229,7 @@ export interface StatisticsQuery {
   from?: string
   to?: string
   mode?: GameMode
+  kind?: GameKind
   excludeBotGames?: boolean
 }
 

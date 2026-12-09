@@ -13,6 +13,9 @@ namespace Shared.Models.External.Statistics
         /// <summary>Nur für die Heatmap: auf einen Spielmodus einschränken.</summary>
         public GameModeEnum? Mode { get; set; }
 
+        /// <summary>Nur Spiele eines Bereichs (Lokal, Online, Training); leer = alle.</summary>
+        public GameKindEnum? Kind { get; set; }
+
         /// <summary>Spiele mit Bot-Teilnehmern ausblenden.</summary>
         public bool ExcludeBotGames { get; set; }
     }

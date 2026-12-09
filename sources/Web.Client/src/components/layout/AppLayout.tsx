@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router'
-import { ChartLine, Target } from 'lucide-react'
+import { ChartLine } from 'lucide-react'
+import { AREAS, AREA_ORDER } from '@/components/game/areas'
 import { useAuth } from '@/auth/AuthContext'
 import { LogoMark } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
@@ -7,8 +8,8 @@ import { cn } from '@/lib/utils'
 import { UserMenu } from './UserMenu'
 
 const NAV = [
-  { to: '/', label: 'Spielen', icon: Target, end: true },
-  { to: '/statistics', label: 'Statistiken', icon: ChartLine, end: false },
+  ...AREA_ORDER.map((kind) => ({ to: AREAS[kind].path, label: AREAS[kind].label, icon: AREAS[kind].icon })),
+  { to: '/statistics', label: 'Statistiken', icon: ChartLine },
 ]
 
 /** App-Bar oben (Logo, Navigation, Benutzermenü) für alle Seiten außer der Spielansicht. */
@@ -25,20 +26,19 @@ export function AppLayout() {
           </Link>
           {user && (
             <nav aria-label="Hauptnavigation" className="flex flex-1 items-center gap-1">
-              {NAV.map(({ to, label, icon: Icon, end }) => (
+              {NAV.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}
                   to={to}
-                  end={end}
                   className={({ isActive }) =>
                     cn(
-                      'flex h-10 items-center gap-2 rounded-md px-3 text-[15px] font-semibold text-muted-foreground transition-colors hover:text-foreground [&_svg]:size-5',
+                      'flex h-10 items-center gap-2 rounded-md px-2.5 text-[15px] sm:px-3 font-semibold text-muted-foreground transition-colors hover:text-foreground [&_svg]:size-5',
                       isActive && 'bg-surface-2 text-foreground',
                     )
                   }
                 >
                   <Icon aria-hidden="true" />
-                  <span className="max-sm:sr-only">{label}</span>
+                  <span className="max-md:sr-only">{label}</span>
                 </NavLink>
               ))}
             </nav>

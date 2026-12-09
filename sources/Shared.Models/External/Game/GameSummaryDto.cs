@@ -7,6 +7,8 @@ namespace Shared.Models.External.Game
     {
         public long GameId { get; set; }
         public GameModeEnum Mode { get; set; }
+
+        public GameKindEnum Kind { get; set; }
         public GameStatusEnum Status { get; set; }
         public IReadOnlyList<string> Participants { get; set; } = [];
         public string? WinnerName { get; set; }
@@ -21,5 +23,8 @@ namespace Shared.Models.External.Game
 
         [Range(1, 100)]
         public int PageSize { get; set; } = 20;
+
+        /// <summary>Nur Spiele eines Bereichs (Lokal, Online, Training); leer = alle.</summary>
+        public GameKindEnum? Kind { get; set; }
     }
 }

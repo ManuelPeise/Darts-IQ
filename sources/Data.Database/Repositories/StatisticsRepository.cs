@@ -36,6 +36,11 @@ namespace Data.Database.Repositories
                 query = query.Where(g => g.Mode == mode);
             }
 
+            if (filter.Kind is { } kind)
+            {
+                query = query.Where(g => g.Kind == kind);
+            }
+
             if (filter.From is { } from)
             {
                 query = query.Where(g => g.CreatedAt >= from);
@@ -56,6 +61,11 @@ namespace Data.Database.Repositories
 
         private static IQueryable<PlayerLegStatsEntity> ApplyGameFilter(IQueryable<PlayerLegStatsEntity> query, StatisticsFilter filter)
         {
+            if (filter.Kind is { } kind)
+            {
+                query = query.Where(s => s.Game.Kind == kind);
+            }
+
             if (filter.From is { } from)
             {
                 query = query.Where(s => s.Game.CreatedAt >= from);

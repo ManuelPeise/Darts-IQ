@@ -4,6 +4,7 @@ import type { GameStateDto, ParticipantStateDto } from '@/api/types'
 import { fmt1, fmtPct } from '@/components/stats/format'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { AREAS } from './areas'
 import { participantName, ranking } from './modes'
 import { threeDartAverage } from './stats'
 
@@ -43,7 +44,7 @@ export function ResultView({ state }: { state: GameStateDto }) {
         ))}
       </ol>
       <div className="flex gap-2">
-        <Button asChild size="lg"><Link to="/">Neues Spiel</Link></Button>
+        <Button asChild size="lg"><Link to={AREAS[state.kind].path}>Neues Spiel</Link></Button>
         <Button asChild size="lg" variant="secondary"><Link to="/statistics">Statistiken</Link></Button>
       </div>
     </div>

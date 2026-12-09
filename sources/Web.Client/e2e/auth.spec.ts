@@ -20,7 +20,7 @@ test('Registrieren, per Mail aktivieren und anmelden', async ({ page, request })
   await page.getByLabel('Passwort', { exact: true }).fill(user.password)
   await page.getByRole('button', { name: 'Anmelden' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Neues Spiel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Was spielst du heute?' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Benutzermenü' })).toBeVisible()
 })
 
@@ -53,7 +53,7 @@ test('Passwort vergessen und über den Mail-Link zurücksetzen', async ({ page, 
   await page.getByLabel('Benutzername oder E-Mail').fill(user.email)
   await page.getByLabel('Passwort', { exact: true }).fill(newPassword)
   await page.getByRole('button', { name: 'Anmelden' }).click()
-  await expect(page.getByRole('heading', { name: 'Neues Spiel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Was spielst du heute?' })).toBeVisible()
 })
 
 test('Geschützte Seiten leiten ohne Anmeldung zum Login', async ({ page }) => {

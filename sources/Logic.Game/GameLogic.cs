@@ -51,7 +51,7 @@ namespace Logic.Game
             var game = new GameEntity
             {
                 Mode = request.Mode,
-                Kind = GameKindEnum.Local,
+                Kind = KindFor(request.Mode),
                 Status = GameStatusEnum.InProgress,
                 SettingsJson = GameSettingsSerializer.Serialize(settings),
                 StartingParticipantIndex = request.StartingParticipantIndex,
@@ -70,6 +70,13 @@ namespace Logic.Game
             return ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
         }
 
+        /// <summary>Lokal angelegte Spiele: Trainingsmodi gehören in den Bereich "Training", der Rest in "Lokal".</summary>
+        public static GameKindEnum KindFor(GameModeEnum mode) => mode switch
+        {
+            GameModeEnum.AroundTheClock or GameModeEnum.Bobs27 or GameModeEnum.SegmentTraining => GameKindEnum.Training,
+            _ => GameKindEnum.Local
+        };
+
         // ------------------------------------------------------------------ Lesen
 
         public async Task<GameStateDto> GetStateAsync(long userId, long gameId, CancellationToken ct = default)
@@ -82,7 +89,7 @@ namespace Logic.Game
         {
             var page = Math.Max(1, query.Page);
             var pageSize = Math.Clamp(query.PageSize, 1, 100);
-            var (items, total) = await _unitOfWork.Games.GetForUserAsync(userId, (page - 1) * pageSize, pageSize, ct);
+            var (items, total) = await _unitOfWork.Games.GetForUserAsync(userId, query.Kind, (page - 1) * pageSize, pageSize, ct);
 
             return new PagedResult<GameSummaryDto>
             {
@@ -90,6 +97,7 @@ namespace Logic.Game
                 {
                     GameId = g.Id,
                     Mode = g.Mode,
+                    Kind = g.Kind,
                     Status = g.Status,
                     Participants = g.Participants.OrderBy(p => p.Order).Select(NameOf).ToList(),
                     WinnerName = g.Participants.FirstOrDefault(p => p.Id == g.WinnerParticipantId) is { } winner ? NameOf(winner) : null,
@@ -389,6 +397,7 @@ namespace Logic.Game
             {
                 GameId = game.Id,
                 Mode = game.Mode,
+                Kind = game.Kind,
                 Status = state.IsFinished ? GameStatusEnum.Finished : GameStatusEnum.InProgress,
                 Version = state.Version,
                 X01 = settings is X01Settings x01 ? new X01SettingsDto { StartScore = x01.StartScore, OutMode = x01.OutMode, LegsToWin = x01.LegsToWin } : null,

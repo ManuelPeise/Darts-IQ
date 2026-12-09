@@ -1,6 +1,7 @@
 import { api, apiWithStatus } from './client'
 import type {
   CreateGameRequest,
+  GameKind,
   GameStateDto,
   GameSummaryDto,
   PagedResult,
@@ -12,8 +13,8 @@ const DOMAIN_STATUSES = [409, 422]
 export const gameApi = {
   create: (request: CreateGameRequest) => api<GameStateDto>('POST', '/api/Game/Create', request),
 
-  list: (page = 1, pageSize = 20) =>
-    api<PagedResult<GameSummaryDto>>('GET', `/api/Game/List?page=${page}&pageSize=${pageSize}`),
+  list: (page = 1, pageSize = 20, kind?: GameKind) =>
+    api<PagedResult<GameSummaryDto>>('GET', `/api/Game/List?page=${page}&pageSize=${pageSize}${kind ? `&kind=${kind}` : ''}`),
 
   state: (gameId: number) => api<GameStateDto>('GET', `/api/Game/State/${gameId}`),
 

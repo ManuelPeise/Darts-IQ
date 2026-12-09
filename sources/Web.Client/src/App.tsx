@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from 'react-router'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { ActivatePage } from '@/pages/ActivatePage'
+import { AreaPage } from '@/pages/AreaPage'
+import { OnlinePage } from '@/pages/OnlinePage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { GamePage } from '@/pages/GamePage'
 import { HomePage } from '@/pages/HomePage'
@@ -29,6 +31,9 @@ export function App() {
         <Route path="/players/:userId" element={<PlayerProfilePage />} />
         <Route element={<RequireAuth />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/local" element={<AreaPage area="Local" />} />
+          <Route path="/online" element={<OnlinePage />} />
+          <Route path="/training" element={<AreaPage area="Training" />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/statistics" element={<StatisticsPage />} />
         </Route>

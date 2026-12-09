@@ -317,6 +317,7 @@ namespace Logic.Statistics
             From = query.From,
             To = query.To,
             Mode = mode,
+            Kind = query.Kind,
             ExcludeBotGames = query.ExcludeBotGames
         };
 

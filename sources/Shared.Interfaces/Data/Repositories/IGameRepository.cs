@@ -1,4 +1,5 @@
-﻿using Shared.Models.Entities.Game;
+﻿using Shared.Enums;
+using Shared.Models.Entities.Game;
 
 namespace Shared.Interfaces.Data.Repositories
 {
@@ -8,6 +9,7 @@ namespace Shared.Interfaces.Data.Repositories
         Task<GameEntity?> GetWithDetailsAsync(long gameId, CancellationToken ct = default);
 
         /// <summary>Spiele, die der Benutzer angelegt hat oder an denen er teilnimmt – neueste zuerst.</summary>
-        Task<(IReadOnlyList<GameEntity> Items, int TotalCount)> GetForUserAsync(long userId, int skip, int take, CancellationToken ct = default);
+        /// <summary>Spiele, die der Benutzer angelegt hat oder an denen er teilnimmt; optional nur ein Bereich.</summary>
+        Task<(IReadOnlyList<GameEntity> Items, int TotalCount)> GetForUserAsync(long userId, GameKindEnum? kind, int skip, int take, CancellationToken ct = default);
     }
 }

@@ -5,14 +5,14 @@ import { createActivatedUser, signIn } from './support/users'
 test('Segment-Training: 15 Darts auf die 20 bis zum Ergebnis', async ({ page, request }) => {
   const user = await createActivatedUser(request, 'seg')
   await signIn(page, user)
-  await page.goto('/')
+  await page.goto('/training')
 
   await chooseMode(page, 'Segment-Training')
   await page.getByLabel('Zielfeld').selectOption('20')
   await page.getByLabel('Ring').selectOption({ label: 'Single' })
   await page.getByRole('radiogroup', { name: 'Anzahl Darts' }).getByRole('radio', { name: '15' }).click()
-  // Den Bot entfernen → Solo-Training
-  await page.getByRole('button', { name: /^Bot · Stufe \d entfernen$/ }).click()
+  // Training startet ohne Gegner (solo)
+  await expect(page.getByRole('button', { name: /entfernen$/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Segment-Training starten' }).click()
 
   // Training startet mit der Dartscheibe – für den Test zur Tastatur wechseln.
@@ -26,7 +26,7 @@ test('Segment-Training: 15 Darts auf die 20 bis zum Ergebnis', async ({ page, re
 test('Cricket: drei Treffer schließen die 20', async ({ page, request }) => {
   const user = await createActivatedUser(request, 'cri')
   await signIn(page, user)
-  await page.goto('/')
+  await page.goto('/local')
 
   await chooseMode(page, 'Cricket')
   await replaceBotWithGuest(page, 'Gast')
@@ -43,9 +43,8 @@ test('Cricket: drei Treffer schließen die 20', async ({ page, request }) => {
 test('Dartscheibe: Eingabe per Antippen', async ({ page, request }) => {
   const user = await createActivatedUser(request, 'board')
   await signIn(page, user)
-  await page.goto('/')
+  await page.goto('/training')
   await chooseMode(page, 'Around the Clock')
-  await page.getByRole('button', { name: /^Bot · Stufe \d entfernen$/ }).click()
   await page.getByRole('button', { name: 'Around the Clock starten' }).click()
 
   await page.getByRole('button', { name: '1', exact: true }).first().click()

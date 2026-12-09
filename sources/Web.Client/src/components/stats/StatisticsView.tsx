@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, errorMessage } from '@/api/client'
 import { statisticsApi, type StatsSubject } from '@/api/statistics'
-import type { StatisticsPeriod, StatisticsQuery } from '@/api/types'
+import type { GameKind, StatisticsPeriod, StatisticsQuery } from '@/api/types'
 import { Card } from '@/components/ui/card'
 import { Segmented } from '@/components/ui/segmented'
 import { SwitchRow } from '@/components/ui/switch-row'
@@ -16,12 +16,15 @@ type Range = '30' | '90' | '365' | 'all'
 
 const RANGE_PERIOD: Record<Range, StatisticsPeriod> = { '30': 'Day', '90': 'Week', '365': 'Month', all: 'Month' }
 
-function rangeQuery(range: Range, excludeBotGames: boolean): StatisticsQuery {
-  if (range === 'all') return { excludeBotGames }
+type AreaFilter = 'all' | GameKind
+
+function rangeQuery(range: Range, excludeBotGames: boolean, area: AreaFilter): StatisticsQuery {
+  const kind = area === 'all' ? undefined : area
+  if (range === 'all') return { excludeBotGames, kind }
   const from = new Date()
   from.setUTCHours(0, 0, 0, 0)
   from.setUTCDate(from.getUTCDate() - Number(range))
-  return { from: from.toISOString(), excludeBotGames }
+  return { from: from.toISOString(), excludeBotGames, kind }
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -40,9 +43,10 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 export function StatisticsView({ subject }: { subject: StatsSubject }) {
   const [range, setRange] = useState<Range>('90')
   const [excludeBots, setExcludeBots] = useState(false)
-  const q = rangeQuery(range, excludeBots)
+  const [area, setArea] = useState<AreaFilter>('all')
+  const q = rangeQuery(range, excludeBots, area)
   const period = RANGE_PERIOD[range]
-  const key = ['statistics', subject, range, excludeBots]
+  const key = ['statistics', subject, range, excludeBots, area]
 
   const summary = useQuery({ queryKey: [...key, 'x01'], queryFn: () => statisticsApi.x01(subject, q), retry: false })
   const enabled = summary.isSuccess
@@ -61,9 +65,21 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-6">
+      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-6">
+        <Segmented<AreaFilter>
+          className="lg:w-[24rem]"
+          label="Bereich"
+          value={area}
+          onChange={setArea}
+          options={[
+            { value: 'all', label: 'Alle' },
+            { value: 'Local', label: 'Lokal' },
+            { value: 'Online', label: 'Online' },
+            { value: 'Training', label: 'Training' },
+          ]}
+        />
         <Segmented<Range>
-          className="md:w-[28rem]"
+          className="lg:w-[28rem]"
           label="Zeitraum"
           value={range}
           onChange={setRange}
@@ -74,7 +90,7 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
             { value: 'all', label: 'Gesamt' },
           ]}
         />
-        <div className="md:w-80"><SwitchRow id={`exclude-bots-${subject}`} label="Spiele gegen Bots ausblenden" checked={excludeBots} onChange={setExcludeBots} /></div>
+        <div className="lg:w-80"><SwitchRow id={`exclude-bots-${subject}`} label="Spiele gegen Bots ausblenden" checked={excludeBots} onChange={setExcludeBots} /></div>
       </div>
 
       {summary.error && <p role="alert" className="text-destructive">{errorMessage(summary.error)}</p>}

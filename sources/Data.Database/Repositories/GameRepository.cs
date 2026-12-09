@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Shared.Enums;
 using Shared.Interfaces.Data.Repositories;
 using Shared.Models.Entities.Game;
 
@@ -17,9 +18,13 @@ namespace Data.Database.Repositories
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(g => g.Id == gameId, ct);
 
-        public async Task<(IReadOnlyList<GameEntity> Items, int TotalCount)> GetForUserAsync(long userId, int skip, int take, CancellationToken ct = default)
+        public async Task<(IReadOnlyList<GameEntity> Items, int TotalCount)> GetForUserAsync(long userId, GameKindEnum? kind, int skip, int take, CancellationToken ct = default)
         {
             var query = DbSet.Where(g => g.CreatedByUserId == userId || g.Participants.Any(p => p.UserId == userId));
+            if (kind is { } k)
+            {
+                query = query.Where(g => g.Kind == k);
+            }
 
             var total = await query.CountAsync(ct);
             var items = await query

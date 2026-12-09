@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { AREAS } from './areas'
 import { MODE_INFO, isTrainingMode, segmentLabel } from './modes'
 
 const MAX_PARTICIPANTS = 8
@@ -37,21 +38,22 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function NewGameForm() {
+/** Neues Spiel für einen Bereich: Lokal (X01, Cricket) oder Training (Trainingsmodi, standardmäßig allein). */
+export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const modes = AREAS[area].modes
 
-  const [mode, setMode] = useState<GameMode>('X01')
+  const [mode, setMode] = useState<GameMode>(modes[0])
   const [startScore, setStartScore] = useState(501)
   const [outMode, setOutMode] = useState<X01OutMode>('Double')
   const [legsToWin, setLegsToWin] = useState(3)
   const [targetSegment, setTargetSegment] = useState(16)
   const [targetMultiplier, setTargetMultiplier] = useState(2)
   const [dartCount, setDartCount] = useState(30)
-  const [entries, setEntries] = useState<Entry[]>([
-    { key: 0, type: 'Me' },
-    { key: nextKey++, type: 'Bot', botLevel: 3 },
-  ])
+  const [entries, setEntries] = useState<Entry[]>(() =>
+    area === 'Local' ? [{ key: 0, type: 'Me' }, { key: nextKey++, type: 'Bot', botLevel: 3 }] : [{ key: 0, type: 'Me' }],
+  )
   const [starter, setStarter] = useState(0)
 
   const add = (entry: NewEntry) => setEntries((e) => [...e, { ...entry, key: nextKey++ } as Entry])
@@ -92,8 +94,8 @@ export function NewGameForm() {
 
   return (
     <Card className="flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5" role="radiogroup" aria-label="Spielmodus">
-        {(Object.keys(MODE_INFO) as GameMode[]).map((m) => (
+      <div className={cn('grid grid-cols-2 gap-2', modes.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')} role="radiogroup" aria-label="Spielmodus">
+        {modes.map((m) => (
           <button
             key={m}
             type="button"
@@ -163,7 +165,7 @@ export function NewGameForm() {
       </div>
 
       <div className="flex flex-col gap-6">
-      <Field label={`Spieler (${entries.length}/${MAX_PARTICIPANTS}) – in Wurfreihenfolge`}>
+      <Field label={area === 'Training' ? `Teilnehmer (${entries.length}/${MAX_PARTICIPANTS}) – allein oder mit Gästen` : `Spieler (${entries.length}/${MAX_PARTICIPANTS}) – in Wurfreihenfolge`}>
         <ul className="flex flex-col gap-2">
           {entries.map((e, i) => (
             <li key={e.key} className="flex items-center gap-2 rounded-lg bg-surface-2 p-2 pl-3">

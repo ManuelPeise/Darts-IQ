@@ -7,6 +7,7 @@ import type { GameStateDto, ThrowRejectReason, ThrowResponseDto } from '@/api/ty
 import { BoardInput } from '@/components/game/BoardInput'
 import { DartSlots } from '@/components/game/DartSlots'
 import { Keypad, type Multiplier } from '@/components/game/Keypad'
+import { AREAS } from '@/components/game/areas'
 import { MODE_INFO, isTrainingMode, participantName, segmentLabel } from '@/components/game/modes'
 import { ResultView } from '@/components/game/ResultView'
 import { Scoreboard, currentTarget } from '@/components/game/Scoreboard'
@@ -45,10 +46,10 @@ function subtitle(state: GameStateDto) {
       return 'Cricket'
     case 'SegmentTraining':
       return state.segmentTraining
-        ? `Training · ${state.segmentTraining.dartCount} Darts auf ${segmentLabel(state.segmentTraining.targetSegment, state.segmentTraining.targetMultiplier)}`
-        : 'Training'
+        ? `${state.segmentTraining.dartCount} Darts auf ${segmentLabel(state.segmentTraining.targetSegment, state.segmentTraining.targetMultiplier)}`
+        : MODE_INFO[state.mode].label
     default:
-      return `Training · ${MODE_INFO[state.mode].label}`
+      return MODE_INFO[state.mode].label
   }
 }
 
@@ -166,11 +167,14 @@ export function GamePage() {
   return (
     <main className="page flex h-dvh flex-col gap-3.5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] lg:gap-6 lg:py-6">
       <header className="flex items-center justify-between gap-2">
-        <Button asChild variant="outline" size="icon" aria-label="Zurück zur Übersicht">
-          <Link to="/"><ChevronLeft /></Link>
+        <Button asChild variant="outline" size="icon" aria-label={`Zurück zu ${AREAS[state.kind].label}`}>
+          <Link to={AREAS[state.kind].path}><ChevronLeft /></Link>
         </Button>
         <div className="min-w-0 text-center">
-          <div className="truncate text-xs tracking-[0.08em] text-muted-foreground uppercase">{subtitle(state)}</div>
+          <div className="flex items-center justify-center gap-2 truncate text-xs tracking-[0.08em] text-muted-foreground uppercase">
+            <span className="rounded-sm bg-surface-3 px-1.5 py-0.5 font-semibold text-foreground">{AREAS[state.kind].label}</span>
+            <span className="truncate">{subtitle(state)}</span>
+          </div>
           <div className="truncate text-[15px] font-semibold">{title(state)}</div>
         </div>
         {finished ? (

@@ -116,7 +116,18 @@ namespace Tests.Unit.Game
             Assert.Equal(0, dto.Version);
             Assert.Equal(10, dto.CurrentParticipantId);
             Assert.Equal(GameStatusEnum.InProgress, dto.Status);
+            Assert.Equal(GameKindEnum.Local, added.Kind);
+            Assert.Equal(GameKindEnum.Local, dto.Kind);
         }
+
+        [Theory]
+        [InlineData(GameModeEnum.X01, GameKindEnum.Local)]
+        [InlineData(GameModeEnum.Cricket, GameKindEnum.Local)]
+        [InlineData(GameModeEnum.AroundTheClock, GameKindEnum.Training)]
+        [InlineData(GameModeEnum.Bobs27, GameKindEnum.Training)]
+        [InlineData(GameModeEnum.SegmentTraining, GameKindEnum.Training)]
+        public void KindFor_SeparatesLocalAndTraining(GameModeEnum mode, GameKindEnum expected)
+            => Assert.Equal(expected, GameLogic.KindFor(mode));
 
         [Fact]
         public async Task Create_UnknownOrInactiveUser_ThrowsParticipantNotFound()

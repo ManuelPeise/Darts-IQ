@@ -58,6 +58,7 @@ Gegen `npm run dev` mit lokal gestarteter API testen: `$env:E2E_BASE_URL = "http
 
 | Datei | Inhalt |
 |---|---|
+| `e2e/areas.spec.ts` | Bereiche Lokal/Online/Training getrennt (Navigation, Modi, Spielelisten, Rückweg aus dem Spiel) |
 | `e2e/auth.spec.ts` | Registrierung mit Mail-Aktivierung, Login, falsches Passwort, Passwort zurücksetzen, Weiterleitung zum Login |
 | `e2e/x01.spec.ts` | X01 bis zum Sieg (inkl. Rückgängig, Anwurf-Wechsel), Bot wirft selbstständig |
 | `e2e/modes.spec.ts` | Segment-Training bis zum Ergebnis, Cricket-Marks und -Punkte, Eingabe per Dartscheibe |
