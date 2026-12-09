@@ -1,0 +1,4564 @@
+{
+  "description": "X01-Referenzfälle nach spec/x01.md. Schritte: Dart-Notation oder UNDO. Erwartet: Zustand nach allen Schritten und Ereignisse des letzten Darts.",
+  "rulesVersion": "x01/1",
+  "cases": [
+    {
+      "id": "start-state",
+      "title": "Startzustand 501 Double-Out, zwei Spieler",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "visit-three-darts",
+      "title": "Aufnahme endet nach drei Darts, nächster Spieler ist dran",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "T20",
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 321,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 180,
+            "darts": 3,
+            "rest": 321
+          }
+        ]
+      }
+    },
+    {
+      "id": "visit-partial",
+      "title": "Angefangene Aufnahme: Rest und Dart-Nummer",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "S5"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 2,
+          "participants": [
+            {
+              "rest": 436,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S5",
+            "points": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "miss-counts-as-dart",
+      "title": "MISS zählt als geworfener Dart mit 0 Punkten",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "MISS",
+        "MISS",
+        "MISS"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "MISS",
+            "points": 0
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 3,
+            "rest": 501
+          }
+        ]
+      }
+    },
+    {
+      "id": "solo-nine-darter",
+      "title": "501 allein, Neun-Darter T20x6 T20 T19 D12",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "T20",
+        "T20",
+        "T20",
+        "T20",
+        "T20",
+        "T20",
+        "T19",
+        "D12"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D12",
+            "points": 24
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 141,
+            "darts": 3,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "full-501-two-players",
+      "title": "501 Double-Out zu zweit bis zum Matchgewinn, mit Bust bei Rest 1",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "T20",
+        "T20",
+        "S20",
+        "S5",
+        "S1",
+        "T20",
+        "T19",
+        "S20",
+        "T20",
+        "S20",
+        "S20",
+        "T20",
+        "T20",
+        "T20",
+        "S20",
+        "S20",
+        "S20",
+        "S3",
+        "T20",
+        "T20",
+        "T20",
+        "S2",
+        "D1"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 135,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D1",
+            "points": 2
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 4,
+            "darts": 2,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "inout-straight-straight",
+      "title": "Straight-In / Straight-Out: Öffnen und Finish",
+      "config": {
+        "startScore": 60,
+        "inMode": "straight",
+        "outMode": "straight",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D10",
+        "S10",
+        "MISS",
+        "S10"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S10",
+            "points": 10
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 10,
+            "darts": 2,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "inout-straight-double",
+      "title": "Straight-In / Double-Out: Öffnen und Finish",
+      "config": {
+        "startScore": 60,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D10",
+        "S10",
+        "MISS",
+        "D5"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D5",
+            "points": 10
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 10,
+            "darts": 2,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "inout-straight-master",
+      "title": "Straight-In / Master-Out: Öffnen und Finish",
+      "config": {
+        "startScore": 60,
+        "inMode": "straight",
+        "outMode": "master",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D10",
+        "S10",
+        "MISS",
+        "D5"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D5",
+            "points": 10
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 10,
+            "darts": 2,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "inout-double-straight",
+      "title": "Double-In / Straight-Out: Öffnen und Finish",
+      "config": {
+        "startScore": 60,
+        "inMode": "double",
+        "outMode": "straight",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D10",
+        "S10",
+        "MISS",
+        "S20",
+        "S10"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S10",
+            "points": 10
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 30,
+            "darts": 3,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "inout-double-double",
+      "title": "Double-In / Double-Out: Öffnen und Finish",
+      "config": {
+        "startScore": 60,
+        "inMode": "double",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D10",
+        "S10",
+        "MISS",
+        "D15"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D15",
+            "points": 30
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 30,
+            "darts": 2,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "inout-double-master",
+      "title": "Double-In / Master-Out: Öffnen und Finish",
+      "config": {
+        "startScore": 60,
+        "inMode": "double",
+        "outMode": "master",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D10",
+        "S10",
+        "MISS",
+        "T10"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T10",
+            "points": 30
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 30,
+            "darts": 2,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "inout-master-straight",
+      "title": "Master-In / Straight-Out: Öffnen und Finish",
+      "config": {
+        "startScore": 60,
+        "inMode": "master",
+        "outMode": "straight",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D10",
+        "S10",
+        "MISS",
+        "S20",
+        "S10"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S10",
+            "points": 10
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 30,
+            "darts": 3,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "inout-master-double",
+      "title": "Master-In / Double-Out: Öffnen und Finish",
+      "config": {
+        "startScore": 60,
+        "inMode": "master",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D10",
+        "S10",
+        "MISS",
+        "D15"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D15",
+            "points": 30
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 30,
+            "darts": 2,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "inout-master-master",
+      "title": "Master-In / Master-Out: Öffnen und Finish",
+      "config": {
+        "startScore": 60,
+        "inMode": "master",
+        "outMode": "master",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D10",
+        "S10",
+        "MISS",
+        "T10"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T10",
+            "points": 30
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 30,
+            "darts": 2,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-in-not-open-until-double",
+      "title": "Double-In: Single, Triple und Bull-Single öffnen nicht",
+      "config": {
+        "startScore": 501,
+        "inMode": "double",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "T20",
+        "S25",
+        "MISS",
+        "T19",
+        "S1"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 501,
+              "isIn": false,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S1",
+            "points": 0
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 3,
+            "rest": 501
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-in-bull-opens",
+      "title": "Double-In: Bull (D25) öffnet und zählt 50",
+      "config": {
+        "startScore": 501,
+        "inMode": "double",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D25"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 2,
+          "participants": [
+            {
+              "rest": 451,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D25",
+            "points": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "master-in-treble-opens",
+      "title": "Master-In: Triple öffnet und zählt voll",
+      "config": {
+        "startScore": 501,
+        "inMode": "master",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "T20",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 421,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 20
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 80,
+            "darts": 3,
+            "rest": 421
+          }
+        ]
+      }
+    },
+    {
+      "id": "master-in-single-does-not-open",
+      "title": "Master-In: Single und Outer Bull öffnen nicht",
+      "config": {
+        "startScore": 501,
+        "inMode": "master",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "S25",
+        "S19"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 501,
+              "isIn": false,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S19",
+            "points": 0
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 3,
+            "rest": 501
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-in-remaining-darts-count",
+      "title": "Double-In: nach dem Öffnen zählen alle weiteren Darts",
+      "config": {
+        "startScore": 501,
+        "inMode": "double",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "MISS",
+        "D20",
+        "S1",
+        "S20",
+        "T5",
+        "S5"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 420,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S5",
+            "points": 5
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 3,
+            "rest": 420
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-in-checkout-hint-only-when-in",
+      "title": "Double-In: kein Checkout-Hinweis, solange nicht geöffnet",
+      "config": {
+        "startScore": 40,
+        "inMode": "double",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": false,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-in-open-and-finish",
+      "title": "Double-In/Double-Out: D20 öffnet und finisht 40 mit einem Dart",
+      "config": {
+        "startScore": 40,
+        "inMode": "double",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-in-bust-reverts-open",
+      "title": "Double-In: Bust macht auch das Öffnen in derselben Aufnahme ungültig",
+      "config": {
+        "startScore": 40,
+        "inMode": "double",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "D10",
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": false,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": false,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 2,
+            "rest": 40
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-below-zero",
+      "title": "Bust: Rest unter 0, Rest vom Aufnahmebeginn gilt",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 2,
+            "rest": 40
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-rest-one-double-out",
+      "title": "Bust: Rest 1 bei Double-Out",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S19",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 20
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 2,
+            "rest": 40
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-rest-one-master-out",
+      "title": "Bust: Rest 1 bei Master-Out",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "master",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S19",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 20
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 2,
+            "rest": 40
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-bust-rest-one-straight-out",
+      "title": "Kein Bust: Rest 1 bei Straight-Out",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "straight",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S19",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 2,
+          "participants": [
+            {
+              "rest": 1,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "S1"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 20
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-zero-on-single-double-out",
+      "title": "Bust: Rest 0 mit Single bei Double-Out",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 20
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 2,
+            "rest": 40
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-zero-on-treble-double-out",
+      "title": "Bust: Rest 0 mit Triple bei Double-Out",
+      "config": {
+        "startScore": 60,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 60,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 60,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "S20",
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 60
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 1,
+            "rest": 60
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkout-treble-master-out",
+      "title": "Checkout mit Triple bei Master-Out",
+      "config": {
+        "startScore": 60,
+        "inMode": "straight",
+        "outMode": "master",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 60,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 60,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-zero-on-outer-bull-double-out",
+      "title": "Bust: Rest 0 mit Outer Bull (S25) bei Double-Out",
+      "config": {
+        "startScore": 25,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S25"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 25,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 25,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "S9",
+            "D8"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S25",
+            "points": 25
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 25
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 1,
+            "rest": 25
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkout-single-straight-out",
+      "title": "Checkout mit Single bei Straight-Out",
+      "config": {
+        "startScore": 41,
+        "inMode": "straight",
+        "outMode": "straight",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "S1",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 20
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 41,
+            "darts": 3,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-first-dart",
+      "title": "Bust mit dem ersten Dart der Aufnahme",
+      "config": {
+        "startScore": 50,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 50,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 50,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D25"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 50
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 1,
+            "rest": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-second-dart",
+      "title": "Bust mit dem zweiten Dart der Aufnahme",
+      "config": {
+        "startScore": 50,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 50,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 50,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D25"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 50
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 2,
+            "rest": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-third-dart",
+      "title": "Bust mit dem dritten Dart, ganze Aufnahme zählt nicht",
+      "config": {
+        "startScore": 50,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "S20",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 50,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 50,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D25"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 20
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 50
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 3,
+            "rest": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-ends-visit-early",
+      "title": "Nach Bust ist sofort der nächste Spieler dran",
+      "config": {
+        "startScore": 50,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 50,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 30,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D15"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 1,
+            "dart": "S20",
+            "points": 20
+          }
+        ]
+      }
+    },
+    {
+      "id": "bust-keeps-previous-visits",
+      "title": "Bust nimmt nur die laufende Aufnahme zurück",
+      "config": {
+        "startScore": 101,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "S1",
+        "MISS",
+        "S20",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 20
+          },
+          {
+            "type": "Bust",
+            "participant": 0,
+            "rest": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 0,
+            "darts": 2,
+            "rest": 40
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkout-one-dart",
+      "title": "Checkout mit einem Dart (D25)",
+      "config": {
+        "startScore": 50,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "D25"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 50,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D25",
+            "points": 50
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 50,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkout-two-darts",
+      "title": "Checkout mit zwei Darts",
+      "config": {
+        "startScore": 100,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 100,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 100,
+            "darts": 2,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkout-three-darts",
+      "title": "Checkout mit drei Darts (170)",
+      "config": {
+        "startScore": 170,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "T20",
+        "D25"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 170,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D25",
+            "points": 50
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 170,
+            "darts": 3,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkout-on-second-visit",
+      "title": "Checkout in der zweiten Aufnahme",
+      "config": {
+        "startScore": 101,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "S1",
+        "MISS",
+        "S20",
+        "S20",
+        "S20",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 41,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkout-hint-follows-darts-left",
+      "title": "Checkout-Hinweis berücksichtigt die verbleibenden Darts",
+      "config": {
+        "startScore": 161,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 141,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "S20",
+            "points": 20
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkout-hint-none-above-170",
+      "title": "Kein Checkout-Hinweis über 170 bei Double-Out",
+      "config": {
+        "startScore": 171,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 171,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "first-to-3",
+      "title": "First to 3 Legs zu zweit, Legs wechseln ab, Spieler 1 gewinnt 3:2",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 3,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 5,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 3,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 2,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 5
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "first-to-5",
+      "title": "First to 5 Legs zu zweit, Legs wechseln ab, Spieler 1 gewinnt 5:4",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 5,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 9,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 5,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 4,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 9
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "first-to-7",
+      "title": "First to 7 Legs zu zweit, Legs wechseln ab, Spieler 1 gewinnt 7:6",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 7,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 13,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 7,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 6,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 13
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "first-to-13",
+      "title": "First to 13 Legs zu zweit, Legs wechseln ab, Spieler 1 gewinnt 13:12",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 13,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 25,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 13,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 12,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 25
+          },
+          {
+            "type": "MatchWon",
+            "participant": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "throw-order-rotates-per-leg",
+      "title": "Anwurf wechselt je Leg: Leg 2 beginnt Spieler 2",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 3,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 2,
+          "legStarter": 1,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "throw-order-rotates-regardless-of-winner",
+      "title": "Anwurf wechselt unabhängig vom Leg-Gewinner",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 3,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 3,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 2,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "throw-order-three-players",
+      "title": "Drei Spieler: Anwurf rotiert 1, 2, 3, 1",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 3,
+        "legsToWin": 3,
+        "setsToWin": null
+      },
+      "steps": [
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 4,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 2,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 1,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 1,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 1,
+            "set": 1,
+            "leg": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "eight-players",
+      "title": "Acht Spieler, Spieler 8 checkt in seiner ersten Aufnahme",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 8,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 7,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 7,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 7,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 7,
+            "set": 1,
+            "leg": 1
+          },
+          {
+            "type": "MatchWon",
+            "participant": 7
+          }
+        ]
+      }
+    },
+    {
+      "id": "leg-ends-for-all",
+      "title": "Mehrere Spieler: Leg endet beim ersten Checkout, alle starten neu",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 4,
+        "legsToWin": 2,
+        "setsToWin": null
+      },
+      "steps": [
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 2,
+          "legStarter": 1,
+          "current": 1,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 20,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D10"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 1,
+            "dart": "S20",
+            "points": 20
+          }
+        ]
+      }
+    },
+    {
+      "id": "sets-first-to-2-sets",
+      "title": "Sets: First to 2 Sätze à First to 3 Legs, Spieler 2 gewinnt 2:1 (Sätze 3:1, 1:3, 2:3)",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 3,
+        "setsToWin": 2
+      },
+      "steps": [
+        "D20",
+        "D20",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "D20",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 1,
+          "set": 3,
+          "leg": 5,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 2,
+              "setsWon": 1
+            },
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 3,
+              "setsWon": 2
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 1,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 1,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 1,
+            "set": 3,
+            "leg": 5
+          },
+          {
+            "type": "SetWon",
+            "participant": 1,
+            "set": 3
+          },
+          {
+            "type": "MatchWon",
+            "participant": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "sets-throw-order",
+      "title": "Sets: Satz 2 beginnt Spieler 2",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 3,
+        "setsToWin": 2
+      },
+      "steps": [
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 2,
+          "leg": 1,
+          "legStarter": 1,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 1
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 3
+          },
+          {
+            "type": "SetWon",
+            "participant": 0,
+            "set": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "sets-throw-order-within-set",
+      "title": "Sets: im Satz wechselt der Anwurf je Leg (Satz 2, Leg 2 beginnt Spieler 1)",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 3,
+        "setsToWin": 2
+      },
+      "steps": [
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "D20",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 2,
+          "leg": 2,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 1
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 1,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 1,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 1,
+            "set": 2,
+            "leg": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "sets-legs-reset",
+      "title": "Sets: Legs je Satz beginnen nach dem Satzgewinn wieder bei 0",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 3,
+        "setsToWin": 2
+      },
+      "steps": [
+        "D20",
+        "D20",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 2,
+          "leg": 1,
+          "legStarter": 1,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 1
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 0,
+            "set": 1,
+            "leg": 4
+          },
+          {
+            "type": "SetWon",
+            "participant": 0,
+            "set": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "sets-three-players",
+      "title": "Sets mit drei Spielern: Satz 2 beginnt Spieler 2",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 3,
+        "legsToWin": 2,
+        "setsToWin": 2
+      },
+      "steps": [
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 2,
+          "leg": 3,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 1
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 1,
+            "dart": "D20",
+            "points": 40
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 1,
+            "points": 40,
+            "darts": 1,
+            "rest": 0
+          },
+          {
+            "type": "LegWon",
+            "participant": 1,
+            "set": 2,
+            "leg": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "undo-mid-visit",
+      "title": "Undo in der Aufnahme nimmt nur den letzten Dart zurück",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "T20",
+        "UNDO"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 441,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "undo-to-start",
+      "title": "Undo bis zum Spielbeginn",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "UNDO"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "undo-nothing",
+      "title": "Undo ohne Darts liefert NOTHING_TO_UNDO",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "UNDO"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [],
+        "error": {
+          "step": 0,
+          "code": "NOTHING_TO_UNDO"
+        }
+      }
+    },
+    {
+      "id": "undo-after-visit",
+      "title": "Undo nach abgeschlossener Aufnahme öffnet sie wieder",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "T20",
+        "T20",
+        "UNDO"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 2,
+          "participants": [
+            {
+              "rest": 381,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "undo-bust",
+      "title": "Undo des Bust-Darts stellt die Aufnahme vor dem Bust her",
+      "config": {
+        "startScore": 50,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "T20",
+        "UNDO"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 30,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 50,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D15"
+          ]
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "undo-double-in-open",
+      "title": "Undo des öffnenden Doppels schließt wieder",
+      "config": {
+        "startScore": 501,
+        "inMode": "double",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "D20",
+        "UNDO"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 501,
+              "isIn": false,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "undo-leg-win",
+      "title": "Undo nach Leg-Gewinn stellt das alte Leg wieder her",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 3,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20",
+        "UNDO"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "undo-match-win",
+      "title": "Undo nach dem Siegwurf öffnet das Match wieder",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "T20",
+        "T20",
+        "S20",
+        "S5",
+        "S1",
+        "T20",
+        "T19",
+        "S20",
+        "T20",
+        "S20",
+        "S20",
+        "T20",
+        "T20",
+        "T20",
+        "S20",
+        "S20",
+        "S20",
+        "S3",
+        "T20",
+        "T20",
+        "T20",
+        "S2",
+        "D1",
+        "UNDO"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 2,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 135,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D1"
+          ]
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "undo-set-win",
+      "title": "Undo nach Satzgewinn stellt den alten Satz wieder her",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 2,
+        "setsToWin": 2
+      },
+      "steps": [
+        "D20",
+        "MISS",
+        "MISS",
+        "MISS",
+        "D20",
+        "UNDO"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 2,
+          "legStarter": 1,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "D20"
+          ]
+        },
+        "lastEvents": []
+      }
+    },
+    {
+      "id": "undo-and-redo",
+      "title": "Undo und erneuter Wurf ergeben denselben Zustand wie ohne Undo",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20",
+        "S1",
+        "UNDO",
+        "T20",
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 1,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 321,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 180,
+            "darts": 3,
+            "rest": 321
+          }
+        ]
+      }
+    },
+    {
+      "id": "error-dart-after-match",
+      "title": "Dart nach Matchende liefert GAME_FINISHED",
+      "config": {
+        "startScore": 40,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20",
+        "S20"
+      ],
+      "expect": {
+        "state": {
+          "finished": true,
+          "winner": 0,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": null,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 0,
+              "isIn": true,
+              "legsWon": 1,
+              "setsWon": 0
+            },
+            {
+              "rest": 40,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [],
+        "error": {
+          "step": 1,
+          "code": "GAME_FINISHED"
+        }
+      }
+    },
+    {
+      "id": "error-invalid-dart-treble-bull",
+      "title": "T25 ist kein gültiger Dart",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S20",
+        "T25"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 481,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [],
+        "error": {
+          "step": 1,
+          "code": "INVALID_DART"
+        }
+      }
+    },
+    {
+      "id": "error-invalid-dart-segment-21",
+      "title": "Segment 21 ist kein gültiger Dart",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 2,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "S21"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            },
+            {
+              "rest": 501,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [],
+        "error": {
+          "step": 0,
+          "code": "INVALID_DART"
+        }
+      }
+    },
+    {
+      "id": "error-config-start-too-low",
+      "title": "Startwert 1 ist ungültig",
+      "config": {
+        "startScore": 1,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [],
+      "expect": {
+        "error": {
+          "step": null,
+          "code": "INVALID_CONFIG"
+        }
+      }
+    },
+    {
+      "id": "error-config-start-too-high",
+      "title": "Startwert 1002 ist ungültig",
+      "config": {
+        "startScore": 1002,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [],
+      "expect": {
+        "error": {
+          "step": null,
+          "code": "INVALID_CONFIG"
+        }
+      }
+    },
+    {
+      "id": "error-config-no-participants",
+      "title": "Kein Teilnehmer ist ungültig",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 0,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [],
+      "expect": {
+        "error": {
+          "step": null,
+          "code": "INVALID_CONFIG"
+        }
+      }
+    },
+    {
+      "id": "error-config-nine-participants",
+      "title": "Neun Teilnehmer sind ungültig",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 9,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [],
+      "expect": {
+        "error": {
+          "step": null,
+          "code": "INVALID_CONFIG"
+        }
+      }
+    },
+    {
+      "id": "error-config-zero-legs",
+      "title": "First to 0 Legs ist ungültig",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 0,
+        "setsToWin": null
+      },
+      "steps": [],
+      "expect": {
+        "error": {
+          "step": null,
+          "code": "INVALID_CONFIG"
+        }
+      }
+    },
+    {
+      "id": "error-config-zero-sets",
+      "title": "First to 0 Sätze ist ungültig",
+      "config": {
+        "startScore": 501,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": 0
+      },
+      "steps": [],
+      "expect": {
+        "error": {
+          "step": null,
+          "code": "INVALID_CONFIG"
+        }
+      }
+    },
+    {
+      "id": "config-free-start",
+      "title": "Freier Startwert 1001",
+      "config": {
+        "startScore": 1001,
+        "inMode": "straight",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 1,
+          "participants": [
+            {
+              "rest": 941,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": null
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          }
+        ]
+      }
+    },
+    {
+      "id": "config-301",
+      "title": "301 Double-In Double-Out",
+      "config": {
+        "startScore": 301,
+        "inMode": "double",
+        "outMode": "double",
+        "participants": 1,
+        "legsToWin": 1,
+        "setsToWin": null
+      },
+      "steps": [
+        "D20",
+        "T20",
+        "T20"
+      ],
+      "expect": {
+        "state": {
+          "finished": false,
+          "winner": null,
+          "set": 1,
+          "leg": 1,
+          "legStarter": 0,
+          "current": 0,
+          "dartInVisit": 0,
+          "participants": [
+            {
+              "rest": 141,
+              "isIn": true,
+              "legsWon": 0,
+              "setsWon": 0
+            }
+          ],
+          "checkoutHint": [
+            "T20",
+            "T19",
+            "D12"
+          ]
+        },
+        "lastEvents": [
+          {
+            "type": "DartScored",
+            "participant": 0,
+            "dart": "T20",
+            "points": 60
+          },
+          {
+            "type": "VisitCompleted",
+            "participant": 0,
+            "points": 160,
+            "darts": 3,
+            "rest": 141
+          }
+        ]
+      }
+    }
+  ]
+}
