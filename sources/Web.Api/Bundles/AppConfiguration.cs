@@ -7,6 +7,9 @@ namespace Web.Api.Bundles
     {
         public static void ConfigureApp(this WebApplication app)
         {
+            // Zuerst: echte Client-IP/Schema hinter dem Reverse Proxy (Rate Limiting, Logs, HTTPS-Redirect).
+            app.UseForwardedHeaders();
+
             if (app.Environment.IsDevelopment())
             {
                 // OpenAPI-Dokument: /openapi/v1.json – API-Referenz mit "Try it": /scalar

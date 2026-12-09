@@ -126,3 +126,4 @@ Mit `-App` startet das Skript zusätzlich die API und den Web-Client (Compose-Pr
 - Die Container nutzen dieselbe Datenbank wie die lokal gestartete API (Volume `darts-iq-mysql-data`).
 - `stop`, `status`, `logs` und `reset` beziehen API und Web-Client immer mit ein.
 - Dockerfiles: `sources/Web.Api/Dockerfile` (Kontext `sources/`) und `sources/Web.Client/Dockerfile` (mit `nginx.conf`).
+- Netz `darts-iq` mit festem Subnetz `172.28.0.0/24`: Die API vertraut nur Proxys aus diesem Netz (`ForwardedHeaders:KnownNetworks`) und übernimmt von dort die echte Client-IP aus `X-Forwarded-For`. Kollidiert das Subnetz mit einem anderen Netz auf deinem Rechner, ändere es an beiden Stellen in `docker-compose.yml`.

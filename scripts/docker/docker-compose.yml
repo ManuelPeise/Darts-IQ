@@ -68,6 +68,8 @@ services:
       Account__PasswordResetUrl: "http://localhost:${WEB_PORT:-8080}/reset-password?token={token}"
       # Lokale Dev-Umgebung: hohes Limit, damit die E2E-Tests (viele Logins) nicht in 429 laufen. Produktion: Standard 10.
       RateLimiting__AuthPermitLimit: ${AUTH_RATE_LIMIT:-1000}
+      # nginx (Container "web") ist der einzige Proxy – Anfragen aus dem Compose-Netz gelten als vertrauenswürdig.
+      ForwardedHeaders__KnownNetworks__0: 172.28.0.0/24
     ports:
       - "${API_PORT:-5080}:8080"   # direkt, z. B. für http://localhost:5080/scalar
 
@@ -84,6 +86,13 @@ services:
       TZ: Europe/Berlin
     ports:
       - "${WEB_PORT:-8080}:80"     # Web-App; /api wird an den API-Container weitergeleitet
+
+networks:
+  default:
+    name: darts-iq
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24   # fest, damit die API dem nginx-Container vertrauen kann (ForwardedHeaders)
 
 volumes:
   darts-iq-mysql-data:

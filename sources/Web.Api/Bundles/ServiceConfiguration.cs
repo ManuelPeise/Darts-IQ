@@ -49,6 +49,7 @@ namespace Web.Api.Bundles
                 options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
             });
             services.AddHttpContextAccessor();
+            services.AddForwardedHeadersSupport(configuration);
 
             ConfigureDatabase(services, configuration);
             ConfigureAuthentication(services, configuration);
