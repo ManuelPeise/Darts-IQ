@@ -34,7 +34,9 @@ test('Trainingsspiel erscheint nur unter Training und führt dorthin zurück', a
   await page.goto('/training')
   await page.getByRole('button', { name: 'Around the Clock starten' }).click()
 
-  await expect(page.getByText('Training', { exact: true })).toBeVisible()
+  // Erst auf die Spielseite warten – sonst trifft der Text noch die Trainings-Seite (App-Bar, Überschrift).
+  await expect(page).toHaveURL(/\/game\/\d+$/)
+  await expect(page.getByRole('main').getByText('Training', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Zurück zu Training' }).click()
   await expect(page).toHaveURL(/\/training$/)
   await expect(page.getByRole('link', { name: new RegExp(user.username) })).toContainText('läuft')
