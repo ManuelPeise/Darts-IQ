@@ -12,6 +12,7 @@ namespace Tests.Unit.TestHelpers
         public IRefreshTokenRepository RefreshTokens { get; } = Substitute.For<IRefreshTokenRepository>();
         public IAccountActivationTokenRepository ActivationTokens { get; } = Substitute.For<IAccountActivationTokenRepository>();
         public IPasswordResetTokenRepository PasswordResetTokens { get; } = Substitute.For<IPasswordResetTokenRepository>();
+        public IUserProfileRepository Profiles { get; } = Substitute.For<IUserProfileRepository>();
 
         public FakeUnitOfWork()
         {
@@ -19,6 +20,7 @@ namespace Tests.Unit.TestHelpers
             UnitOfWork.RefreshTokens.Returns(RefreshTokens);
             UnitOfWork.ActivationTokens.Returns(ActivationTokens);
             UnitOfWork.PasswordResetTokens.Returns(PasswordResetTokens);
+            UnitOfWork.Profiles.Returns(Profiles);
             UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(1);
 
             RefreshTokens.GetActiveByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())

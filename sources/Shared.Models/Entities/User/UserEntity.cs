@@ -25,6 +25,8 @@ namespace Shared.Models.Entities.User
 
         public DateTime? LastLoginAt { get; set; }
 
+        public UserProfileEntity? Profile { get; set; }
+
         public ICollection<RefreshTokenEntity> RefreshTokens { get; set; } = new List<RefreshTokenEntity>();
 
         public ICollection<AccountActivationTokenEntity> ActivationTokens { get; set; } = new List<AccountActivationTokenEntity>();

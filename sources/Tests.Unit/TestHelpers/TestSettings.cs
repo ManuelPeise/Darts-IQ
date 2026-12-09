@@ -15,6 +15,12 @@ namespace Tests.Unit.TestHelpers
             RefreshTokenDays = 7
         });
 
+        public static IOptions<ProfileSettings> Profile() => Options.Create(new ProfileSettings
+        {
+            MaxPictureSizeMb = 5,
+            PictureUrlMinutes = 60
+        });
+
         public static IOptions<AccountSettings> Account() => Options.Create(new AccountSettings
         {
             ActivationUrl = "https://test.local/activate?token={token}",

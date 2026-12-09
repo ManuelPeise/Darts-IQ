@@ -54,7 +54,8 @@ namespace Logic.Administration
             {
                 Username = username,
                 Email = email,
-                Roles = UserRoleEnum.User
+                Roles = UserRoleEnum.User,
+                Profile = new UserProfileEntity { DisplayName = username }
             };
             user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
 

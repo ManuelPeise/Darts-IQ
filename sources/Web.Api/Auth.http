@@ -61,3 +61,30 @@ POST {{baseUrl}}/api/Account/ResetPassword
 Content-Type: application/json
 
 { "token": "{{resetToken}}", "newPassword": "{{password}}" }
+
+### Profil abrufen
+GET {{baseUrl}}/api/Profile/Me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Profil aktualisieren
+PUT {{baseUrl}}/api/Profile/Update
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "displayName": "The Power", "firstName": "Max", "lastName": "Mustermann", "dateOfBirth": "1990-05-17", "country": "DE", "bio": "180!" }
+
+### Profilbild hochladen (Pfad zu einem Bild anpassen)
+POST {{baseUrl}}/api/Profile/Picture
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=DartsIqBoundary
+
+--DartsIqBoundary
+Content-Disposition: form-data; name="file"; filename="avatar.jpg"
+Content-Type: image/jpeg
+
+< ./avatar.jpg
+--DartsIqBoundary--
+
+### Profilbild löschen
+DELETE {{baseUrl}}/api/Profile/Picture
+Authorization: Bearer {{login.response.body.$.accessToken}}

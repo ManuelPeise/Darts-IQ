@@ -4,7 +4,9 @@ using Data.Database;
 using Data.Database.UnitsOfWork;
 using Logic.Administration;
 using Logic.Authentication;
+using Logic.Shared.Images;
 using Logic.Shared.Mail;
+using Logic.Shared.Storage;
 using Shared.Interfaces.Logic.Administration;
 using Shared.Interfaces.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -114,6 +116,19 @@ namespace Web.Api.Bundles
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
             services.AddScoped<IAccountLogic, AccountLogic>();
+
+            services.AddOptions<StorageSettings>()
+                .Bind(configuration.GetSection(StorageSettings.SectionName))
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+            services.AddSingleton<IFileStorage, S3FileStorage>();
+            services.AddSingleton<IImageProcessor, ImageSharpImageProcessor>();
+
+            services.AddOptions<ProfileSettings>()
+                .Bind(configuration.GetSection(ProfileSettings.SectionName))
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+            services.AddScoped<IProfileLogic, ProfileLogic>();
         }
     }
 }

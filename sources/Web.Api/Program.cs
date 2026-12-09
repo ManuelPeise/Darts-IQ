@@ -1,4 +1,4 @@
-using Web.Api.Bundles;
+﻿using Web.Api.Bundles;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,5 +9,7 @@ var app = builder.Build();
 app.ConfigureApp();
 
 app.MigrateDatabase();
+
+app.EnsureStorage();
 
 app.Run();

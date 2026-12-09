@@ -20,9 +20,9 @@ Darts-IQ/
 |---|---|---|
 | 01 Web | `Web.Api` | Startprojekt: DI-Verdrahtung (`Bundles/`), appsettings, `HttpContextCurrentUserProvider`, `.http`-Dateien |
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
-| 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt (Mail via MailKit, `SecureToken`) |
+| 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Storage/S3FileStorage` (AWSSDK.S3), `Images/ImageSharpImageProcessor` |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
-| 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung per E-Mail, Passwort ändern/vergessen/zurücksetzen |
+| 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild |
 | 04 Data | `Data.Database` | `DartIqContext`, Repositories, `UnitOfWork`, Migrations |
 | 05 Shared | `Shared.Enums` | Enums (`*Enum`) und Enum-Erweiterungen |
 | 05 Shared | `Shared.Models` | `Entities/` (EF-Entities), `External/` (DTOs der API), `Internal/` (interne Modelle, Exceptions) |
@@ -54,7 +54,7 @@ Regeln:
 ## Befehle
 
 ```powershell
-# Docker (MySQL :3306, Mailpit UI :8025 / SMTP :1025)
+# Docker (MySQL :3306, Mailpit UI :8025 / SMTP :1025, SeaweedFS S3 :8333 / Filer-UI :8888)
 cd scripts\docker; .\mysql.ps1            # start | stop | status | logs | shell | reset
 
 # Build & Migrationen (aus sources\)
@@ -71,7 +71,7 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 ## Konfiguration
 
 - Dev-Werte in `Web.Api/appsettings.Development.json` (DB root/root, JWT-Dev-Key, Mailpit).
-- Produktion per Umgebungsvariablen, z. B. `Jwt__SigningKey`, `Mail__Host`, `Mail__FromAddress`, `Account__ActivationUrl`. Fehlende Pflichtwerte → App startet nicht (`ValidateOnStart`).
+- Produktion per Umgebungsvariablen, z. B. `Jwt__SigningKey`, `Mail__Host`, `Mail__FromAddress`, `Account__ActivationUrl`, `Account__PasswordResetUrl`, `Storage__ServiceUrl`, `Storage__AccessKey`, `Storage__SecretKey`, `Storage__BucketName`. Fehlende Pflichtwerte → App startet nicht (`ValidateOnStart`).
 
 ## Git-Workflow
 
@@ -91,4 +91,4 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 - Vor Strukturänderungen (Projekte anlegen/löschen, Dateien verschieben) daran erinnern, **Visual Studio zu schließen** – sonst schreibt VS die alte `Darts-IQ.slnx` bzw. gelöschte `.csproj` zurück.
 - Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
 - Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
-- Offene Punkte: Benutzerprofil (`UserProfileEntity` 1:1, Profilbild in S3-Objektspeicher über `IFileStorage`), Bearer-Schema in OpenAPI, Admin-Endpunkt zur Rollenvergabe, Frontend.
+- Offene Punkte: Bearer-Schema in OpenAPI, Admin-Endpunkt zur Rollenvergabe, öffentliche Profilansicht anderer Spieler, Frontend.

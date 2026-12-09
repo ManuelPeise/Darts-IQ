@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "darts-iq-dev",
+      "credentials": [
+        {
+          "accessKey": "dartsiq",
+          "secretKey": "dartsiq-dev-secret"
+        }
+      ],
+      "actions": [ "Admin", "Read", "Write", "List", "Tagging" ]
+    }
+  ]
+}

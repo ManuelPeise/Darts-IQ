@@ -13,6 +13,7 @@ namespace Data.Database
         public DbSet<RefreshTokenEntity> RefreshTokens => Set<RefreshTokenEntity>();
         public DbSet<AccountActivationTokenEntity> AccountActivationTokens => Set<AccountActivationTokenEntity>();
         public DbSet<PasswordResetTokenEntity> PasswordResetTokens => Set<PasswordResetTokenEntity>();
+        public DbSet<UserProfileEntity> UserProfiles => Set<UserProfileEntity>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -43,6 +44,16 @@ namespace Data.Database
                 entity.HasOne(t => t.User)
                     .WithMany(u => u.ActivationTokens)
                     .HasForeignKey(t => t.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<UserProfileEntity>(entity =>
+            {
+                entity.ToTable("user_profiles");
+                entity.HasIndex(p => p.UserId).IsUnique();
+                entity.HasOne(p => p.User)
+                    .WithOne(u => u.Profile)
+                    .HasForeignKey<UserProfileEntity>(p => p.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 

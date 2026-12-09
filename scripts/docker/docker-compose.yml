@@ -1,4 +1,4 @@
-# MySQL + Mailpit für Darts-IQ (passend zu appsettings.Development.json)
+# MySQL + Mailpit + SeaweedFS (S3) für Darts-IQ (passend zu appsettings.Development.json)
 name: darts-iq
 
 services:
@@ -42,5 +42,20 @@ services:
       timeout: 5s
       retries: 20
 
+  seaweedfs:
+    # S3-kompatibler Objektspeicher für Benutzerdateien (z. B. Profilbilder).
+    # Benutzerdateien liegen nie im Dateisystem des API-Servers.
+    image: chrislusf/seaweedfs:latest
+    container_name: darts-iq-seaweedfs
+    restart: unless-stopped
+    command: "server -dir=/data -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1024 -s3 -s3.config=/etc/seaweedfs/s3.json"
+    ports:
+      - "${SEAWEEDFS_S3_PORT:-8333}:8333"       # S3-API
+      - "${SEAWEEDFS_FILER_PORT:-8888}:8888"    # Filer-UI (Dateien ansehen)
+    volumes:
+      - darts-iq-seaweedfs-data:/data
+      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+
 volumes:
   darts-iq-mysql-data:
+  darts-iq-seaweedfs-data:
