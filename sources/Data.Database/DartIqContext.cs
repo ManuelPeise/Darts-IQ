@@ -1,6 +1,7 @@
 ﻿using Shared.Models.Entities.Game;
 using Shared.Models.Entities.User;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Data.Database
 {
@@ -20,6 +21,18 @@ namespace Data.Database
         public DbSet<GameParticipantEntity> GameParticipants => Set<GameParticipantEntity>();
         public DbSet<GameDartEntity> GameDarts => Set<GameDartEntity>();
         public DbSet<PlayerLegStatsEntity> PlayerLegStats => Set<PlayerLegStatsEntity>();
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            base.ConfigureConventions(configurationBuilder);
+
+            // MySql.EntityFrameworkCore liest DATE-Spalten als DateTime und kann sie nicht direkt
+            // in DateOnly umwandeln (InvalidCastException). Daher über DateTime konvertieren;
+            // die Spalte bleibt vom Typ "date", eine Migration ist nicht nötig.
+            configurationBuilder.Properties<DateOnly>()
+                .HaveConversion<DateOnlyToDateTimeConverter>()
+                .HaveColumnType("date");
+        }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
