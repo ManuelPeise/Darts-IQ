@@ -1,0 +1,287 @@
+﻿using Logic.Game;
+using Logic.Game.Engine;
+using Logic.Game.Settings;
+using Logic.Statistics;
+using Shared.Enums;
+using Shared.Interfaces.Logic.Administration;
+using Shared.Models.Entities.Game;
+using Shared.Models.External.Statistics;
+using Shared.Models.Internal.Game;
+using Shared.Models.Internal.Profile;
+using Shared.Models.Internal.Statistics;
+using Tests.Unit.Game;
+using Tests.Unit.TestHelpers;
+
+namespace Tests.Unit.Statistics
+{
+    public class StatisticsLogicTests
+    {
+        private const long UserId = 5;
+        private const long OtherUserId = 9;
+
+        private readonly FakeUnitOfWork _uow = new();
+        private readonly IProfileAccessChecker _access = Substitute.For<IProfileAccessChecker>();
+        private readonly StatisticsLogic _sut;
+        private readonly List<GameEntity> _games = [];
+
+        public StatisticsLogicTests()
+        {
+            _sut = new StatisticsLogic(_uow.UnitOfWork, new GameStateProvider(new ThrowEngine()), _access);
+            _access.CanSeeFieldAsync(Arg.Any<long>(), Arg.Any<long?>(), ProfileFieldEnum.Statistics, Arg.Any<CancellationToken>()).Returns(true);
+            _uow.Statistics.GetGamesAsync(UserId, Arg.Any<StatisticsFilter>(), Arg.Any<CancellationToken>()).Returns(_ => _games.ToList());
+        }
+
+        /// <summary>Speichert das mit dem GameDriver gespielte Spiel als Entity. Alice (Id 1) = Benutzer, übrige = Gäste.</summary>
+        private GameEntity Store(GameDriver driver, long id = 1, DateTime? createdAt = null)
+        {
+            var game = new GameEntity
+            {
+                Id = id,
+                Mode = driver.Setup.Settings.Mode,
+                SettingsJson = GameSettingsSerializer.Serialize(driver.Setup.Settings),
+                StartingParticipantIndex = driver.Setup.StartingParticipantIndex,
+                Version = driver.Log.Version,
+                CreatedAt = createdAt ?? new DateTime(2026, 12, 1, 18, 0, 0, DateTimeKind.Utc),
+                Status = driver.State.IsFinished ? GameStatusEnum.Finished : GameStatusEnum.InProgress,
+                WinnerParticipantId = driver.State.WinnerParticipantId
+            };
+
+            for (var i = 0; i < driver.Setup.Participants.Count; i++)
+            {
+                var p = driver.Setup.Participants[i];
+                game.Participants.Add(i == 0
+                    ? new GameParticipantEntity { Id = p.Id, Order = i, Type = ParticipantTypeEnum.User, UserId = UserId }
+                    : new GameParticipantEntity { Id = p.Id, Order = i, Type = ParticipantTypeEnum.Guest, GuestName = p.Name });
+            }
+
+            foreach (var d in driver.Log.Darts)
+            {
+                game.Darts.Add(new GameDartEntity
+                {
+                    GameId = id, ThrowId = d.ThrowId, Sequence = d.Sequence, ParticipantId = d.ParticipantId,
+                    Segment = d.Dart.Segment, Multiplier = d.Dart.Multiplier, StartsTurn = d.StartsTurn, RevokedAtVersion = d.RevokedAtVersion
+                });
+            }
+
+            _games.Add(game);
+            return game;
+        }
+
+        private static PlayerLegStatsEntity Row(GameEntity game, int leg, bool won, int darts, int points, int f9Darts, int f9Points,
+            int attempts, int hits, int? checkout = null, int c180 = 0)
+            => new()
+            {
+                Game = game, GameId = game.Id, ParticipantId = 1, UserId = UserId, LegNumber = leg, Won = won,
+                DartsThrown = darts, PointsScored = points, First9Darts = f9Darts, First9Points = f9Points,
+                CheckoutAttempts = attempts, CheckoutHits = hits, CheckoutScore = checkout, Count180 = c180
+            };
+
+        // ---------------- Zugriff
+
+        [Fact]
+        public async Task OtherUser_WithoutPermission_IsNotFound()
+        {
+            _access.CanSeeFieldAsync(UserId, OtherUserId, ProfileFieldEnum.Statistics, Arg.Any<CancellationToken>()).Returns(false);
+
+            var ex = await Assert.ThrowsAsync<ProfileException>(() => _sut.GetX01SummaryAsync(OtherUserId, UserId, new StatisticsQuery()));
+
+            Assert.Equal(ProfileErrorTypeEnum.ProfileNotFound, ex.ErrorType);
+            await _uow.Statistics.DidNotReceiveWithAnyArgs().GetX01LegStatsAsync(default, default!, default);
+        }
+
+        [Fact]
+        public async Task Filter_IsPassedToRepository()
+        {
+            var from = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+            await _sut.GetHeatmapAsync(UserId, UserId, new StatisticsQuery { From = from, Mode = GameModeEnum.Cricket, ExcludeBotGames = true });
+
+            await _uow.Statistics.Received(1).GetGamesAsync(UserId,
+                Arg.Is<StatisticsFilter>(f => f.From == from && f.Mode == GameModeEnum.Cricket && f.ExcludeBotGames),
+                Arg.Any<CancellationToken>());
+        }
+
+        // ---------------- X01 Übersicht & Verlauf
+
+        [Fact]
+        public void Summary_AggregatesLegStats()
+        {
+            var game = new GameEntity { Id = 1, Status = GameStatusEnum.Finished, WinnerParticipantId = 1 };
+            var rows = new List<PlayerLegStatsEntity>
+            {
+                Row(game, 1, won: true, darts: 15, points: 501, f9Darts: 9, f9Points: 300, attempts: 2, hits: 1, checkout: 40, c180: 1),
+                Row(game, 2, won: false, darts: 18, points: 400, f9Darts: 9, f9Points: 240, attempts: 3, hits: 0)
+            };
+
+            var dto = StatisticsLogic.BuildSummary(UserId, rows);
+
+            Assert.Equal((1, 1, 2, 1), (dto.MatchesPlayed, dto.MatchesWon, dto.LegsPlayed, dto.LegsWon));
+            Assert.Equal(81.91m, dto.ThreeDartAverage);      // 901 * 3 / 33
+            Assert.Equal(90m, dto.First9Average);            // 540 * 3 / 18
+            Assert.Equal(20m, dto.CheckoutRate);             // 1 / 5
+            Assert.Equal(40, dto.HighestFinish);
+            Assert.Equal(15, dto.BestLegDarts);
+            Assert.Equal(100.2m, dto.BestLegAverage);        // 501 * 3 / 15
+            Assert.Equal(1, dto.Count180);
+        }
+
+        [Fact]
+        public void Summary_Empty_IsZero()
+        {
+            var dto = StatisticsLogic.BuildSummary(UserId, []);
+
+            Assert.Equal(0, dto.LegsPlayed);
+            Assert.Equal(0m, dto.ThreeDartAverage);
+            Assert.Null(dto.HighestFinish);
+            Assert.Null(dto.BestLegAverage);
+        }
+
+        [Fact]
+        public async Task Trend_GroupsByWeek_StartingMonday()
+        {
+            var monday = new GameEntity { Id = 1, CreatedAt = new DateTime(2026, 11, 30, 20, 0, 0, DateTimeKind.Utc) };   // Mo
+            var sunday = new GameEntity { Id = 2, CreatedAt = new DateTime(2026, 12, 6, 20, 0, 0, DateTimeKind.Utc) };    // So, gleiche Woche
+            var nextWeek = new GameEntity { Id = 3, CreatedAt = new DateTime(2026, 12, 8, 20, 0, 0, DateTimeKind.Utc) };  // Di, nächste Woche
+            _uow.Statistics.GetX01LegStatsAsync(UserId, Arg.Any<StatisticsFilter>(), Arg.Any<CancellationToken>()).Returns(new List<PlayerLegStatsEntity>
+            {
+                Row(monday, 1, true, 15, 501, 9, 300, 1, 1),
+                Row(sunday, 1, false, 21, 400, 9, 200, 2, 0),
+                Row(nextWeek, 1, true, 18, 501, 9, 270, 1, 1)
+            });
+
+            var trend = await _sut.GetX01TrendAsync(UserId, UserId, new TrendQuery { Period = StatisticsPeriodEnum.Week });
+
+            Assert.Equal(2, trend.Count);
+            Assert.Equal(new DateTime(2026, 11, 30), trend[0].PeriodStart);
+            Assert.Equal(2, trend[0].Legs);
+            Assert.Equal(75.08m, trend[0].ThreeDartAverage);  // 901 * 3 / 36
+            Assert.Equal(new DateTime(2026, 12, 7), trend[1].PeriodStart);
+        }
+
+        // ---------------- Doppelquoten & Heatmap
+
+        private GameDriver PlayX01CheckoutGame()
+        {
+            var game = GameDriver.X01(startScore: 301);
+            game.Throws("T20 T20 T20");      // Alice 121
+            game.Throws("Miss Miss Miss");   // Gast
+            game.Throws("T20 S1 S20");       // 61 -> 60 -> 40
+            game.Throws("Miss Miss Miss");
+            game.Throws("S20 D10");          // Versuch D20 (verfehlt), dann D10 getroffen
+            return game;
+        }
+
+        [Fact]
+        public async Task Doubles_CountAttemptsAndHitsPerDouble()
+        {
+            Store(PlayX01CheckoutGame());
+
+            var doubles = await _sut.GetDoublesAsync(UserId, UserId, new StatisticsQuery());
+
+            var d20 = doubles.Single(d => d.Double == "D20");
+            var d10 = doubles.Single(d => d.Double == "D10");
+            Assert.Equal((1, 0, 0m), (d20.Attempts, d20.Hits, d20.HitRate));
+            Assert.Equal((1, 1, 100m), (d10.Attempts, d10.Hits, d10.HitRate));
+            Assert.Equal(2, doubles.Count);
+        }
+
+        [Fact]
+        public async Task Doubles_IgnoreStraightOutGames()
+        {
+            var game = GameDriver.X01(startScore: 301, outMode: X01OutModeEnum.Straight);
+            game.Throws("T20 T20 T20 Miss Miss Miss T20 T20 S1");
+            Store(game);
+
+            Assert.Empty(await _sut.GetDoublesAsync(UserId, UserId, new StatisticsQuery()));
+        }
+
+        [Fact]
+        public async Task Heatmap_CountsOnlyUsersValidDarts()
+        {
+            var entity = Store(PlayX01CheckoutGame());
+            // Einen Dart des Benutzers nachträglich als zurückgenommen markieren -> darf nicht zählen.
+            entity.Darts.Add(new GameDartEntity { GameId = 1, Sequence = 99, ParticipantId = 1, Segment = 5, Multiplier = 1, RevokedAtVersion = 50 });
+
+            var heatmap = await _sut.GetHeatmapAsync(UserId, UserId, new StatisticsQuery());
+
+            Assert.Equal(8, heatmap.TotalDarts);              // nur Alice, ohne Gast und ohne zurückgenommenen Dart
+            Assert.Equal(0, heatmap.Misses);
+            var t20 = heatmap.Cells[0];
+            Assert.Equal(("T20", 4, 50m), (t20.Label, t20.Count, t20.Percent));
+            Assert.DoesNotContain(heatmap.Cells, c => c.Label == "S5");
+        }
+
+        // ---------------- Training & Cricket
+
+        [Fact]
+        public async Task Training_AggregatesAllModes()
+        {
+            var bobs = new GameDriver(new Bobs27Settings(), players: 1);
+            for (var d = 1; d <= 20; d++)
+            {
+                bobs.Throws($"D{d} Miss Miss");
+            }
+
+            bobs.Throws("Bull Miss Miss");
+            Store(bobs, id: 1);
+
+            var segment = new GameDriver(new SegmentTrainingSettings { Target = Dart.D(16), DartCount = 6 }, players: 1);
+            segment.Throws("D16 Miss Miss D16 S16 Miss");
+            Store(segment, id: 2);
+
+            var clock = new GameDriver(new AroundTheClockSettings(), players: 1);
+            clock.Throws(string.Join(" ", Enumerable.Range(1, 20).Select(i => $"S{i}")) + " Miss 25");
+            Store(clock, id: 3);
+
+            var cricket = new GameDriver(new CricketSettings());
+            cricket.Throws("T20 T19 T18");
+            cricket.Throws("Miss Miss Miss");
+            cricket.Throws("T17 T16 T15");
+            cricket.Throws("Miss Miss Miss");
+            cricket.Throws("Bull Bull");
+            Store(cricket, id: 4);
+
+            var stats = await _sut.GetTrainingAsync(UserId, UserId, new StatisticsQuery());
+
+            Assert.Equal((1, 497, 1), (stats.Bobs27.Games, stats.Bobs27.BestScore!.Value, stats.Bobs27.Completed));
+
+            var d16 = Assert.Single(stats.SegmentTraining);
+            Assert.Equal(("D16", 6, 2), (d16.Target, d16.Darts, d16.Hits));
+            Assert.Equal(33.3m, d16.HitRate);
+
+            Assert.Equal((1, 1, 22), (stats.AroundTheClock.Games, stats.AroundTheClock.Completed, stats.AroundTheClock.BestDarts!.Value));
+
+            Assert.Equal((1, 1), (stats.Cricket.LegsPlayed, stats.Cricket.LegsWon));
+            Assert.Equal(8.25m, stats.Cricket.MarksPerRound);   // 22 Marks in 8 Darts
+        }
+
+        [Fact]
+        public async Task Training_UnfinishedSessions_AreIgnored()
+        {
+            var segment = new GameDriver(new SegmentTrainingSettings { Target = Dart.T(20), DartCount = 30 }, players: 1);
+            segment.Throws("T20 T20 Miss");
+            Store(segment);
+
+            var stats = await _sut.GetTrainingAsync(UserId, UserId, new StatisticsQuery());
+
+            Assert.Empty(stats.SegmentTraining);
+        }
+
+        [Theory]
+        [InlineData(2, 2, "D1")]
+        [InlineData(40, 40, "D20")]
+        [InlineData(50, 50, "Bull")]
+        public void FinishingDouble_IsDetected(int remaining, int score, string label)
+        {
+            Assert.True(StatisticsLogic.TryGetFinishingDouble(remaining, out var target));
+            Assert.Equal((score, label), (target.Score, target.ToString()));
+        }
+
+        [Theory]
+        [InlineData(41)]
+        [InlineData(1)]
+        [InlineData(42)]
+        public void FinishingDouble_NotPossible(int remaining)
+            => Assert.False(StatisticsLogic.TryGetFinishingDouble(remaining, out _));
+    }
+}

@@ -8,6 +8,8 @@ using Logic.Game;
 using Logic.Game.Bots;
 using Logic.Game.Engine;
 using Logic.Game.Stats;
+using Logic.Statistics;
+using Shared.Interfaces.Logic.Statistics;
 using Logic.Shared.Randomness;
 using Shared.Interfaces.Logic.Game;
 using Logic.Shared.Images;
@@ -151,6 +153,11 @@ namespace Web.Api.Bundles
             services.AddSingleton<IBotPlayer, SimpleBot>();
             services.AddSingleton<IGameStatsCalculator, X01StatsCalculator>();
             services.AddScoped<IGameLogic, GameLogic>();
+            services.AddSingleton<IGameStateProvider, GameStateProvider>();
+
+            // Statistiken
+            services.AddScoped<IProfileAccessChecker, ProfileAccessChecker>();
+            services.AddScoped<IStatisticsLogic, StatisticsLogic>();
         }
     }
 }

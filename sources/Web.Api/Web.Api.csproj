@@ -22,6 +22,7 @@
     <ProjectReference Include="..\Logic.Administration\Logic.Administration.csproj" />
     <ProjectReference Include="..\Logic.Authentication\Logic.Authentication.csproj" />
     <ProjectReference Include="..\Logic.Game\Logic.Game.csproj" />
+    <ProjectReference Include="..\Logic.Statistics\Logic.Statistics.csproj" />
     <ProjectReference Include="..\Data.Database\Data.Database.csproj" />
     <ProjectReference Include="..\Shared.Interfaces\Shared.Interfaces.csproj" />
     <ProjectReference Include="..\Shared.Models\Shared.Models.csproj" />

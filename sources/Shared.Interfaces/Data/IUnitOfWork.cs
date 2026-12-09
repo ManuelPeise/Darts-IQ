@@ -12,6 +12,7 @@ namespace Shared.Interfaces.Data
         IUserProfilePictureRepository ProfilePictures { get; }
         IGameRepository Games { get; }
         IPlayerLegStatsRepository PlayerLegStats { get; }
+        IStatisticsRepository Statistics { get; }
 
         /// <summary>
         /// Speichert alle Änderungen atomar und setzt die Audit-Felder.

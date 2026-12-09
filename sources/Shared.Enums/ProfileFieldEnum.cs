@@ -14,6 +14,9 @@
         Age = 1 << 2,
         Country = 1 << 3,
         Bio = 1 << 4,
-        ProfilePicture = 1 << 5
+        ProfilePicture = 1 << 5,
+
+        /// <summary>Spielstatistiken (Averages, Doppelquoten, Heatmap, Training).</summary>
+        Statistics = 1 << 6
     }
 }

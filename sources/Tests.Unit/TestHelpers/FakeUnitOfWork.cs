@@ -17,6 +17,7 @@ namespace Tests.Unit.TestHelpers
         public IUserProfilePictureRepository ProfilePictures { get; } = Substitute.For<IUserProfilePictureRepository>();
         public IGameRepository Games { get; } = Substitute.For<IGameRepository>();
         public IPlayerLegStatsRepository PlayerLegStats { get; } = Substitute.For<IPlayerLegStatsRepository>();
+        public IStatisticsRepository Statistics { get; } = Substitute.For<IStatisticsRepository>();
 
         public FakeUnitOfWork()
         {
@@ -28,6 +29,7 @@ namespace Tests.Unit.TestHelpers
             UnitOfWork.ProfilePictures.Returns(ProfilePictures);
             UnitOfWork.Games.Returns(Games);
             UnitOfWork.PlayerLegStats.Returns(PlayerLegStats);
+            UnitOfWork.Statistics.Returns(Statistics);
             UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(1);
 
             RefreshTokens.GetActiveByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())

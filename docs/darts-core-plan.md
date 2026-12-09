@@ -186,6 +186,19 @@ Ein Modus pro Klasse: `X01Mode`, `CricketMode`, `AroundTheClockMode`, `Bobs27Mod
 | Treffer pro Segment (Heatmap), Trefferquote pro Ziel | alle Modi |
 | Trainingsempfehlungen („IQ“) | später, auf Basis der obigen Daten |
 
+## Statistik-API (Etappe 4)
+
+| Endpunkt (`/api/Statistics/…`, `me` oder `{userId}`) | Quelle |
+|---|---|
+| `X01` – Übersicht (Averages, Checkout-Quote, Highscores, Legs/Matches) | `player_leg_stats` |
+| `X01Trend` – Verlauf je Tag/Woche/Monat | `player_leg_stats` |
+| `Doubles` – Quote je Double (nur Double-Out) | Darts → Spielstand |
+| `Heatmap` – Treffer je Feld | Darts |
+| `Training` – Bob's 27, Around the Clock, Segment-Training, Cricket (MPR) | Darts → Spielstand |
+
+Filter: `from`, `to` (Spielbeginn, UTC), `excludeBotGames`; Heatmap zusätzlich `mode`.
+Fremde Statistiken nur bei sichtbarem Profil und freigegebenem Feld `Statistics` (sonst 404).
+
 ## Etappen
 
 | # | Branch (Vorschlag) | Inhalt |

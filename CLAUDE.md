@@ -21,6 +21,7 @@ Darts-IQ/
 | 01 Web | `Web.Api` | Startprojekt: DI-Verdrahtung (`Bundles/`), appsettings, `HttpContextCurrentUserProvider`, `.http`-Dateien |
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
 | 03 Logic | `Logic.Game` | Spiele: `GameLogic` (API-Fassade, Speichern, Leg-Statistiken), `Engine/ThrowEngine` (Erfassung, Idempotenz, Version, Undo/Redo, Replay), `Modes/` (X01, Cricket, Around the Clock, Bob's 27, Segment-Training, Checkout-Rechner), `Bots/SimpleBot`, `Stats/`, `Settings/` |
+| 03 Logic | `Logic.Statistics` | `StatisticsLogic`: X01-Übersicht/Verlauf (aus `player_leg_stats`), Doppelquoten, Heatmap, Training/Cricket (aus Darts über `IGameStateProvider`) |
 | 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt: Mail (MailKit), `SecureToken`, `Images/SkiaImageProcessor` (SkiaSharp, MIT) |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
 | 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung, Passwort ändern/vergessen/zurücksetzen; Profil (`ProfileLogic`) inkl. Profilbild und Sichtbarkeit (`ProfileVisibilityRules`); Admin-Benutzerverwaltung (`AdminLogic`), erster Admin beim Start (`AdminSeeder`) |
@@ -52,7 +53,7 @@ Regeln:
 - **Spiele:** Spielstand nie speichern, immer aus `game_darts` über die Throw-Engine berechnen. Darts sind append-only (Undo setzt `RevokedAtVersion`). `games.Version` ist Concurrency-Token; `ConcurrencyConflictException` aus der Unit of Work → `Conflict`. Leg-Statistiken (`player_leg_stats`) nur für registrierte Spieler, bei jeder Änderung mit dem berechneten Stand abgleichen.
 - **Tokens** (Refresh, Aktivierung, Passwort-Reset) nur als SHA256-Hash speichern, nie im Klartext; einmal verwendbar, mit Ablaufzeit. Passwortänderungen sperren alle Refresh-Tokens.
 - **Zeit** immer `DateTime.UtcNow`.
-- **Datenschutz (Privacy by Default, Art. 25 DSGVO):** Personenbezogene Daten anderer Spieler nur ausliefern, wenn der Spieler sie freigegeben hat. Profil-Sichtbarkeit `ProfileVisibilityEnum` (Standard `Members`) und Feld-Freigaben `ProfileFieldEnum` (Standard `None`); Regeln zentral in `ProfileVisibilityRules`. Nicht sichtbare Profile → 404 (nicht 403), damit ihre Existenz nicht verraten wird.
+- **Datenschutz (Privacy by Default, Art. 25 DSGVO):** Personenbezogene Daten anderer Spieler nur ausliefern, wenn der Spieler sie freigegeben hat. Profil-Sichtbarkeit `ProfileVisibilityEnum` (Standard `Members`) und Feld-Freigaben `ProfileFieldEnum` (Standard `None`, inkl. `Statistics`); andere Logic-Projekte prüfen Freigaben über `IProfileAccessChecker`; Regeln zentral in `ProfileVisibilityRules`. Nicht sichtbare Profile → 404 (nicht 403), damit ihre Existenz nicht verraten wird.
 - **Benutzerdateien** (z. B. Profilbilder) **niemals im Dateisystem des Servers und nicht in externem Speicher** ablegen, sondern **in der Datenbank** (eigene Tabelle mit `byte[]`, getrennt von der Haupt-Entity, damit Binärdaten nur bei Bedarf geladen werden). Uploads vor dem Speichern prüfen (Größe, Format per Inhalt) und neu kodieren (Metadaten/EXIF entfernen, verkleinern).
 - **NuGet:** Microsoft-Pakete auf dieselbe Patch-Version halten (aktuell 10.0.12), sonst NU1605-Downgrade-Fehler. `System.Security.Cryptography.Pkcs` ist wegen CVEs auf ≥ 10.0.13 gepinnt.
 - **Sicherheitswarnungen (NU1902/NU1903)** nie ignorieren: Advisory prüfen und auf die gepatchte Version aktualisieren. `SkiaSharp` ≥ 4.148.0 (CVE-2026-58641). Uploads: Format per Codec-Header prüfen und nur JPEG/PNG/WebP dekodieren.
@@ -100,5 +101,5 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 - Vor Strukturänderungen (Projekte anlegen/löschen, Dateien verschieben) daran erinnern, **Visual Studio zu schließen** – sonst schreibt VS die alte `Darts-IQ.slnx` bzw. gelöschte `.csproj` zurück.
 - Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
 - Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
-- Offene Punkte: Spielersuche, Darts-Kernfunktionen (Spiele, Würfe, Statistiken), Frontend.
+- Offene Punkte: Spielersuche, Online-Spiele (SignalR), intelligente Bots, Frontend.
 - **Darts-Kernfunktionen:** Regeln, Datenmodell und Etappen stehen in `docs/darts-core-plan.md` – vor Änderungen an Spiellogik dort nachlesen und bei Regeländerungen mitpflegen.
