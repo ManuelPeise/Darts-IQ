@@ -12,5 +12,12 @@ namespace Logic.Administration
 
         [Range(1, 720)]
         public int ActivationTokenHours { get; set; } = 24;
+
+        /// <summary>Link in der Passwort-Reset-E-Mail (Frontend-Seite). {token} wird durch den Token ersetzt.</summary>
+        [Required]
+        public string PasswordResetUrl { get; set; } = null!;
+
+        [Range(5, 1440)]
+        public int PasswordResetTokenMinutes { get; set; } = 60;
     }
 }

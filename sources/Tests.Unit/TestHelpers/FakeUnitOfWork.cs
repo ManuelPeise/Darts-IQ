@@ -1,0 +1,32 @@
+﻿using Shared.Interfaces.Data;
+using Shared.Interfaces.Data.Repositories;
+using Shared.Models.Entities.User;
+
+namespace Tests.Unit.TestHelpers
+{
+    /// <summary>Unit of Work mit gemockten Repositories (NSubstitute).</summary>
+    public sealed class FakeUnitOfWork
+    {
+        public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
+        public IUserRepository Users { get; } = Substitute.For<IUserRepository>();
+        public IRefreshTokenRepository RefreshTokens { get; } = Substitute.For<IRefreshTokenRepository>();
+        public IAccountActivationTokenRepository ActivationTokens { get; } = Substitute.For<IAccountActivationTokenRepository>();
+        public IPasswordResetTokenRepository PasswordResetTokens { get; } = Substitute.For<IPasswordResetTokenRepository>();
+
+        public FakeUnitOfWork()
+        {
+            UnitOfWork.Users.Returns(Users);
+            UnitOfWork.RefreshTokens.Returns(RefreshTokens);
+            UnitOfWork.ActivationTokens.Returns(ActivationTokens);
+            UnitOfWork.PasswordResetTokens.Returns(PasswordResetTokens);
+            UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(1);
+
+            RefreshTokens.GetActiveByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+                .Returns(Array.Empty<RefreshTokenEntity>());
+            ActivationTokens.GetOpenByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+                .Returns(Array.Empty<AccountActivationTokenEntity>());
+            PasswordResetTokens.GetOpenByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+                .Returns(Array.Empty<PasswordResetTokenEntity>());
+        }
+    }
+}

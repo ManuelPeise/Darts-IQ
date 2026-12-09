@@ -1,5 +1,4 @@
 ﻿using Shared.Interfaces.Logic.Auth;
-using Shared.Models.Internal.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -50,7 +49,7 @@ namespace Service.Api.Controllers
         public Task<IActionResult> Me(CancellationToken ct)
             => Execute(async () =>
             {
-                if (!long.TryParse(User.FindFirst(AuthClaimTypes.UserId)?.Value, out var userId))
+                if (CurrentUserId is not { } userId)
                 {
                     return Unauthorized();
                 }

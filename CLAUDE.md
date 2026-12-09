@@ -22,12 +22,12 @@ Darts-IQ/
 | 02 Service | `Service.Api` | Controller (`Controllers/`), Basisklasse `ApiControllerBase` mit `Execute()` für Fehler → ProblemDetails |
 | 03 Logic | `Logic.Shared` | `ALogicBase`, Querschnitt (Mail via MailKit, `SecureToken`) |
 | 03 Logic | `Logic.Authentication` | Login, Refresh, Logout, `TokenService`, `JwtSettings` |
-| 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung per E-Mail |
+| 03 Logic | `Logic.Administration` | Benutzerkonten: Registrierung, Aktivierung per E-Mail, Passwort ändern/vergessen/zurücksetzen |
 | 04 Data | `Data.Database` | `DartIqContext`, Repositories, `UnitOfWork`, Migrations |
 | 05 Shared | `Shared.Enums` | Enums (`*Enum`) und Enum-Erweiterungen |
 | 05 Shared | `Shared.Models` | `Entities/` (EF-Entities), `External/` (DTOs der API), `Internal/` (interne Modelle, Exceptions) |
 | 05 Shared | `Shared.Interfaces` | **Alle** Interfaces: `Data/` (Repositories, UoW), `Logic/<Bereich>/`, `Services/` |
-| 06 Tests | – | noch leer (geplant: `Tests.Unit`) |
+| 06 Tests | `Tests.Unit` | xUnit + NSubstitute; Logik gegen gemockte `IUnitOfWork`/Repositories (`TestHelpers/FakeUnitOfWork`) |
 
 Regeln:
 - `Service.Api` und alle `Logic.*`-Projekte kennen **nur** `Shared.*` – niemals `Data.Database` oder andere `Logic.*`-Implementierungen.
@@ -45,8 +45,9 @@ Regeln:
 - **Entities** bleiben frei von EF-Code; Mapping (Tabellennamen snake_case, Indizes, Relationen) gehört in `DartIqContext.OnModelCreating`.
 - **Controller** geben nie Entities zurück, nur DTOs aus `Shared.Models/External`. Fachliche Fehler als `AuthException` (o. ä.) werfen und über `Execute()` übersetzen.
 - **Rollen:** `UserRoleEnum` ist `[Flags]`. Werte nie ändern, neue Rollen bekommen die nächste Zweierpotenz. Pro Rolle ein `role`-Claim im JWT.
-- **Tokens** (Refresh, Aktivierung) nur als SHA256-Hash speichern, nie im Klartext.
+- **Tokens** (Refresh, Aktivierung, Passwort-Reset) nur als SHA256-Hash speichern, nie im Klartext; einmal verwendbar, mit Ablaufzeit. Passwortänderungen sperren alle Refresh-Tokens.
 - **Zeit** immer `DateTime.UtcNow`.
+- **Benutzerdateien** (z. B. Profilbilder) **niemals im Dateisystem des Servers** speichern – auch nicht in Dev. Immer Objektspeicher über die S3-API (`IFileStorage` → `S3FileStorage`); in der DB nur der Objekt-Schlüssel. Lokal: S3-kompatibler Container im Docker-Compose (kein MinIO – Community-Edition eingestellt). Uploads vor dem Speichern prüfen (Größe, Format per Inhalt) und neu kodieren (EXIF entfernen).
 - **NuGet:** Microsoft-Pakete auf dieselbe Patch-Version halten (aktuell 10.0.12), sonst NU1605-Downgrade-Fehler. `System.Security.Cryptography.Pkcs` ist wegen CVEs auf ≥ 10.0.13 gepinnt.
 
 ## Befehle
@@ -59,9 +60,12 @@ cd scripts\docker; .\mysql.ps1            # start | stop | status | logs | shell
 dotnet build
 dotnet ef migrations add <Name> -p Data.Database -s Web.Api
 dotnet ef database update -p Data.Database -s Web.Api   # läuft auch automatisch beim API-Start (MigrateDatabase)
+dotnet test Tests.Unit
 ```
 
-Manuell testen: `sources/Web.Api/Auth.http` (Registrieren → Link in Mailpit → Login → Me → Refresh → Logout).
+Manuell testen: `sources/Web.Api/Auth.http` (Registrieren → Link in Mailpit → Login → Me → Refresh → Logout → Passwort ändern/vergessen/zurücksetzen).
+
+Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt).
 
 ## Konfiguration
 
@@ -86,4 +90,4 @@ Manuell testen: `sources/Web.Api/Auth.http` (Registrieren → Link in Mailpit �
 - Vor Strukturänderungen (Projekte anlegen/löschen, Dateien verschieben) daran erinnern, **Visual Studio zu schließen** – sonst schreibt VS die alte `Darts-IQ.slnx` bzw. gelöschte `.csproj` zurück.
 - Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
 - Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
-- Offene Punkte: Testprojekt `Tests.Unit`, Bearer-Schema in OpenAPI, Admin-Endpunkt zur Rollenvergabe, Frontend.
+- Offene Punkte: Benutzerprofil (`UserProfileEntity` 1:1, Profilbild in S3-Objektspeicher über `IFileStorage`), Bearer-Schema in OpenAPI, Admin-Endpunkt zur Rollenvergabe, Frontend.

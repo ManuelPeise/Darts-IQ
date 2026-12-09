@@ -7,6 +7,8 @@
         UserAlreadyExists,
         UserNotFound,
         AccountNotActivated,
-        InvalidActivationToken
+        InvalidActivationToken,
+        InvalidCurrentPassword,
+        InvalidPasswordResetToken
     }
 }

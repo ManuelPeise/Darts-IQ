@@ -13,5 +13,14 @@ namespace Shared.Interfaces.Logic.Administration
 
         /// <summary>Sendet eine neue Aktivierungs-E-Mail. Verrät nicht, ob die Adresse existiert.</summary>
         Task ResendActivationAsync(string email, CancellationToken ct = default);
+
+        /// <summary>Ändert das Passwort des angemeldeten Benutzers und meldet alle Sitzungen ab.</summary>
+        Task ChangePasswordAsync(long userId, ChangePasswordRequest request, CancellationToken ct = default);
+
+        /// <summary>Sendet einen Link zum Zurücksetzen des Passworts. Verrät nicht, ob die Adresse existiert.</summary>
+        Task RequestPasswordResetAsync(string email, CancellationToken ct = default);
+
+        /// <summary>Setzt das Passwort über den Token aus der E-Mail und meldet alle Sitzungen ab.</summary>
+        Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default);
     }
 }

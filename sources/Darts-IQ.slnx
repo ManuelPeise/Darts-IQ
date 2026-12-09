@@ -1,4 +1,4 @@
-<Solution>
+﻿<Solution>
   <Folder Name="/01 Web/">
     <Project Path="Web.Api/Web.Api.csproj" Id="09ac12f4-f6a5-46ea-86bc-f2576288439f" />
   </Folder>
@@ -18,5 +18,7 @@
     <Project Path="Shared.Interfaces/Shared.Interfaces.csproj" Id="0746305f-3a46-42c7-ac18-02f641fe90e0" />
     <Project Path="Shared.Models/Shared.Models.csproj" Id="3a850753-a035-4e7d-be9f-4cbaabda9f77" />
   </Folder>
-  <Folder Name="/06 Tests/" />
+  <Folder Name="/06 Tests/">
+    <Project Path="Tests.Unit/Tests.Unit.csproj" Id="a5e91457-9a7c-4a68-b174-6a4012d93aa8" />
+  </Folder>
 </Solution>

@@ -12,6 +12,10 @@ namespace Service.Api
         /// <summary>Gemeinsame Rate-Limit-Policy für Auth- und Account-Endpunkte.</summary>
         public const string AuthRateLimitPolicy = "auth";
 
+        /// <summary>Id des angemeldeten Benutzers aus dem "sub"-Claim, sonst null.</summary>
+        protected long? CurrentUserId
+            => long.TryParse(User.FindFirst(AuthClaimTypes.UserId)?.Value, out var id) ? id : null;
+
         /// <summary>Führt die Aktion aus und übersetzt fachliche Fehler in ProblemDetails.</summary>
         protected async Task<IActionResult> Execute(Func<Task<IActionResult>> action)
         {
@@ -27,6 +31,8 @@ namespace Service.Api
                     AuthErrorTypeEnum.UserNotFound => StatusCodes.Status404NotFound,
                     AuthErrorTypeEnum.AccountNotActivated => StatusCodes.Status403Forbidden,
                     AuthErrorTypeEnum.InvalidActivationToken => StatusCodes.Status400BadRequest,
+                    AuthErrorTypeEnum.InvalidCurrentPassword => StatusCodes.Status400BadRequest,
+                    AuthErrorTypeEnum.InvalidPasswordResetToken => StatusCodes.Status400BadRequest,
                     _ => StatusCodes.Status401Unauthorized
                 };
 

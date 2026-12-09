@@ -28,5 +28,7 @@ namespace Shared.Models.Entities.User
         public ICollection<RefreshTokenEntity> RefreshTokens { get; set; } = new List<RefreshTokenEntity>();
 
         public ICollection<AccountActivationTokenEntity> ActivationTokens { get; set; } = new List<AccountActivationTokenEntity>();
+
+        public ICollection<PasswordResetTokenEntity> PasswordResetTokens { get; set; } = new List<PasswordResetTokenEntity>();
     }
 }

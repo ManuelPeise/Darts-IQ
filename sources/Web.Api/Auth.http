@@ -41,3 +41,23 @@ POST {{baseUrl}}/api/Auth/Logout
 Content-Type: application/json
 
 { "refreshToken": "{{refresh.response.body.$.refreshToken}}" }
+
+### Passwort ändern (angemeldet)
+POST {{baseUrl}}/api/Account/ChangePassword
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "currentPassword": "{{password}}", "newPassword": "Neu3sPassw0rt!" }
+
+### Passwort vergessen (Mail -> http://localhost:8025)
+POST {{baseUrl}}/api/Account/ForgotPassword
+Content-Type: application/json
+
+{ "email": "test@darts-iq.local" }
+
+### Passwort zurücksetzen (Token aus dem Link in Mailpit)
+@resetToken = HIER_TOKEN_EINFUEGEN
+POST {{baseUrl}}/api/Account/ResetPassword
+Content-Type: application/json
+
+{ "token": "{{resetToken}}", "newPassword": "{{password}}" }
