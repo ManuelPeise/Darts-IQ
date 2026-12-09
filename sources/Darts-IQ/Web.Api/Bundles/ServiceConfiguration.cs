@@ -4,7 +4,8 @@
     {
         public static void ConfigureServices(this IServiceCollection services, IConfiguration configuration)
         {
-            services.AddControllers();
+            services.AddControllers()
+                .AddApplicationPart(typeof(Service.Api.ApiControllerBase).Assembly);
             services.AddOpenApi();
 
         }

@@ -1,8 +1,19 @@
 <Solution>
-  <Folder Name="/01 Web/" />
-  <Folder Name="/02 Service/" />
-  <Folder Name="/03 Logic/" />
-  <Folder Name="/04 Data/" />
-  <Folder Name="/05 Shared/" />
+  <Folder Name="/01 Web/">
+    <Project Path="Web.Api/Web.Api.csproj" Id="09ac12f4-f6a5-46ea-86bc-f2576288439f" />
+  </Folder>
+  <Folder Name="/02 Service/">
+    <Project Path="Service.Api/Service.Api.csproj" Id="8ee71672-ce73-497d-a39f-57040f808451" />
+  </Folder>
+  <Folder Name="/03 Logic/">
+    <Project Path="Logic.Shared/Logic.Shared.csproj" Id="78079088-eb76-4a59-b351-40ace567d58d" />
+  </Folder>
+  <Folder Name="/04 Data/">
+    <Project Path="Data.Database/Data.Database.csproj" Id="c6b8ce1f-7f6e-4e56-8d8e-ee347405d0e3" />
+    <Project Path="Data.Entities/Data.Entities.csproj" Id="7a97a9ce-de04-4dae-974c-8259fc8d42ed" />
+  </Folder>
+  <Folder Name="/05 Shared/">
+    <Project Path="Shared.Models/Shared.Models.csproj" Id="3a850753-a035-4e7d-be9f-4cbaabda9f77" />
+  </Folder>
   <Folder Name="/06 Tests/" />
 </Solution>

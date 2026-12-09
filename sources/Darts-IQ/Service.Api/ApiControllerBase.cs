@@ -4,7 +4,7 @@ namespace Service.Api
 {
     [ApiController]
     [Route("api/[controller]/[action]")]
-    public class ApiControllerBase
+    public abstract class ApiControllerBase : ControllerBase
     {
 
     }
