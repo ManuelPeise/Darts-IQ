@@ -17,6 +17,7 @@ using Shared.Interfaces.Logic.Auth;
 using Shared.Models.Entities.User;
 using Shared.Models.Internal.Auth;
 using Web.Api.Auth;
+using Web.Api.OpenApi;
 
 namespace Web.Api.Bundles
 {
@@ -34,7 +35,11 @@ namespace Web.Api.Bundles
                     options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
                     options.JsonSerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull;
                 });
-            services.AddOpenApi();
+            services.AddOpenApi(options =>
+            {
+                options.AddDocumentTransformer<DocumentInfoTransformer>();
+                options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
+            });
             services.AddHttpContextAccessor();
 
             ConfigureDatabase(services, configuration);

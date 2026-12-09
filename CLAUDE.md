@@ -67,6 +67,8 @@ dotnet ef database update -p Data.Database -s Web.Api   # läuft auch automatisc
 dotnet test Tests.Unit
 ```
 
+API-Referenz (nur Development): `https://localhost:7009/scalar` – dort über `Auth/Login` anmelden, `accessToken` als Bearer-Token eintragen und Endpunkte direkt ausprobieren. OpenAPI-Dokument: `/openapi/v1.json`.
+
 Manuell testen: `sources/Web.Api/Auth.http` (Registrieren → Link in Mailpit → Login → Me → Refresh → Logout → Passwort ändern/vergessen/zurücksetzen).
 
 Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt).
@@ -94,4 +96,4 @@ Neue Logik bekommt Unit-Tests in `Tests.Unit/<Bereich>/` (Ordner = Logic-Projekt
 - Vor Strukturänderungen (Projekte anlegen/löschen, Dateien verschieben) daran erinnern, **Visual Studio zu schließen** – sonst schreibt VS die alte `Darts-IQ.slnx` bzw. gelöschte `.csproj` zurück.
 - Wenn `dotnet` in der Arbeitsumgebung nicht verfügbar ist: Code sorgfältig schreiben, klar sagen, dass nicht gebaut wurde, und die Build-/Migrationsbefehle für den Benutzer angeben.
 - Migrationen nicht von Hand schreiben, sondern den `dotnet ef`-Befehl nennen.
-- Offene Punkte: Bearer-Schema in OpenAPI, Admin-Endpunkt zur Rollenvergabe, Spielersuche, Frontend.
+- Offene Punkte: Admin-Endpunkt zur Rollenvergabe, Spielersuche, Frontend.

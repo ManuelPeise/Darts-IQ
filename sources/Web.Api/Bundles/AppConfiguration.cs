@@ -1,4 +1,7 @@
-﻿namespace Web.Api.Bundles
+﻿using Scalar.AspNetCore;
+using Web.Api.OpenApi;
+
+namespace Web.Api.Bundles
 {
     public static class AppConfiguration
     {
@@ -6,7 +9,11 @@
         {
             if (app.Environment.IsDevelopment())
             {
+                // OpenAPI-Dokument: /openapi/v1.json – API-Referenz mit "Try it": /scalar
                 app.MapOpenApi();
+                app.MapScalarApiReference(options => options
+                    .WithTitle("Darts-IQ API")
+                    .AddPreferredSecuritySchemes(BearerSecuritySchemeTransformer.SchemeId));
             }
 
             app.UseHttpsRedirection();
