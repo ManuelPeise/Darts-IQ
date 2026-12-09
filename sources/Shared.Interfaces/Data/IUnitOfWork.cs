@@ -13,6 +13,8 @@ namespace Shared.Interfaces.Data
         IGameRepository Games { get; }
         IPlayerLegStatsRepository PlayerLegStats { get; }
         IStatisticsRepository Statistics { get; }
+        IOnlineMatchRepository OnlineMatches { get; }
+        IGameInvitationRepository GameInvitations { get; }
 
         /// <summary>
         /// Speichert alle Änderungen atomar und setzt die Audit-Felder.

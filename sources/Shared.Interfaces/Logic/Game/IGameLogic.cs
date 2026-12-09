@@ -1,5 +1,7 @@
 ﻿using Shared.Models.External;
 using Shared.Models.External.Game;
+using Shared.Enums;
+using Shared.Models.Internal.Game;
 
 namespace Shared.Interfaces.Logic.Game
 {
@@ -25,5 +27,14 @@ namespace Shared.Interfaces.Logic.Game
 
         /// <summary>Lässt den Bot am Zug genau einen Dart werfen.</summary>
         Task<ThrowResponseDto> BotThrowAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default);
+
+        /// <summary>Online: Spiel aufgeben – der Gegner gewinnt.</summary>
+        Task<GameStateDto> ForfeitAsync(long userId, long gameId, CancellationToken ct = default);
+
+        /// <summary>Prüft Modus und Einstellungen eines Online-Spiels (wirft GameException bei Fehlern).</summary>
+        void ValidateOnlineSettings(GameModeEnum mode, X01SettingsDto? x01, CricketSettingsDto? cricket);
+
+        /// <summary>Legt das Online-Spiel an (nur über Logic.Online, ohne SaveChanges-Aufruf von außen nötig).</summary>
+        Task<GameStateDto> CreateOnlineGameAsync(OnlineGameSetup setup, CancellationToken ct = default);
     }
 }

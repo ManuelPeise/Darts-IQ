@@ -9,6 +9,8 @@ using Logic.Game.Bots;
 using Logic.Game.Engine;
 using Logic.Game.Stats;
 using Logic.Statistics;
+using Logic.Online;
+using Shared.Interfaces.Logic.Online;
 using Shared.Interfaces.Logic.Statistics;
 using Logic.Shared.Randomness;
 using Shared.Interfaces.Logic.Game;
@@ -162,6 +164,9 @@ namespace Web.Api.Bundles
             // Statistiken
             services.AddScoped<IProfileAccessChecker, ProfileAccessChecker>();
             services.AddScoped<IStatisticsLogic, StatisticsLogic>();
+
+            services.AddSingleton(TimeProvider.System);
+            services.AddScoped<IOnlineMatchLogic, OnlineMatchLogic>();
         }
     }
 }

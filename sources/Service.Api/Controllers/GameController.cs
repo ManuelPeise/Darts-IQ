@@ -74,6 +74,15 @@ namespace Service.Api.Controllers
         public Task<IActionResult> BotThrow(long gameId, VersionRequest request, CancellationToken ct)
             => WithUser(async userId => ToActionResult(await _gameLogic.BotThrowAsync(userId, gameId, request, ct)));
 
+        /// <summary>Online: Spiel aufgeben – der Gegner gewinnt.</summary>
+        [HttpPost("{gameId:long}")]
+        [ProducesResponseType<GameStateDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public Task<IActionResult> Forfeit(long gameId, CancellationToken ct)
+            => WithUser(async userId => Ok(await _gameLogic.ForfeitAsync(userId, gameId, ct)));
+
         private IActionResult ToActionResult(ThrowResponseDto response) => response.Status switch
         {
             ThrowStatusEnum.Accepted or ThrowStatusEnum.Duplicate => Ok(response),

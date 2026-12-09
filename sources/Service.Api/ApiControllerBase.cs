@@ -5,6 +5,7 @@ using Shared.Models.Internal.Auth;
 using Shared.Models.Internal.Game;
 using Shared.Models.Internal.Admin;
 using Shared.Models.Internal.Profile;
+using Shared.Models.Internal.Online;
 
 namespace Service.Api
 {
@@ -47,9 +48,24 @@ namespace Service.Api
                 {
                     GameErrorTypeEnum.GameNotFound => StatusCodes.Status404NotFound,
                     GameErrorTypeEnum.NotBotTurn => StatusCodes.Status409Conflict,
+                    GameErrorTypeEnum.NotAllowed => StatusCodes.Status403Forbidden,
+                    GameErrorTypeEnum.GameOver => StatusCodes.Status409Conflict,
                     _ => StatusCodes.Status400BadRequest
                 };
 
+                return Problem(detail: ex.Message, statusCode: status);
+            }
+            catch (OnlineException ex)
+            {
+                var status = ex.ErrorType switch
+                {
+                    OnlineErrorTypeEnum.MatchNotFound => StatusCodes.Status404NotFound,
+                    OnlineErrorTypeEnum.InvitationNotFound => StatusCodes.Status404NotFound,
+                    OnlineErrorTypeEnum.UserNotFound => StatusCodes.Status404NotFound,
+                    OnlineErrorTypeEnum.MatchNotOpen => StatusCodes.Status409Conflict,
+                    OnlineErrorTypeEnum.NotAllowed => StatusCodes.Status409Conflict,
+                    _ => StatusCodes.Status400BadRequest
+                };
                 return Problem(detail: ex.Message, statusCode: status);
             }
             catch (AdminException ex)

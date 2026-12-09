@@ -18,6 +18,17 @@ namespace Data.Database.Repositories
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(g => g.Id == gameId, ct);
 
+        public async Task<IReadOnlyList<GameEntity>> GetActiveOnlineForUserAsync(long userId, CancellationToken ct = default)
+            => await DbSet
+                .Where(g => g.Kind == GameKindEnum.Online
+                            && g.Status == GameStatusEnum.InProgress
+                            && g.Participants.Any(p => p.UserId == userId))
+                .Include(g => g.Participants).ThenInclude(p => p.User)
+                .Include(g => g.Darts)
+                .OrderByDescending(g => g.CreatedAt)
+                .AsSplitQuery()
+                .ToListAsync(ct);
+
         public async Task<(IReadOnlyList<GameEntity> Items, int TotalCount)> GetForUserAsync(long userId, GameKindEnum? kind, int skip, int take, CancellationToken ct = default)
         {
             var query = DbSet.Where(g => g.CreatedByUserId == userId || g.Participants.Any(p => p.UserId == userId));

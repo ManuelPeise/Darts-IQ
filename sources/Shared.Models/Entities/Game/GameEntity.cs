@@ -29,6 +29,9 @@ namespace Shared.Models.Entities.Game
         public long? WinnerParticipantId { get; set; }
         public DateTime? FinishedAt { get; set; }
 
+        /// <summary>Regulär oder vorzeitig (Aufgabe, Zeitüberschreitung) beendet.</summary>
+        public GameEndReasonEnum EndReason { get; set; } = GameEndReasonEnum.Regular;
+
         public ICollection<GameParticipantEntity> Participants { get; set; } = new List<GameParticipantEntity>();
         public ICollection<GameDartEntity> Darts { get; set; } = new List<GameDartEntity>();
     }

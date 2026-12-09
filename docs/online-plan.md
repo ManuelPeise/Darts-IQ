@@ -39,7 +39,7 @@ Die App trennt klar zwischen drei Bereichen. Jeder hat einen eigenen Eintrag in 
 1. **Spiel ausschreiben** (`OnlineMatch`): Gastgeber wählt Modus und Einstellungen, maximal 2 Spieler (erste Ausbaustufe). Dazu wählt er eines von beiden:
    - **Einladung** an Benutzer oder Freunde: Sie erscheint beim Eingeladenen sofort, per SignalR und in der Einladungsliste, und läuft nach 15 Minuten ab.
    - **Offene Lobby**: Das Spiel wird öffentlich gelistet, der erste Beitretende nimmt den Platz.
-2. **Warteraum:** Beide sehen sich, der Gastgeber startet, oder es startet automatisch, sobald alle Plätze voll sind. Wer beginnt, entscheidet das Ausbullen (manuell, beide geben ihren Bull-Wurf ein) oder der Gastgeber legt es fest.
+2. **Warteraum:** Der Gastgeber wartet auf den Mitspieler. Sobald alle Plätze belegt sind, startet das Spiel automatisch. Wer beginnt, legt der Gastgeber beim Ausschreiben fest: er selbst, der Gegner oder per Zufall. Ausbullen online ist für später vorgemerkt.
 3. **Spiel:** Live-Stand für alle Teilnehmer, Eingabe nur für den Spieler am Zug.
 4. **Verbindungsabbruch:**
    - Der Client verbindet sich automatisch neu, tritt der Gruppe wieder bei und lädt den Stand neu.

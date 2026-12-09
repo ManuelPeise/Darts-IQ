@@ -18,6 +18,8 @@ namespace Tests.Unit.TestHelpers
         public IGameRepository Games { get; } = Substitute.For<IGameRepository>();
         public IPlayerLegStatsRepository PlayerLegStats { get; } = Substitute.For<IPlayerLegStatsRepository>();
         public IStatisticsRepository Statistics { get; } = Substitute.For<IStatisticsRepository>();
+        public IOnlineMatchRepository OnlineMatches { get; } = Substitute.For<IOnlineMatchRepository>();
+        public IGameInvitationRepository GameInvitations { get; } = Substitute.For<IGameInvitationRepository>();
 
         public FakeUnitOfWork()
         {
@@ -30,6 +32,8 @@ namespace Tests.Unit.TestHelpers
             UnitOfWork.Games.Returns(Games);
             UnitOfWork.PlayerLegStats.Returns(PlayerLegStats);
             UnitOfWork.Statistics.Returns(Statistics);
+            UnitOfWork.OnlineMatches.Returns(OnlineMatches);
+            UnitOfWork.GameInvitations.Returns(GameInvitations);
             UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(1);
 
             RefreshTokens.GetActiveByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())

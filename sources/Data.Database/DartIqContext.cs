@@ -1,4 +1,5 @@
 ﻿using Shared.Models.Entities.Game;
+using Shared.Models.Entities.Online;
 using Shared.Models.Entities.User;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -21,6 +22,9 @@ namespace Data.Database
         public DbSet<GameParticipantEntity> GameParticipants => Set<GameParticipantEntity>();
         public DbSet<GameDartEntity> GameDarts => Set<GameDartEntity>();
         public DbSet<PlayerLegStatsEntity> PlayerLegStats => Set<PlayerLegStatsEntity>();
+        public DbSet<OnlineMatchEntity> OnlineMatches => Set<OnlineMatchEntity>();
+        public DbSet<OnlineMatchPlayerEntity> OnlineMatchPlayers => Set<OnlineMatchPlayerEntity>();
+        public DbSet<GameInvitationEntity> GameInvitations => Set<GameInvitationEntity>();
 
         protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
         {
@@ -84,6 +88,55 @@ namespace Data.Database
                 entity.HasOne(p => p.User)
                     .WithOne()
                     .HasForeignKey<UserProfilePictureEntity>(p => p.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<OnlineMatchEntity>(entity =>
+            {
+                entity.ToTable("online_matches");
+                entity.Property(m => m.Version).IsConcurrencyToken();
+                entity.HasIndex(m => new { m.Status, m.IsPublic });
+                entity.HasIndex(m => m.GameId).IsUnique();
+                entity.HasOne(m => m.HostUser)
+                    .WithMany()
+                    .HasForeignKey(m => m.HostUserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(m => m.Game)
+                    .WithMany()
+                    .HasForeignKey(m => m.GameId)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<OnlineMatchPlayerEntity>(entity =>
+            {
+                entity.ToTable("online_match_players");
+                entity.HasIndex(p => new { p.MatchId, p.UserId }).IsUnique();
+                entity.HasIndex(p => new { p.MatchId, p.Order }).IsUnique();
+                entity.HasOne(p => p.Match)
+                    .WithMany(m => m.Players)
+                    .HasForeignKey(p => p.MatchId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(p => p.User)
+                    .WithMany()
+                    .HasForeignKey(p => p.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<GameInvitationEntity>(entity =>
+            {
+                entity.ToTable("game_invitations");
+                entity.HasIndex(i => new { i.ToUserId, i.Status });
+                entity.HasOne(i => i.Match)
+                    .WithMany(m => m.Invitations)
+                    .HasForeignKey(i => i.MatchId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(i => i.FromUser)
+                    .WithMany()
+                    .HasForeignKey(i => i.FromUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(i => i.ToUser)
+                    .WithMany()
+                    .HasForeignKey(i => i.ToUserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 

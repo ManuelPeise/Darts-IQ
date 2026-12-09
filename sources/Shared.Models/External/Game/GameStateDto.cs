@@ -8,6 +8,9 @@ namespace Shared.Models.External.Game
         public GameModeEnum Mode { get; set; }
 
         public GameKindEnum Kind { get; set; }
+
+        /// <summary>Regulär oder vorzeitig (Aufgabe, Zeitüberschreitung) beendet.</summary>
+        public GameEndReasonEnum EndReason { get; set; }
         public GameStatusEnum Status { get; set; }
 
         /// <summary>Für ExpectedVersion bei Wurf/Undo/Redo.</summary>

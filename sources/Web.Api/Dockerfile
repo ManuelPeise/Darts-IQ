@@ -10,6 +10,7 @@ COPY Data.Database/Data.Database.csproj Data.Database/
 COPY Logic.Administration/Logic.Administration.csproj Logic.Administration/
 COPY Logic.Authentication/Logic.Authentication.csproj Logic.Authentication/
 COPY Logic.Game/Logic.Game.csproj Logic.Game/
+COPY Logic.Online/Logic.Online.csproj Logic.Online/
 COPY Logic.Shared/Logic.Shared.csproj Logic.Shared/
 COPY Logic.Statistics/Logic.Statistics.csproj Logic.Statistics/
 COPY Service.Api/Service.Api.csproj Service.Api/

@@ -115,6 +115,16 @@ namespace Logic.Game
         public async Task<ThrowResponseDto> ThrowAsync(long userId, long gameId, ThrowRequest request, CancellationToken ct = default)
         {
             var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            EnsureNotEndedEarly(game);
+
+            // Online: jeder gibt nur seine eigenen Darts ein.
+            if (game.Kind == GameKindEnum.Online
+                && game.Participants.FirstOrDefault(p => p.Id == request.ParticipantId) is { } participant
+                && participant.UserId != userId)
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed, "Du kannst nur deine eigenen Darts eingeben.");
+            }
+
             var command = new ThrowCommand(request.ThrowId, request.ParticipantId, request.ExpectedVersion, request.Segment, request.Multiplier);
 
             return await ApplyAsync(game, userId, (setup, log) => _engine.Submit(setup, log, command), ct);
@@ -123,18 +133,37 @@ namespace Logic.Game
         public async Task<ThrowResponseDto> UndoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
         {
             var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            EnsureNotEndedEarly(game);
+
+            // Online: nur den eigenen zuletzt geworfenen Dart zurücknehmen.
+            if (game.Kind == GameKindEnum.Online)
+            {
+                var last = game.Darts.Where(d => d.RevokedAtVersion == null).MaxBy(d => d.Sequence);
+                EnsureOwnDart(game, last?.ParticipantId, userId);
+            }
+
             return await ApplyAsync(game, userId, (setup, log) => _engine.Undo(setup, log, new UndoCommand(request.ExpectedVersion)), ct);
         }
 
         public async Task<ThrowResponseDto> RedoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
         {
             var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            EnsureNotEndedEarly(game);
+
+            // Online: nur den eigenen zuletzt zurückgenommenen Dart wiederherstellen.
+            if (game.Kind == GameKindEnum.Online)
+            {
+                var lastUndone = game.Darts.Where(d => d.RevokedAtVersion != null).MaxBy(d => d.RevokedAtVersion);
+                EnsureOwnDart(game, lastUndone?.ParticipantId, userId);
+            }
+
             return await ApplyAsync(game, userId, (setup, log) => _engine.Redo(setup, log, new RedoCommand(request.ExpectedVersion)), ct);
         }
 
         public async Task<ThrowResponseDto> BotThrowAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
         {
             var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            EnsureNotEndedEarly(game);
 
             return await ApplyAsync(game, userId, (setup, log) =>
             {
@@ -154,6 +183,110 @@ namespace Logic.Game
                 var command = new ThrowCommand(Guid.NewGuid(), participants[index].Id, request.ExpectedVersion, dart.Segment, dart.Multiplier);
                 return _engine.Submit(setup, log, command);
             }, ct);
+        }
+
+        // ------------------------------------------------------------------ Online
+
+        public async Task<GameStateDto> ForfeitAsync(long userId, long gameId, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(userId, gameId, requireOwner: false, ct);
+
+            if (game.Kind != GameKindEnum.Online)
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed, "Aufgeben gibt es nur bei Online-Spielen.");
+            }
+
+            EnsureNotEndedEarly(game);
+            var state = _engine.Replay(BuildSetup(game), BuildLog(game));
+            if (state.IsFinished)
+            {
+                throw new GameException(GameErrorTypeEnum.GameOver, "Das Spiel ist bereits beendet.");
+            }
+
+            var me = game.Participants.First(p => p.UserId == userId);
+            var opponent = game.Participants.FirstOrDefault(p => p.Id != me.Id)
+                           ?? throw new GameException(GameErrorTypeEnum.NotAllowed, "Kein Gegner vorhanden.");
+
+            game.Status = GameStatusEnum.Finished;
+            game.EndReason = GameEndReasonEnum.Forfeit;
+            game.WinnerParticipantId = opponent.Id;
+            game.FinishedAt = DateTime.UtcNow;
+            // Neue Version: offene Anfragen der Gegenseite laufen in einen Konflikt und laden den Stand neu.
+            game.Version++;
+
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                throw new GameException(GameErrorTypeEnum.GameOver, "Der Spielstand hat sich geändert. Bitte neu laden.");
+            }
+
+            return ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
+        }
+
+        public void ValidateOnlineSettings(GameModeEnum mode, X01SettingsDto? x01, CricketSettingsDto? cricket)
+        {
+            if (mode is not (GameModeEnum.X01 or GameModeEnum.Cricket or GameModeEnum.AroundTheClock))
+            {
+                throw Invalid("Online sind X01, Cricket und Around the Clock spielbar.");
+            }
+
+            BuildSettings(new CreateGameRequest { Mode = mode, X01 = x01, Cricket = cricket });
+        }
+
+        public async Task<GameStateDto> CreateOnlineGameAsync(OnlineGameSetup setup, CancellationToken ct = default)
+        {
+            var settings = BuildSettings(new CreateGameRequest { Mode = setup.Mode, X01 = setup.X01, Cricket = setup.Cricket });
+
+            if (setup.UserIdsInOrder.Count < 2 || setup.UserIdsInOrder.Distinct().Count() != setup.UserIdsInOrder.Count)
+            {
+                throw Invalid("Ein Online-Spiel braucht mindestens zwei verschiedene Spieler.");
+            }
+
+            var game = new GameEntity
+            {
+                Mode = setup.Mode,
+                Kind = GameKindEnum.Online,
+                Status = GameStatusEnum.InProgress,
+                SettingsJson = GameSettingsSerializer.Serialize(settings),
+                StartingParticipantIndex = Math.Clamp(setup.StartingParticipantIndex, 0, setup.UserIdsInOrder.Count - 1),
+                CreatedByUserId = setup.HostUserId
+            };
+
+            for (var order = 0; order < setup.UserIdsInOrder.Count; order++)
+            {
+                var user = await _unitOfWork.Users.GetByIdAsync(setup.UserIdsInOrder[order], ct);
+                if (user == null || !user.IsActive || !user.IsActivated)
+                {
+                    throw new GameException(GameErrorTypeEnum.ParticipantNotFound, "Ein Spieler ist nicht mehr verfügbar.");
+                }
+
+                game.Participants.Add(new GameParticipantEntity { Order = order, Type = ParticipantTypeEnum.User, UserId = user.Id, User = user });
+            }
+
+            await _unitOfWork.Games.AddAsync(game, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            return ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
+        }
+
+        private static void EnsureNotEndedEarly(GameEntity game)
+        {
+            if (game.EndReason != GameEndReasonEnum.Regular)
+            {
+                throw new GameException(GameErrorTypeEnum.GameOver, "Das Spiel ist bereits beendet.");
+            }
+        }
+
+        private static void EnsureOwnDart(GameEntity game, long? participantId, long userId)
+        {
+            var participant = game.Participants.FirstOrDefault(p => p.Id == participantId);
+            if (participant != null && participant.UserId != userId)
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed, "Du kannst nur deine eigenen Darts zurücknehmen.");
+            }
         }
 
         // ------------------------------------------------------------------ Kern: Ergebnis übernehmen
@@ -278,9 +411,11 @@ namespace Logic.Game
         {
             var game = await _unitOfWork.Games.GetWithDetailsAsync(gameId, ct);
 
+            // Lokal bedient der Ersteller das Gerät; online darf jeder teilnehmende Benutzer handeln.
+            var isParticipant = game != null && game.Participants.Any(p => p.UserId == userId);
             var allowed = game != null
                           && (game.CreatedByUserId == userId
-                              || (!requireOwner && game.Participants.Any(p => p.UserId == userId)));
+                              || (isParticipant && (!requireOwner || game.Kind == GameKindEnum.Online)));
 
             // 404 statt 403: fremde Spiele werden nicht verraten.
             return allowed ? game! : throw new GameException(GameErrorTypeEnum.GameNotFound, "Spiel nicht gefunden.");
@@ -392,13 +527,15 @@ namespace Logic.Game
         {
             var participants = game.Participants.OrderBy(p => p.Order).ToList();
             var settings = state.Setup.Settings;
+            var endedEarly = game.EndReason != GameEndReasonEnum.Regular;
 
             return new GameStateDto
             {
                 GameId = game.Id,
                 Mode = game.Mode,
                 Kind = game.Kind,
-                Status = state.IsFinished ? GameStatusEnum.Finished : GameStatusEnum.InProgress,
+                Status = state.IsFinished || endedEarly ? GameStatusEnum.Finished : GameStatusEnum.InProgress,
+                EndReason = game.EndReason,
                 Version = state.Version,
                 X01 = settings is X01Settings x01 ? new X01SettingsDto { StartScore = x01.StartScore, OutMode = x01.OutMode, LegsToWin = x01.LegsToWin } : null,
                 Cricket = settings is CricketSettings cricket ? new CricketSettingsDto { LegsToWin = cricket.LegsToWin } : null,
@@ -410,9 +547,9 @@ namespace Logic.Game
                 CurrentParticipantId = state.CurrentParticipantId,
                 DartsInCurrentTurn = state.DartsInCurrentTurn,
                 Suggestions = state.Suggestions.Select(s => s.ToString()).ToList(),
-                WinnerParticipantId = state.WinnerParticipantId,
-                CanUndo = state.CanUndo,
-                CanRedo = state.CanRedo,
+                WinnerParticipantId = endedEarly ? game.WinnerParticipantId : state.WinnerParticipantId,
+                CanUndo = !endedEarly && state.CanUndo,
+                CanRedo = !endedEarly && state.CanRedo,
                 IsBotTurn = participants.FirstOrDefault(p => p.Id == state.CurrentParticipantId)?.Type == ParticipantTypeEnum.Bot,
                 Legs = state.Legs.Select(l => new LegDto
                 {
