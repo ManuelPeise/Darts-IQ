@@ -1,0 +1,174 @@
+# =============================================================================
+# Darts-IQ .gitignore
+# Stack: .NET 10 (API, Libraries, xUnit), Vite + React + TypeScript (pnpm),
+#        Docker / docker-compose (MySQL), Playwright, Coverage
+# Patterns are path-independent so they work with any folder structure.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# .NET / C#
+# -----------------------------------------------------------------------------
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+publish/
+*.dll.config
+*.pdb
+*.cache
+*.tmp
+*.tmp_proj
+*.log
+*.binlog
+project.lock.json
+project.fragment.lock.json
+*.nuget.props
+*.nuget.targets
+*.nupkg
+*.snupkg
+.nuget/
+ScaffoldingReadMe.txt
+
+# ASP.NET user secrets / local overrides
+appsettings.*.local.json
+appsettings.Local.json
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+
+# -----------------------------------------------------------------------------
+# Tests & Coverage (xUnit, coverlet, ReportGenerator, Vitest/Playwright)
+# -----------------------------------------------------------------------------
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+coverage*.json
+coverage*.xml
+coverage*.info
+lcov.info
+*.lcov
+coverage-report/
+coveragereport/
+CoverageReport/
+.nyc_output/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+
+# -----------------------------------------------------------------------------
+# Node / Vite / React / TypeScript (pnpm)
+# -----------------------------------------------------------------------------
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+dist/
+dist-ssr/
+build/
+.vite/
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+*.local
+
+# -----------------------------------------------------------------------------
+# Environment & Secrets
+# -----------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+*.pfx
+*.p12
+secrets/
+secrets.json
+
+# -----------------------------------------------------------------------------
+# Docker
+# -----------------------------------------------------------------------------
+docker-compose.override.yml
+docker-compose.override.yaml
+compose.override.yml
+compose.override.yaml
+# Local database volumes (if bind-mounted into the repo)
+mysql-data/
+db-data/
+.docker-data/
+
+# -----------------------------------------------------------------------------
+# IDEs
+# -----------------------------------------------------------------------------
+# Visual Studio
+.vs/
+*.suo
+*.ncb
+*.aps
+*.VC.db
+*.VC.opendb
+*.sdf
+*.opensdf
+*.ipch
+ipch/
+*.vspscc
+*.vssscc
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+.idea_modules/
+
+# VS Code (keep shared settings)
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+.history/
+
+# -----------------------------------------------------------------------------
+# OS files
+# -----------------------------------------------------------------------------
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.lnk
+*.stackdump
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+.directory
+.Trash-*
