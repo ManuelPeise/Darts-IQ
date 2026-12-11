@@ -249,7 +249,8 @@ namespace Logic.Game
                 // Bots mit Profil denken über das Bot-Gehirn, alte Stufen-Bots unverändert über den SimpleBot.
                 var participant = participants[index];
                 var dart = BotProfileJson.Deserialize(participant.BotProfileJson) is { } profile
-                    ? _brain.NextDart(new BotContext(state, index, profile, BotSeed(game.Id, state.LastActiveSequence, participant.Id)))
+                    ? _brain.NextDart(new BotContext(state, index, profile,
+                        BotSeed(game.Id, state.LastActiveSequence, participant.Id), BotSeed(game.Id, 0, participant.Id)))
                     : _bot.Throw(_bot.ChooseTarget(state, index), participant.BotLevel ?? 3);
 
                 // Neue ThrowId je Anfrage: Wiederholungen scheitern an der Version (Conflict) – der Bot wirft nie doppelt.

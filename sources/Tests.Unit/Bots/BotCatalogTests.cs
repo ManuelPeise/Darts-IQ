@@ -1,7 +1,5 @@
 ﻿using Logic.Bots;
-using Shared.Interfaces.Logic.Game;
 using Shared.Models.Internal.Bot;
-using Shared.Models.Internal.Game;
 
 namespace Tests.Unit.Bots
 {
@@ -61,20 +59,6 @@ namespace Tests.Unit.Bots
 
             Assert.Equal(50, profile.Skill.Overall);
             Assert.Equal(50, profile.Personality.PressureResistance);
-        }
-
-        [Fact]
-        public void Brain_Phase1_UsesLegacyBotWithStrengthLevel()
-        {
-            var legacy = Substitute.For<IBotPlayer>();
-            var state = (GameState)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GameState));
-            legacy.ChooseTarget(state, 1).Returns(Dart.T(20));
-            legacy.Throw(Dart.T(20), 5).Returns(Dart.T(20));
-            var brain = new BotBrain(legacy);
-
-            var dart = brain.NextDart(new BotContext(state, 1, _catalog.Find("machine")!, 42));
-
-            Assert.Equal(Dart.T(20), dart);
         }
 
         [Fact]

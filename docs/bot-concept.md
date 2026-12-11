@@ -1,6 +1,6 @@
 # Intelligente Bots (#15) – Analyse und Architekturvorschlag
 
-Stand: 11.12.2026 · Status: **Entschieden, Umsetzung ausstehend**
+Stand: 11.12.2026 · Status: **Phase 1 und 2 umgesetzt**
 
 Grundlage ist das Feature-Proposal „Intelligent Bot System“ (aus der Konversation mit ChatGPT).
 Das Proposal geht von einer Flutter/Dart-App aus – Darts-IQ ist **.NET 10 (API) + React**. Die Bot-Logik gehört
@@ -177,7 +177,7 @@ Treffer   = Zielpunkt + N(0, σ_wurf) (+ leichte systematische Abweichung je Bot
 - Zwei Bots mit gleichem `Overall` spielen dadurch verschieden: anderes Verhältnis Scoring/Doubles,
   andere Lieblingsfelder, andere Druckreaktion, andere Streurichtung.
 - Kalibrierung: Eine Tabelle `Overall → σ` wird einmalig per Simulation (100 000 Aufnahmen) bestimmt, sodass
-  z. B. Overall 20 ≈ 35er-Average, 50 ≈ 60er, 80 ≈ 90er, 100 ≈ 105er. Die Tabelle liegt im Code und ist getestet.
+  Average ≈ 25 + 0,8 · Overall (Overall 20 ≈ 41, 50 ≈ 65, 80 ≈ 89, 100 ≈ 105). Die Tabelle liegt in `SkillModel` und ist getestet.
 
 ### 2.5 Pressure-System (Phase 2)
 
