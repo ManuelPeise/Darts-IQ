@@ -162,6 +162,8 @@ namespace Web.Api.Bundles
                 .ValidateOnStart();
             services.AddSingleton<IEmailSender, SmtpEmailSender>();
 
+            services.AddOptions<DeviceSettings>().Bind(configuration.GetSection(DeviceSettings.SectionName));
+
             services.AddOptions<AccountSettings>()
                 .Bind(configuration.GetSection(AccountSettings.SectionName))
                 .ValidateDataAnnotations()

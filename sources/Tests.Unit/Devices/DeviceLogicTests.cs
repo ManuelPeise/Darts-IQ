@@ -26,9 +26,33 @@ namespace Tests.Unit.Devices
 
         public DeviceLogicTests()
         {
-            _sut = new DeviceLogic(_uow.UnitOfWork, _tokens, _notifier, _time);
+            _sut = new DeviceLogic(_uow.UnitOfWork, _tokens, _notifier, _time,
+                Microsoft.Extensions.Options.Options.Create(new DeviceSettings { PairingUrl = "https://board.test/pair?code={code}" }));
             _uow.InputDevices.GetOwnedAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<InputDeviceEntity>());
             _uow.Users.GetByIdAsync(PlayerId, Arg.Any<CancellationToken>()).Returns(TestUsers.Create(id: PlayerId));
+        }
+
+        [Fact]
+        public async Task CreatePairingCode_BuildsPairUrlFromSettings()
+        {
+            GivenDevice();
+
+            var result = await _sut.CreatePairingCodeAsync(DeviceId);
+
+            Assert.Equal($"https://board.test/pair?code={Uri.EscapeDataString(result.Code)}", result.PairUrl);
+            Assert.Equal(Start.UtcDateTime + DeviceRules.PairingCodeLifetime, result.ExpiresAt);
+        }
+
+        [Fact]
+        public async Task CreatePairingCode_WithoutPairingUrl_LeavesPairUrlEmpty()
+        {
+            GivenDevice();
+            var sut = new DeviceLogic(_uow.UnitOfWork, _tokens, _notifier, _time,
+                Microsoft.Extensions.Options.Options.Create(new DeviceSettings()));
+
+            var result = await sut.CreatePairingCodeAsync(DeviceId);
+
+            Assert.Null(result.PairUrl);
         }
 
         private InputDeviceEntity GivenDevice(bool blocked = false)

@@ -19,6 +19,7 @@ import { useAuth } from '@/auth/AuthContext'
 import { useDevice } from '@/auth/useDevice'
 import { useGamePresence } from '@/live/useGamePresence'
 import { useLiveStatus } from '@/live/useLiveStatus'
+import { newId } from '@/lib/utils'
 
 const BOT_DELAY_MS = 700
 const INPUT_KEY = 'darts-iq.input'
@@ -153,7 +154,7 @@ export function GamePage() {
   const throwDart = (segment: number, m: Multiplier) => {
     if (!current) return
     const dart = {
-      throwId: crypto.randomUUID(),
+      throwId: newId(),
       participantId: current.id,
       expectedVersion: state.version,
       segment,

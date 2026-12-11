@@ -51,6 +51,9 @@ namespace Shared.Models.External.Device
     {
         public string Code { get; set; } = null!;
         public DateTime ExpiresAt { get; set; }
+
+        /// <summary>Fertiger Link für den QR-Code (aus der Konfiguration); null = Client bildet ihn selbst.</summary>
+        public string? PairUrl { get; set; }
     }
 
     public class PairRequest

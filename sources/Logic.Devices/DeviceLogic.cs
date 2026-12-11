@@ -1,4 +1,5 @@
 ﻿using Logic.Shared.Security;
+using Microsoft.Extensions.Options;
 using Shared.Enums;
 using Shared.Interfaces.Data;
 using Shared.Interfaces.Logic.Auth;
@@ -16,9 +17,11 @@ namespace Logic.Devices
         private readonly ITokenService _tokens;
         private readonly IGameNotifier _notifier;
         private readonly TimeProvider _time;
+        private readonly DeviceSettings _settings;
 
-        public DeviceLogic(IUnitOfWork unitOfWork, ITokenService tokens, IGameNotifier notifier, TimeProvider time)
+        public DeviceLogic(IUnitOfWork unitOfWork, ITokenService tokens, IGameNotifier notifier, TimeProvider time, IOptions<DeviceSettings> settings)
         {
+            _settings = settings.Value;
             _unitOfWork = unitOfWork;
             _tokens = tokens;
             _notifier = notifier;
@@ -161,7 +164,15 @@ namespace Logic.Devices
             device.LastSeenAt = Now;
             await _unitOfWork.SaveChangesAsync(ct);
 
-            return new PairingCodeDto { Code = code, ExpiresAt = expiresAt };
+            return new PairingCodeDto { Code = code, ExpiresAt = expiresAt, PairUrl = BuildPairUrl(code) };
+        }
+
+        private string? BuildPairUrl(string code)
+        {
+            var template = _settings.PairingUrl?.Trim();
+            return string.IsNullOrEmpty(template)
+                ? null
+                : template.Replace("{code}", Uri.EscapeDataString(code), StringComparison.Ordinal);
         }
 
         public async Task<IReadOnlyList<DeviceSessionDto>> GetPlayersAsync(long deviceId, CancellationToken ct = default)

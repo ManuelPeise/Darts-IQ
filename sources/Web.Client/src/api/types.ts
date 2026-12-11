@@ -392,6 +392,8 @@ export interface InputDeviceDto {
 export interface PairingCodeDto {
   code: string
   expiresAt: string
+  /** Fertiger Link aus der API-Konfiguration (Device:PairingUrl); null = aus der aktuellen Adresse bilden. */
+  pairUrl: string | null
 }
 
 export interface DeviceSessionDto {

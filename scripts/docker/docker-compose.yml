@@ -64,8 +64,11 @@ services:
       ConnectionStrings__DartIqContext: "server=mysql;port=3306;database=darts_iq;user=root;password=root"
       Mail__Host: mailpit
       Mail__Port: 1025
-      Account__ActivationUrl: "http://localhost:${WEB_PORT:-8080}/activate?token={token}"
-      Account__PasswordResetUrl: "http://localhost:${WEB_PORT:-8080}/reset-password?token={token}"
+      # PUBLIC_URL: Adresse, unter der Handys die App erreichen (z. B. http://192.168.178.46:8080), in .env neben dieser Datei.
+      Account__ActivationUrl: "${PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}/activate?token={token}"
+      Account__PasswordResetUrl: "${PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}/reset-password?token={token}"
+      # QR-Code am Board; ohne PUBLIC_URL bildet der Client den Link aus der Adresse, unter der das Board geöffnet ist.
+      Device__PairingUrl: "${PUBLIC_URL:+${PUBLIC_URL}/pair?code={code}}"
       # Lokale Dev-Umgebung: hohes Limit, damit die E2E-Tests (viele Logins) nicht in 429 laufen. Produktion: Standard 10.
       RateLimiting__AuthPermitLimit: ${AUTH_RATE_LIMIT:-1000}
       # nginx (Container "web") ist der einzige Proxy – Anfragen aus dem Compose-Netz gelten als vertrauenswürdig.

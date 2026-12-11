@@ -31,7 +31,9 @@ export function BoardInput({ onDart, onUndo, onRedo, canUndo, canRedo, disabled,
         role="button"
         tabIndex={-1}
         aria-label={segmentLabel(segment, multiplier)}
-        className="cursor-pointer transition-[filter] hover:brightness-125 active:brightness-150"
+        // Kein Fokusrahmen beim Antippen (Touch-Browser setzen sonst einen hellen Rahmen um das Feld).
+        className="cursor-pointer outline-none transition-[filter] hover:brightness-125 focus:outline-none active:brightness-150"
+        onPointerDown={(e) => e.preventDefault()}
         onClick={() => !disabled && onDart(segment, multiplier)}
       />
     )

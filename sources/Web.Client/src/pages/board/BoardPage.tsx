@@ -55,7 +55,8 @@ export function BoardPage() {
     )
   }
 
-  const pairUrl = code.data ? `${window.location.origin}/pair?code=${encodeURIComponent(code.data.code)}` : null
+  const isLocalHost = !code.data?.pairUrl && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+  const pairUrl = code.data?.pairUrl ?? (code.data ? `${window.location.origin}/pair?code=${encodeURIComponent(code.data.code)}` : null)
 
   return (
     <main className="page flex min-h-dvh flex-col gap-5 py-5 lg:py-8">
@@ -86,6 +87,13 @@ export function BoardPage() {
               <QrCode value={pairUrl} label="QR-Code zum Verbinden mit diesem Board" className="w-full max-w-64" />
             ) : (
               <div className="aspect-square w-full max-w-64 animate-pulse rounded-lg bg-surface-2" />
+            )}
+            {pairUrl && <p className="w-full truncate font-mono text-xs text-subtle-foreground" title={pairUrl}>{pairUrl}</p>}
+            {isLocalHost && (
+              <p role="alert" className="text-sm text-accent-red">
+                Das Board ist über „{window.location.hostname}“ geöffnet – ein Handy erreicht diese Adresse nicht.
+                Öffne das Board über die Netzwerk-Adresse des Rechners (z. B. http://192.168.x.x:{window.location.port || 80}).
+              </p>
             )}
             {code.error && <p role="alert" className="text-sm text-destructive">{errorMessage(code.error)}</p>}
           </Card>
