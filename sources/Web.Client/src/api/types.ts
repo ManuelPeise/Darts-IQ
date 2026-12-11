@@ -37,8 +37,8 @@ export interface ProblemDetails {
 
 export type GameMode = 'X01' | 'Cricket' | 'AroundTheClock' | 'Bobs27' | 'SegmentTraining'
 export type GameStatus = 'InProgress' | 'Finished'
-/** Bereich: Lokal (ein Gerät), Online (jeder an seinem Gerät), Training */
-export type GameKind = 'Local' | 'Online' | 'Training'
+/** Bereich: Spielen (Wettkampf, auch mit eingeladenen Mitspielern) oder Training */
+export type GameKind = 'Match' | 'Training'
 export type ParticipantType = 'User' | 'Guest' | 'Bot'
 export type X01OutMode = 'Double' | 'Straight'
 export type ThrowStatus = 'Accepted' | 'Duplicate' | 'Rejected' | 'Conflict'
@@ -79,7 +79,7 @@ export interface CreateParticipantRequest {
 
 export interface CreateGameRequest {
   mode: GameMode
-  /** Bereich, in dem das Spiel gestartet wird (Local oder Training) */
+  /** Bereich, in dem das Spiel gestartet wird */
   kind?: GameKind
   x01?: X01Settings
   cricket?: CricketSettings

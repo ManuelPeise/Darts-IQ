@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
-import { Bot, Plus, UserRound, Users, X } from 'lucide-react'
+import { Bot, Plus, UserRound, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { gameApi } from '@/api/game'
-import type { CreateGameRequest, CreateParticipantRequest, GameMode, X01OutMode } from '@/api/types'
+import type { CreateGameRequest, CreateParticipantRequest, GameKind, GameMode, X01OutMode } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -18,9 +18,9 @@ import { MODE_INFO, isTrainingMode, segmentLabel } from './modes'
 
 const MAX_PARTICIPANTS = 8
 
+/** Teilnehmer am eigenen Gerät: man selbst, Gäste und Bots (Mitspieler mit Konto kommen per Einladung). */
 type Entry =
   | { key: number; type: 'Me' }
-  | { key: number; type: 'User'; username: string }
   | { key: number; type: 'Guest'; guestName: string }
   | { key: number; type: 'Bot'; botLevel: number }
 
@@ -38,8 +38,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** Neues Spiel für einen Bereich: Lokal (X01, Cricket) oder Training (Trainingsmodi, standardmäßig allein). */
-export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
+/** Neues Spiel für einen Bereich: Spielen (Gegner: Gäste/Bots) oder Training (standardmäßig allein). */
+export function NewGameForm({ area }: { area: GameKind }) {
   const { user } = useAuth()
   const navigate = useNavigate()
   const modes = AREAS[area].modes
@@ -52,7 +52,7 @@ export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
   const [targetMultiplier, setTargetMultiplier] = useState(2)
   const [dartCount, setDartCount] = useState(30)
   const [entries, setEntries] = useState<Entry[]>(() =>
-    area === 'Local' ? [{ key: 0, type: 'Me' }, { key: nextKey++, type: 'Bot', botLevel: 3 }] : [{ key: 0, type: 'Me' }],
+    area === 'Match' ? [{ key: 0, type: 'Me' }, { key: nextKey++, type: 'Bot', botLevel: 3 }] : [{ key: 0, type: 'Me' }],
   )
   const [starter, setStarter] = useState(0)
 
@@ -70,8 +70,6 @@ export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
         switch (e.type) {
           case 'Me':
             return { type: 'User', username: user!.username }
-          case 'User':
-            return { type: 'User', username: e.username.trim() }
           case 'Guest':
             return { type: 'Guest', guestName: e.guestName.trim() || 'Gast' }
           case 'Bot':
@@ -88,8 +86,7 @@ export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
   })
 
   const entryName = (e: Entry, i: number) =>
-    e.type === 'Me' ? user!.username : e.type === 'Bot' ? `Bot · Stufe ${e.botLevel}` : e.type === 'User' ? e.username || `Spieler ${i + 1}` : e.guestName || 'Gast'
-  const invalidUser = entries.some((e) => e.type === 'User' && e.username.trim().length < 3)
+    e.type === 'Me' ? user!.username : e.type === 'Bot' ? `Bot · Stufe ${e.botLevel}` : e.guestName || `Gast ${i}`
   const legOptions = [3, 5, 7, 13].map((v) => ({ value: v, label: String(v) }))
 
   return (
@@ -175,10 +172,6 @@ export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
               <span className="w-5 text-center font-display font-bold text-subtle-foreground">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 {e.type === 'Me' && <p className="truncate font-semibold">{user!.username} <span className="font-normal text-muted-foreground">(du)</span></p>}
-                {e.type === 'User' && (
-                  <Input aria-label={`Benutzername Spieler ${i + 1}`} placeholder="Benutzername" maxLength={50} value={e.username}
-                    onChange={(ev) => update(e.key, { username: ev.target.value })} className="h-10 bg-surface" />
-                )}
                 {e.type === 'Guest' && (
                   <Input aria-label={`Name Gast ${i + 1}`} placeholder="Name des Gastes" maxLength={50} value={e.guestName}
                     onChange={(ev) => update(e.key, { guestName: ev.target.value })} className="h-10 bg-surface" />
@@ -201,12 +194,14 @@ export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
           ))}
         </ul>
         {entries.length < MAX_PARTICIPANTS && (
-          <div className="grid grid-cols-3 gap-2">
-            <Button variant="outline" onClick={() => add({ type: 'Bot', botLevel: 3 })}><Plus aria-hidden="true" /><Bot aria-hidden="true" /><span className="max-[400px]:sr-only">Bot</span></Button>
-            <Button variant="outline" onClick={() => add({ type: 'Guest', guestName: '' })}><Plus aria-hidden="true" /><UserRound aria-hidden="true" /><span className="max-[400px]:sr-only">Gast</span></Button>
-            <Button variant="outline" onClick={() => add({ type: 'User', username: '' })}><Plus aria-hidden="true" /><Users aria-hidden="true" /><span className="max-[400px]:sr-only">Mitglied</span></Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" onClick={() => add({ type: 'Bot', botLevel: 3 })}><Plus aria-hidden="true" /><Bot aria-hidden="true" />Bot</Button>
+            <Button variant="outline" onClick={() => add({ type: 'Guest', guestName: '' })}><Plus aria-hidden="true" /><UserRound aria-hidden="true" />Gast</Button>
           </div>
         )}
+        <p className="text-sm text-muted-foreground">
+          Gäste und Bots gibst du auf deinem Gerät mit ein. Mitspieler mit Konto geben ihre Darts selbst ein – sie lädst du ein (kommt in Kürze).
+        </p>
       </Field>
 
       {entries.length > 1 && (
@@ -221,7 +216,7 @@ export function NewGameForm({ area }: { area: 'Local' | 'Training' }) {
       </div>
 
       {create.error && <p role="alert" className="text-sm text-destructive">{errorMessage(create.error)}</p>}
-      <Button size="lg" className="md:self-end md:px-10" onClick={() => create.mutate()} disabled={create.isPending || invalidUser}>
+      <Button size="lg" className="md:self-end md:px-10" onClick={() => create.mutate()} disabled={create.isPending}>
         {create.isPending ? 'Startet …' : `${MODE_INFO[mode].label} starten`}
       </Button>
     </Card>

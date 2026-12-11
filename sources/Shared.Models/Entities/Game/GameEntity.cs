@@ -10,7 +10,7 @@ namespace Shared.Models.Entities.Game
     public class GameEntity : AEntityBase
     {
         public GameModeEnum Mode { get; set; }
-        public GameKindEnum Kind { get; set; } = GameKindEnum.Local;
+        public GameKindEnum Kind { get; set; } = GameKindEnum.Match;
         public GameStatusEnum Status { get; set; } = GameStatusEnum.InProgress;
 
         /// <summary>Modus-spezifische Einstellungen als JSON (z. B. X01: Startwert, Checkout, First to).</summary>

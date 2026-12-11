@@ -1,4 +1,4 @@
-import { Dumbbell, Globe, Users, type LucideIcon } from 'lucide-react'
+import { Dumbbell, Target, type LucideIcon } from 'lucide-react'
 import type { GameKind, GameMode } from '@/api/types'
 
 export interface AreaInfo {
@@ -11,24 +11,18 @@ export interface AreaInfo {
   modes: GameMode[]
 }
 
-/** Die drei Bereiche der App – klar getrennt in Navigation, Startseiten und Spielelisten. */
+/**
+ * Zwei Bereiche (siehe docs/play-concept.md): Spielen und Training.
+ * Jeder gibt seine eigenen Darts ein – Gäste und Bots der Ersteller; Mitspieler mit Konto kommen per Einladung dazu.
+ */
 export const AREAS: Record<GameKind, AreaInfo> = {
-  Local: {
-    kind: 'Local',
-    path: '/local',
-    label: 'Lokal',
-    title: 'Lokal spielen',
-    description: 'Alle an einem Gerät – gegen Freunde, Gäste oder Bots.',
-    icon: Users,
-    modes: ['X01', 'Cricket', 'AroundTheClock'],
-  },
-  Online: {
-    kind: 'Online',
-    path: '/online',
-    label: 'Online',
-    title: 'Online spielen',
-    description: 'Jeder an seinem Board und Gerät – Einladungen, Lobby und Freunde.',
-    icon: Globe,
+  Match: {
+    kind: 'Match',
+    path: '/play',
+    label: 'Spielen',
+    title: 'Spielen',
+    description: 'X01, Cricket und Around the Clock – gegen Gäste, Bots oder eingeladene Mitspieler.',
+    icon: Target,
     modes: ['X01', 'Cricket', 'AroundTheClock'],
   },
   Training: {
@@ -42,4 +36,4 @@ export const AREAS: Record<GameKind, AreaInfo> = {
   },
 }
 
-export const AREA_ORDER: GameKind[] = ['Local', 'Online', 'Training']
+export const AREA_ORDER: GameKind[] = ['Match', 'Training']

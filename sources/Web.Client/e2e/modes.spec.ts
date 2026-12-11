@@ -26,7 +26,7 @@ test('Segment-Training: 15 Darts auf die 20 bis zum Ergebnis', async ({ page, re
 test('Cricket: drei Treffer schließen die 20', async ({ page, request }) => {
   const user = await createActivatedUser(request, 'cri')
   await signIn(page, user)
-  await page.goto('/local')
+  await page.goto('/play')
 
   await chooseMode(page, 'Cricket')
   await replaceBotWithGuest(page, 'Gast')

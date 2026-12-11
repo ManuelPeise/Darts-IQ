@@ -67,14 +67,13 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-6">
         <Segmented<AreaFilter>
-          className="lg:w-[24rem]"
+          className="lg:w-[20rem]"
           label="Bereich"
           value={area}
           onChange={setArea}
           options={[
             { value: 'all', label: 'Alle' },
-            { value: 'Local', label: 'Lokal' },
-            { value: 'Online', label: 'Online' },
+            { value: 'Match', label: 'Spielen' },
             { value: 'Training', label: 'Training' },
           ]}
         />

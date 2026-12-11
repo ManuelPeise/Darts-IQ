@@ -20,9 +20,10 @@ namespace Data.Database.Repositories
 
         public async Task<IReadOnlyList<GameEntity>> GetActiveOnlineForUserAsync(long userId, CancellationToken ct = default)
             => await DbSet
-                .Where(g => g.Kind == GameKindEnum.Online
+                .Where(g => g.Kind == GameKindEnum.Match
                             && g.Status == GameStatusEnum.InProgress
-                            && g.Participants.Any(p => p.UserId == userId))
+                            && g.Participants.Any(p => p.UserId == userId)
+                            && g.Participants.Count(p => p.UserId != null) > 1)
                 .Include(g => g.Participants).ThenInclude(p => p.User)
                 .Include(g => g.Darts)
                 .OrderByDescending(g => g.CreatedAt)

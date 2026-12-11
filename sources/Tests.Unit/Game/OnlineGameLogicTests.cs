@@ -12,7 +12,7 @@ using Tests.Unit.TestHelpers;
 
 namespace Tests.Unit.Game
 {
-    /// <summary>Regeln für Online-Spiele: jeder nur seine eigenen Darts, Aufgeben.</summary>
+    /// <summary>Spiele mit mehreren Spielern mit Konto: jeder nur seine eigenen Darts, Aufgeben, Zeitüberschreitung.</summary>
     public class OnlineGameLogicTests
     {
         private const long HostId = 1;
@@ -34,7 +34,7 @@ namespace Tests.Unit.Game
             _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), Substitute.For<IBotPlayer>(), new X01StatsCalculator(), Notifier, Presence, Time);
         }
 
-        private GameEntity GivenGame(GameKindEnum kind = GameKindEnum.Online)
+        private GameEntity GivenGame(GameKindEnum kind = GameKindEnum.Match)
         {
             var game = new GameEntity
             {
@@ -47,6 +47,18 @@ namespace Tests.Unit.Game
             game.Participants.Add(new GameParticipantEntity { Id = HostParticipant, Order = 0, Type = ParticipantTypeEnum.User, UserId = HostId, User = TestUsers.Create(id: HostId) });
             game.Participants.Add(new GameParticipantEntity { Id = GuestParticipant, Order = 1, Type = ParticipantTypeEnum.User, UserId = GuestId, User = TestUsers.Create(id: GuestId) });
             _uow.Games.GetWithDetailsAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+            return game;
+        }
+
+        /// <summary>Host (Konto) gegen einen Gast – der Host gibt die Darts des Gasts ein.</summary>
+        private GameEntity GivenGameWithGuestOpponent()
+        {
+            var game = GivenGame();
+            var guest = game.Participants.Single(p => p.Id == GuestParticipant);
+            guest.Type = ParticipantTypeEnum.Guest;
+            guest.UserId = null;
+            guest.User = null;
+            guest.GuestName = "Tom";
             return game;
         }
 
@@ -87,13 +99,28 @@ namespace Tests.Unit.Game
         }
 
         [Fact]
-        public async Task Throw_LocalGame_StillOnlyCreator()
+        public async Task Throw_GuestDarts_OnlyCreatorMayEnter()
         {
-            var game = GivenGame(GameKindEnum.Local);
+            var game = GivenGameWithGuestOpponent();
+            await Throw(game, HostId, HostParticipant);
+            await Throw(game, HostId, HostParticipant);
+            await Throw(game, HostId, HostParticipant);
 
-            var ex = await Assert.ThrowsAsync<GameException>(() => Throw(game, GuestId, GuestParticipant));
+            var byCreator = await Throw(game, HostId, GuestParticipant, "S1");
+            var stranger = await Assert.ThrowsAsync<GameException>(() => Throw(game, GuestId, GuestParticipant));
 
-            Assert.Equal(GameErrorTypeEnum.GameNotFound, ex.ErrorType);
+            Assert.Equal(ThrowStatusEnum.Accepted, byCreator.Status);
+            Assert.Equal(GameErrorTypeEnum.GameNotFound, stranger.ErrorType); // kein Teilnehmer → Spiel nicht sichtbar
+        }
+
+        [Fact]
+        public async Task BotThrow_ByNonCreator_ThrowsNotAllowed()
+        {
+            GivenGame();
+
+            var ex = await Assert.ThrowsAsync<GameException>(() => _sut.BotThrowAsync(GuestId, GameId, new VersionRequest { ExpectedVersion = 0 }));
+
+            Assert.Equal(GameErrorTypeEnum.NotAllowed, ex.ErrorType);
         }
 
         [Fact]
@@ -184,9 +211,9 @@ namespace Tests.Unit.Game
         }
 
         [Fact]
-        public async Task Forfeit_LocalGame_ThrowsNotAllowed()
+        public async Task Forfeit_AgainstGuest_ThrowsNotAllowed()
         {
-            GivenGame(GameKindEnum.Local);
+            GivenGameWithGuestOpponent();
 
             var ex = await Assert.ThrowsAsync<GameException>(() => _sut.ForfeitAsync(HostId, GameId));
 
@@ -221,7 +248,7 @@ namespace Tests.Unit.Game
             await _sut.CreateOnlineGameAsync(new OnlineGameSetup(HostId, GameModeEnum.Cricket, null, new CricketSettingsDto { LegsToWin = 3 }, [HostId, GuestId], 1));
 
             Assert.NotNull(added);
-            Assert.Equal(GameKindEnum.Online, added!.Kind);
+            Assert.Equal(GameKindEnum.Match, added!.Kind);
             Assert.Equal(1, added.StartingParticipantIndex);
             Assert.Equal(new long?[] { HostId, GuestId }, added.Participants.OrderBy(p => p.Order).Select(p => p.UserId));
         }

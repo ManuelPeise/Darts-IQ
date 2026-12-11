@@ -80,7 +80,7 @@ namespace Logic.Game
             var userIds = new HashSet<long>();
             for (var order = 0; order < request.Participants.Count; order++)
             {
-                game.Participants.Add(await BuildParticipantAsync(request.Participants[order], order, userIds, ct));
+                game.Participants.Add(await BuildParticipantAsync(request.Participants[order], order, userId, userIds, ct));
             }
 
             await _unitOfWork.Games.AddAsync(game, ct);
@@ -93,13 +93,13 @@ namespace Logic.Game
         public static GameKindEnum KindFor(GameModeEnum mode) => mode switch
         {
             GameModeEnum.AroundTheClock or GameModeEnum.Bobs27 or GameModeEnum.SegmentTraining => GameKindEnum.Training,
-            _ => GameKindEnum.Local
+            _ => GameKindEnum.Match
         };
 
         /// <summary>Welche Modi in welchem Bereich (an einem Gerät) gespielt werden können.</summary>
         public static bool IsAllowed(GameKindEnum kind, GameModeEnum mode) => kind switch
         {
-            GameKindEnum.Local => mode is GameModeEnum.X01 or GameModeEnum.Cricket or GameModeEnum.AroundTheClock,
+            GameKindEnum.Match => mode is GameModeEnum.X01 or GameModeEnum.Cricket or GameModeEnum.AroundTheClock,
             GameKindEnum.Training => mode is GameModeEnum.X01 or GameModeEnum.AroundTheClock or GameModeEnum.Bobs27 or GameModeEnum.SegmentTraining,
             _ => false
         };
@@ -107,12 +107,6 @@ namespace Logic.Game
         private static GameKindEnum ResolveKind(GameKindEnum? requested, GameModeEnum mode)
         {
             var kind = requested ?? KindFor(mode);
-
-            if (kind == GameKindEnum.Online)
-            {
-                throw Invalid("Online-Spiele werden über den Online-Bereich ausgeschrieben.");
-            }
-
             return IsAllowed(kind, mode) ? kind : throw Invalid($"{mode} ist im Bereich {kind} nicht verfügbar.");
         }
 
@@ -120,7 +114,7 @@ namespace Logic.Game
 
         public async Task<GameStateDto> GetStateAsync(long userId, long gameId, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, requireOwner: false, ct);
+            var game = await LoadAsync(userId, gameId, ct);
             return ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
         }
 
@@ -153,13 +147,12 @@ namespace Logic.Game
 
         public async Task<ThrowResponseDto> ThrowAsync(long userId, long gameId, ThrowRequest request, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            var game = await LoadAsync(userId, gameId, ct);
             EnsureNotEndedEarly(game);
 
-            // Online: jeder gibt nur seine eigenen Darts ein.
-            if (game.Kind == GameKindEnum.Online
-                && game.Participants.FirstOrDefault(p => p.Id == request.ParticipantId) is { } participant
-                && participant.UserId != userId)
+            // Jeder gibt nur seine eigenen Darts ein (Gäste/Bots: der Ersteller).
+            if (game.Participants.FirstOrDefault(p => p.Id == request.ParticipantId) is { } participant
+                && !MayEnterFor(game, participant, userId))
             {
                 throw new GameException(GameErrorTypeEnum.NotAllowed, "Du kannst nur deine eigenen Darts eingeben.");
             }
@@ -171,38 +164,38 @@ namespace Logic.Game
 
         public async Task<ThrowResponseDto> UndoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            var game = await LoadAsync(userId, gameId, ct);
             EnsureNotEndedEarly(game);
 
-            // Online: nur den eigenen zuletzt geworfenen Dart zurücknehmen.
-            if (game.Kind == GameKindEnum.Online)
-            {
-                var last = game.Darts.Where(d => d.RevokedAtVersion == null).MaxBy(d => d.Sequence);
-                EnsureOwnDart(game, last?.ParticipantId, userId);
-            }
+            // Nur den eigenen zuletzt geworfenen Dart zurücknehmen.
+            var last = game.Darts.Where(d => d.RevokedAtVersion == null).MaxBy(d => d.Sequence);
+            EnsureOwnDart(game, last?.ParticipantId, userId);
 
             return await ApplyAsync(game, userId, (setup, log) => _engine.Undo(setup, log, new UndoCommand(request.ExpectedVersion)), ct);
         }
 
         public async Task<ThrowResponseDto> RedoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            var game = await LoadAsync(userId, gameId, ct);
             EnsureNotEndedEarly(game);
 
-            // Online: nur den eigenen zuletzt zurückgenommenen Dart wiederherstellen.
-            if (game.Kind == GameKindEnum.Online)
-            {
-                var lastUndone = game.Darts.Where(d => d.RevokedAtVersion != null).MaxBy(d => d.RevokedAtVersion);
-                EnsureOwnDart(game, lastUndone?.ParticipantId, userId);
-            }
+            // Nur den eigenen zuletzt zurückgenommenen Dart wiederherstellen.
+            var lastUndone = game.Darts.Where(d => d.RevokedAtVersion != null).MaxBy(d => d.RevokedAtVersion);
+            EnsureOwnDart(game, lastUndone?.ParticipantId, userId);
 
             return await ApplyAsync(game, userId, (setup, log) => _engine.Redo(setup, log, new RedoCommand(request.ExpectedVersion)), ct);
         }
 
         public async Task<ThrowResponseDto> BotThrowAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, requireOwner: true, ct);
+            var game = await LoadAsync(userId, gameId, ct);
             EnsureNotEndedEarly(game);
+
+            // Bots gehören zum Spiel des Erstellers – nur er lässt sie werfen.
+            if (game.CreatedByUserId != userId)
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed, "Nur der Ersteller lässt den Bot werfen.");
+            }
 
             return await ApplyAsync(game, userId, (setup, log) =>
             {
@@ -224,17 +217,11 @@ namespace Logic.Game
             }, ct);
         }
 
-        // ------------------------------------------------------------------ Online
+        // ------------------------------------------------------------------ Mitspieler mit Konto
 
         public async Task<GameStateDto> ForfeitAsync(long userId, long gameId, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, requireOwner: false, ct);
-
-            if (game.Kind != GameKindEnum.Online)
-            {
-                throw new GameException(GameErrorTypeEnum.NotAllowed, "Aufgeben gibt es nur bei Online-Spielen.");
-            }
-
+            var game = await LoadAsync(userId, gameId, ct);
             EnsureNotEndedEarly(game);
             var state = _engine.Replay(BuildSetup(game), BuildLog(game));
             if (state.IsFinished)
@@ -242,22 +229,20 @@ namespace Logic.Game
                 throw new GameException(GameErrorTypeEnum.GameOver, "Das Spiel ist bereits beendet.");
             }
 
-            var me = game.Participants.First(p => p.UserId == userId);
-            var opponent = game.Participants.FirstOrDefault(p => p.Id != me.Id)
-                           ?? throw new GameException(GameErrorTypeEnum.NotAllowed, "Kein Gegner vorhanden.");
+            // Aufgeben nur im Duell gegen einen anderen Spieler mit Konto (gegen Gäste/Bots einfach abbrechen).
+            var me = game.Participants.FirstOrDefault(p => p.UserId == userId);
+            var opponent = game.Participants.Count == 2 ? game.Participants.FirstOrDefault(p => p != me) : null;
+            if (me == null || opponent?.Type != ParticipantTypeEnum.User)
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed, "Aufgeben gibt es nur im Duell gegen einen Mitspieler mit Konto.");
+            }
 
             return await EndEarlyAsync(game, GameEndReasonEnum.Forfeit, opponent.Id, ct);
         }
 
         public async Task<GameStateDto> ClaimTimeoutWinAsync(long userId, long gameId, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, requireOwner: false, ct);
-
-            if (game.Kind != GameKindEnum.Online)
-            {
-                throw new GameException(GameErrorTypeEnum.NotAllowed, "Nur bei Online-Spielen möglich.");
-            }
-
+            var game = await LoadAsync(userId, gameId, ct);
             EnsureNotEndedEarly(game);
             var state = _engine.Replay(BuildSetup(game), BuildLog(game));
             if (state.IsFinished)
@@ -265,7 +250,8 @@ namespace Logic.Game
                 throw new GameException(GameErrorTypeEnum.GameOver, "Das Spiel ist bereits beendet.");
             }
 
-            var me = game.Participants.First(p => p.UserId == userId);
+            var me = game.Participants.FirstOrDefault(p => p.UserId == userId)
+                     ?? throw new GameException(GameErrorTypeEnum.NotAllowed, "Du spielst in diesem Spiel nicht mit.");
             var atTurn = game.Participants.FirstOrDefault(p => p.Id == state.CurrentParticipantId);
 
             if (atTurn == null || atTurn.Id == me.Id || atTurn.UserId is not { } opponentUserId)
@@ -314,9 +300,10 @@ namespace Logic.Game
             {
                 await _notifier.GameChangedAsync(dto, ct);
 
-                if (game.Kind == GameKindEnum.Online)
+                // Mehrere Spieler mit Konto: deren Übersicht ("Du bist am Zug") aktualisieren.
+                var userIds = game.Participants.Where(p => p.UserId != null).Select(p => p.UserId!.Value).ToList();
+                if (userIds.Count > 1)
                 {
-                    var userIds = game.Participants.Where(p => p.UserId != null).Select(p => p.UserId!.Value).ToList();
                     await _notifier.OnlineChangedAsync(userIds, gameId: game.Id, ct: ct);
                 }
             }
@@ -351,7 +338,7 @@ namespace Logic.Game
             var game = new GameEntity
             {
                 Mode = setup.Mode,
-                Kind = GameKindEnum.Online,
+                Kind = GameKindEnum.Match,
                 Status = GameStatusEnum.InProgress,
                 SettingsJson = GameSettingsSerializer.Serialize(settings),
                 StartingParticipantIndex = Math.Clamp(setup.StartingParticipantIndex, 0, setup.UserIdsInOrder.Count - 1),
@@ -383,10 +370,19 @@ namespace Logic.Game
             }
         }
 
+        /// <summary>
+        /// Wer darf für einen Teilnehmer Darts eingeben? Spieler mit Konto nur selbst; Gäste und Bots der Ersteller
+        /// (später zusätzlich: Eingabegerät mit aktiver Sitzung, siehe docs/play-concept.md).
+        /// </summary>
+        public static bool MayEnterFor(GameEntity game, GameParticipantEntity participant, long userId)
+            => participant.Type == ParticipantTypeEnum.User
+                ? participant.UserId == userId
+                : game.CreatedByUserId == userId;
+
         private static void EnsureOwnDart(GameEntity game, long? participantId, long userId)
         {
             var participant = game.Participants.FirstOrDefault(p => p.Id == participantId);
-            if (participant != null && participant.UserId != userId)
+            if (participant != null && !MayEnterFor(game, participant, userId))
             {
                 throw new GameException(GameErrorTypeEnum.NotAllowed, "Du kannst nur deine eigenen Darts zurücknehmen.");
             }
@@ -512,15 +508,13 @@ namespace Logic.Game
 
         // ------------------------------------------------------------------ Hilfen
 
-        private async Task<GameEntity> LoadAsync(long userId, long gameId, bool requireOwner, CancellationToken ct)
+        /// <summary>Ersteller und teilnehmende Benutzer sehen das Spiel; wer welche Darts eingibt, prüft <see cref="MayEnterFor"/>.</summary>
+        private async Task<GameEntity> LoadAsync(long userId, long gameId, CancellationToken ct)
         {
             var game = await _unitOfWork.Games.GetWithDetailsAsync(gameId, ct);
 
-            // Lokal bedient der Ersteller das Gerät; online darf jeder teilnehmende Benutzer handeln.
-            var isParticipant = game != null && game.Participants.Any(p => p.UserId == userId);
             var allowed = game != null
-                          && (game.CreatedByUserId == userId
-                              || (isParticipant && (!requireOwner || game.Kind == GameKindEnum.Online)));
+                          && (game.CreatedByUserId == userId || game.Participants.Any(p => p.UserId == userId));
 
             // 404 statt 403: fremde Spiele werden nicht verraten.
             return allowed ? game! : throw new GameException(GameErrorTypeEnum.GameNotFound, "Spiel nicht gefunden.");
@@ -548,7 +542,7 @@ namespace Logic.Game
             return errors.Count == 0 ? settings : throw Invalid(string.Join(" ", errors));
         }
 
-        private async Task<GameParticipantEntity> BuildParticipantAsync(CreateParticipantRequest request, int order, HashSet<long> userIds, CancellationToken ct)
+        private async Task<GameParticipantEntity> BuildParticipantAsync(CreateParticipantRequest request, int order, long creatorUserId, HashSet<long> userIds, CancellationToken ct)
         {
             switch (request.Type)
             {
@@ -560,10 +554,13 @@ namespace Logic.Game
                         throw Invalid("Benutzername fehlt.");
                     }
 
+                    // Nur man selbst: Mitspieler mit Konto geben ihre Darts selbst ein und kommen per Einladung/Lobby
+                    // (später per Eingabegerät) dazu. Gleiche Meldung für "gibt es nicht" und "ist jemand anderes",
+                    // damit sich keine Benutzernamen ausprobieren lassen.
                     var user = await _unitOfWork.Users.GetByUsernameAsync(username, ct);
-                    if (user == null || !user.IsActive || !user.IsActivated)
+                    if (user == null || user.Id != creatorUserId)
                     {
-                        throw new GameException(GameErrorTypeEnum.ParticipantNotFound, $"Spieler \"{username}\" wurde nicht gefunden.");
+                        throw Invalid("Mitspieler mit Konto lädst du ein – hier kannst du nur dich selbst, Gäste und Bots eintragen.");
                     }
 
                     if (!userIds.Add(user.Id))

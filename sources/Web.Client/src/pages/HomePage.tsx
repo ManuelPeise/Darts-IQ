@@ -16,7 +16,7 @@ export function HomePage() {
         <h1 className="font-display text-3xl font-bold tracking-tight lg:text-4xl">Was spielst du heute?</h1>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3 md:gap-4">
+      <div className="grid gap-3 md:grid-cols-2 md:gap-4">
         {AREA_ORDER.map((kind) => {
           const area = AREAS[kind]
           const Icon = area.icon

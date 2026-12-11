@@ -13,6 +13,8 @@ Stand: Abstimmung vom 09.12.2026. Ergänzt `darts-core-plan.md` (Engine, Modi, S
 
 ## Bereiche in der UI
 
+> **Überholt** durch `play-concept.md`: Lokal und Online sind zum Bereich **Spielen** zusammengeführt; es gibt nur noch Spielen und Training.
+
 Die App trennt klar zwischen drei Bereichen. Jeder hat einen eigenen Eintrag in der App-Bar, eine eigene Startseite und eine eigene Liste „Letzte Spiele“.
 
 | Bereich | Route | Inhalt | Modi | Gegner |

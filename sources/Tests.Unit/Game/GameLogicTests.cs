@@ -51,7 +51,7 @@ namespace Tests.Unit.Game
                 SettingsJson = GameSettingsSerializer.Serialize(new X01Settings { StartScore = 301, OutMode = outMode, LegsToWin = 3 }),
                 CreatedByUserId = OwnerId
             };
-            game.Participants.Add(new GameParticipantEntity { Id = UserParticipant, Order = 0, Type = ParticipantTypeEnum.User, UserId = 5, User = TestUsers.Create(id: 5) });
+            game.Participants.Add(new GameParticipantEntity { Id = UserParticipant, Order = 0, Type = ParticipantTypeEnum.User, UserId = OwnerId, User = TestUsers.Create(id: OwnerId) });
             game.Participants.Add(new GameParticipantEntity { Id = GuestParticipant, Order = 1, Type = ParticipantTypeEnum.Guest, GuestName = "Gast" });
             if (withBot)
             {
@@ -97,7 +97,8 @@ namespace Tests.Unit.Game
         [Fact]
         public async Task Create_WithUserGuestAndBot_ReturnsInitialState()
         {
-            _uow.Users.GetByUsernameAsync("max", Arg.Any<CancellationToken>()).Returns(TestUsers.Create(id: 5));
+            // "max" ist der Ersteller selbst – andere Mitglieder kommen per Einladung dazu.
+            _uow.Users.GetByUsernameAsync("max", Arg.Any<CancellationToken>()).Returns(TestUsers.Create(id: OwnerId));
             GameEntity? added = null;
             await _uow.Games.AddAsync(Arg.Do<GameEntity>(g =>
             {
@@ -120,13 +121,13 @@ namespace Tests.Unit.Game
             Assert.Equal(0, dto.Version);
             Assert.Equal(10, dto.CurrentParticipantId);
             Assert.Equal(GameStatusEnum.InProgress, dto.Status);
-            Assert.Equal(GameKindEnum.Local, added.Kind);
-            Assert.Equal(GameKindEnum.Local, dto.Kind);
+            Assert.Equal(GameKindEnum.Match, added.Kind);
+            Assert.Equal(GameKindEnum.Match, dto.Kind);
         }
 
         [Theory]
-        [InlineData(GameModeEnum.X01, GameKindEnum.Local)]
-        [InlineData(GameModeEnum.Cricket, GameKindEnum.Local)]
+        [InlineData(GameModeEnum.X01, GameKindEnum.Match)]
+        [InlineData(GameModeEnum.Cricket, GameKindEnum.Match)]
         [InlineData(GameModeEnum.AroundTheClock, GameKindEnum.Training)]
         [InlineData(GameModeEnum.Bobs27, GameKindEnum.Training)]
         [InlineData(GameModeEnum.SegmentTraining, GameKindEnum.Training)]
@@ -135,11 +136,10 @@ namespace Tests.Unit.Game
 
         [Theory]
         [InlineData(GameKindEnum.Training, GameModeEnum.X01, true)]
-        [InlineData(GameKindEnum.Local, GameModeEnum.AroundTheClock, true)]
-        [InlineData(GameKindEnum.Local, GameModeEnum.Bobs27, false)]
-        [InlineData(GameKindEnum.Local, GameModeEnum.SegmentTraining, false)]
+        [InlineData(GameKindEnum.Match, GameModeEnum.AroundTheClock, true)]
+        [InlineData(GameKindEnum.Match, GameModeEnum.Bobs27, false)]
+        [InlineData(GameKindEnum.Match, GameModeEnum.SegmentTraining, false)]
         [InlineData(GameKindEnum.Training, GameModeEnum.Cricket, false)]
-        [InlineData(GameKindEnum.Online, GameModeEnum.X01, false)]
         public void IsAllowed_ModesPerArea(GameKindEnum kind, GameModeEnum mode, bool expected)
             => Assert.Equal(expected, GameLogic.IsAllowed(kind, mode));
 
@@ -166,32 +166,30 @@ namespace Tests.Unit.Game
         }
 
         [Fact]
-        public async Task Create_OnlineOrDisallowedKind_ThrowsInvalidSetup()
+        public async Task Create_DisallowedKind_ThrowsInvalidSetup()
         {
-            var online = Request(Guest("Tom"));
-            online.Kind = GameKindEnum.Online;
             var cricketTraining = Request(Guest("Tom"));
             cricketTraining.Mode = GameModeEnum.Cricket;
             cricketTraining.Cricket = new CricketSettingsDto { LegsToWin = 3 };
             cricketTraining.Kind = GameKindEnum.Training;
 
-            var a = await Assert.ThrowsAsync<GameException>(() => _sut.CreateGameAsync(OwnerId, online));
-            var b = await Assert.ThrowsAsync<GameException>(() => _sut.CreateGameAsync(OwnerId, cricketTraining));
+            var ex = await Assert.ThrowsAsync<GameException>(() => _sut.CreateGameAsync(OwnerId, cricketTraining));
 
-            Assert.Equal(GameErrorTypeEnum.InvalidSetup, a.ErrorType);
-            Assert.Equal(GameErrorTypeEnum.InvalidSetup, b.ErrorType);
+            Assert.Equal(GameErrorTypeEnum.InvalidSetup, ex.ErrorType);
         }
 
         [Fact]
-        public async Task Create_UnknownOrInactiveUser_ThrowsParticipantNotFound()
+        public async Task Create_OtherOrUnknownMember_IsRejectedWithSameMessage()
         {
-            _uow.Users.GetByUsernameAsync("locked", Arg.Any<CancellationToken>()).Returns(TestUsers.Create(id: 6, active: false));
+            _uow.Users.GetByUsernameAsync("anna", Arg.Any<CancellationToken>()).Returns(TestUsers.Create(id: 6));
 
             var unknown = await Assert.ThrowsAsync<GameException>(() => _sut.CreateGameAsync(OwnerId, Request(User("nobody"))));
-            var locked = await Assert.ThrowsAsync<GameException>(() => _sut.CreateGameAsync(OwnerId, Request(User("locked"))));
+            var other = await Assert.ThrowsAsync<GameException>(() => _sut.CreateGameAsync(OwnerId, Request(User("anna"))));
 
-            Assert.Equal(GameErrorTypeEnum.ParticipantNotFound, unknown.ErrorType);
-            Assert.Equal(GameErrorTypeEnum.ParticipantNotFound, locked.ErrorType);
+            // Mitglieder kommen per Einladung dazu; gleiche Meldung → keine Benutzernamen ausprobierbar.
+            Assert.Equal(GameErrorTypeEnum.InvalidSetup, unknown.ErrorType);
+            Assert.Equal(GameErrorTypeEnum.InvalidSetup, other.ErrorType);
+            Assert.Equal(unknown.Message, other.Message);
         }
 
         [Fact]
@@ -335,7 +333,7 @@ namespace Tests.Unit.Game
             await ThrowsAsync(game, UserParticipant, "T20 T20 S1");     // 301 Straight-Out -> Leg gewonnen
 
             var stats = Assert.Single(_storedStats);
-            Assert.Equal((UserParticipant, 5L, 1, true), (stats.ParticipantId, stats.UserId, stats.LegNumber, stats.Won));
+            Assert.Equal((UserParticipant, OwnerId, 1, true), (stats.ParticipantId, stats.UserId, stats.LegNumber, stats.Won));
             Assert.Equal(301, stats.PointsScored);
             Assert.Equal(1, stats.Count180);
             Assert.Equal(121, stats.CheckoutScore);

@@ -5,7 +5,7 @@ import { createActivatedUser, signIn } from './support/users'
 test('X01 301 Straight Out gegen einen Gast bis zum Sieg, inkl. Rückgängig', async ({ page, request }) => {
   const user = await createActivatedUser(request, 'x01')
   await signIn(page, user)
-  await page.goto('/local')
+  await page.goto('/play')
 
   await chooseMode(page, 'X01')
   await page.getByRole('radiogroup', { name: 'Startpunkte' }).getByRole('radio', { name: '301', exact: true }).click()
@@ -45,7 +45,7 @@ test('X01 301 Straight Out gegen einen Gast bis zum Sieg, inkl. Rückgängig', a
 test('Bot-Spiel: der Bot wirft selbstständig', async ({ page, request }) => {
   const user = await createActivatedUser(request, 'bot')
   await signIn(page, user)
-  await page.goto('/local')
+  await page.goto('/play')
   await chooseMode(page, 'X01')
   await page.getByRole('button', { name: 'X01 starten' }).click()
 
