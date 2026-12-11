@@ -637,7 +637,7 @@ namespace Logic.Game
                             : "Mitspieler mit Konto lädst du ein – hier kannst du nur dich selbst, Gäste und Bots eintragen.");
                     }
 
-                    if (!userIds.Add(user.Id))
+                    if (!userIds.Add(user!.Id))
                     {
                         throw Invalid($"Spieler \"{username}\" ist doppelt eingetragen.");
                     }
