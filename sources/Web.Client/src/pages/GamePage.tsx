@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, Flag, Keyboard, Target, WifiOff } from 'lucide-react'
+import { ChevronLeft, Flag, Keyboard, Target, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { gameApi } from '@/api/game'
 import type { GameStateDto, ThrowRejectReason, ThrowResponseDto } from '@/api/types'
 import { BoardInput } from '@/components/game/BoardInput'
@@ -20,6 +20,7 @@ import { useDevice } from '@/auth/useDevice'
 import { useGamePresence } from '@/live/useGamePresence'
 import { useLiveStatus } from '@/live/useLiveStatus'
 import { newId } from '@/lib/utils'
+import { callerSupported, useCaller } from '@/components/game/useCaller'
 
 const BOT_DELAY_MS = 700
 const INPUT_KEY = 'darts-iq.input'
@@ -122,6 +123,9 @@ export function GamePage() {
     return () => window.clearTimeout(botTimer.current)
   }, [botVersion, gameId])
 
+  // Caller nur am Board (Eingabegerät): sagt Aufnahmen, Rest und Leg-/Spielgewinn an.
+  const caller = useCaller(state, !!deviceId)
+
   if (game.isLoading) return <Centered>Lädt …</Centered>
   if (game.error || !state) return <Centered>Spiel nicht gefunden.</Centered>
 
@@ -216,6 +220,12 @@ export function GamePage() {
             {isDuelVsMember && (
               <Button variant="outline" size="icon" aria-label="Aufgeben" onClick={() => setConfirmForfeit(true)}>
                 <Flag />
+              </Button>
+            )}
+            {deviceId && callerSupported && (
+              <Button variant="outline" size="icon" onClick={caller.toggle} aria-pressed={caller.enabled}
+                aria-label={caller.enabled ? 'Caller ausschalten' : 'Caller einschalten'}>
+                {caller.enabled ? <Volume2 /> : <VolumeX />}
               </Button>
             )}
             <Button variant="outline" size="icon" onClick={toggleInput}
