@@ -75,6 +75,8 @@ export interface CreateParticipantRequest {
   username?: string
   guestName?: string
   botLevel?: number
+  /** Bot aus dem Katalog (ersetzt botLevel) */
+  botKey?: string
 }
 
 export interface CreateGameRequest {
@@ -117,6 +119,7 @@ export interface ParticipantStateDto {
   type: ParticipantType
   userId?: number
   botLevel?: number
+  botKey?: string | null
   legsWon: number
   remaining?: number
   score?: number
@@ -404,4 +407,28 @@ export interface DeviceSessionDto {
   displayName: string | null
   startedAt: string
   lastActivityAt: string
+}
+
+// ---------------------------------------------------------------- Bots
+
+export type BotArchetype = 'Rookie' | 'Gambler' | 'Choker' | 'ComebackKing' | 'Scorer' | 'Finisher' | 'Professional' | 'Machine' | 'Custom'
+
+export interface BotDto {
+  key: string
+  name: string
+  archetype: BotArchetype
+  description: string
+  /** Vergleichbare Stärke 1–5 */
+  strengthLevel: number
+  skill: { overall: number; scoring: number; doubles: number; bull: number; checkout: number; scoringConsistency: number }
+  personality: {
+    consistency: number
+    pressureResistance: number
+    confidence: number
+    aggression: number
+    focus: number
+    resilience: number
+    clutchFactor: number
+    adaptability: number
+  }
 }

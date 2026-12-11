@@ -32,7 +32,7 @@ export async function chooseMode(page: Page, label: string) {
 
 /** Ersten Bot entfernen und einen Gast hinzufügen (Gast-Darts gibt der Test selbst ein → deterministisch). */
 export async function replaceBotWithGuest(page: Page, guestName = 'Gast') {
-  await page.getByRole('button', { name: /^Bot · Stufe \d entfernen$/ }).click()
+  await page.getByRole('button', { name: /^Bot .+ entfernen$/ }).click()
   await page.getByRole('button', { name: /Gast/ }).first().click()
   await page.getByRole('textbox', { name: /Name Gast/ }).fill(guestName)
 }

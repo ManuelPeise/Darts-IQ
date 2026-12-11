@@ -20,7 +20,17 @@ namespace Shared.Models.Entities.Game
         [MaxLength(50)]
         public string? GuestName { get; set; }
 
-        /// <summary>Stärke 1–5 bei Bots.</summary>
+        /// <summary>Stärke 1–5 bei Bots (bei Bots mit Profil die vergleichbare Stärke).</summary>
         public int? BotLevel { get; set; }
+
+        /// <summary>Schlüssel des Bots (System-Bot, z. B. "professional"); null bei alten Stufen-Bots.</summary>
+        [MaxLength(50)]
+        public string? BotKey { get; set; }
+
+        [MaxLength(50)]
+        public string? BotName { get; set; }
+
+        /// <summary>Profil-Schnappschuss beim Anlegen des Spiels (JSON, siehe BotProfileJson).</summary>
+        public string? BotProfileJson { get; set; }
     }
 }

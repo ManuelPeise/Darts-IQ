@@ -22,7 +22,7 @@ function lastCompleted(state: GameStateDto): { leg: LegDto; turn: TurnDto } | un
 
 function callName(p: ParticipantStateDto | undefined) {
   if (!p) return ''
-  return p.type === 'Bot' ? 'Bot' : p.name
+  return p.type === 'Bot' && !p.botKey ? 'Bot' : p.name
 }
 
 function callPoints(turn: TurnDto) {

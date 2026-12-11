@@ -8,6 +8,7 @@
   <Folder Name="/03 Logic/">
     <Project Path="Logic.Administration/Logic.Administration.csproj" Id="580a5119-5986-492b-8319-fb667a942ca1" />
     <Project Path="Logic.Authentication/Logic.Authentication.csproj" Id="55b708cd-d053-4e22-8676-c4ed74a53e98" />
+    <Project Path="Logic.Bots/Logic.Bots.csproj" Id="4b8e1f27-9c3a-4d6e-a5f2-8e7d1c0b9a63" />
     <Project Path="Logic.Devices/Logic.Devices.csproj" Id="7c2e9a41-5d3b-4e8f-b1a6-3f9d2c8e4b75" />
     <Project Path="Logic.Game/Logic.Game.csproj" Id="ee87c736-9185-4c82-b509-277d69f0aded" />
     <Project Path="Logic.Online/Logic.Online.csproj" Id="4b1d2f6e-8c3a-4f5e-9a71-2d6c0e8b5a13" />

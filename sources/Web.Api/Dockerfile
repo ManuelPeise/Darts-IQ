@@ -9,6 +9,7 @@ COPY Darts-IQ.slnx ./
 COPY Data.Database/Data.Database.csproj Data.Database/
 COPY Logic.Administration/Logic.Administration.csproj Logic.Administration/
 COPY Logic.Authentication/Logic.Authentication.csproj Logic.Authentication/
+COPY Logic.Bots/Logic.Bots.csproj Logic.Bots/
 COPY Logic.Devices/Logic.Devices.csproj Logic.Devices/
 COPY Logic.Game/Logic.Game.csproj Logic.Game/
 COPY Logic.Online/Logic.Online.csproj Logic.Online/

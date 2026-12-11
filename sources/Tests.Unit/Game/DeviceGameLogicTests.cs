@@ -1,4 +1,6 @@
-﻿using Logic.Game;
+﻿using Logic.Bots;
+using Shared.Interfaces.Logic.Bots;
+using Logic.Game;
 using Logic.Game.Engine;
 using Logic.Game.Settings;
 using Logic.Game.Stats;
@@ -31,7 +33,7 @@ namespace Tests.Unit.Game
 
         public DeviceGameLogicTests()
         {
-            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), Substitute.For<IBotPlayer>(), new X01StatsCalculator(),
+            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), Substitute.For<IBotPlayer>(), Substitute.For<IBotBrain>(), new SystemBotCatalog(), new X01StatsCalculator(),
                 Substitute.For<IGameNotifier>(), Substitute.For<IPresenceTracker>(), new FixedTimeProvider(Start));
             _uow.InputDevices.GetActiveSessionsAsync(DeviceId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(_ => _sessions.ToList());
         }

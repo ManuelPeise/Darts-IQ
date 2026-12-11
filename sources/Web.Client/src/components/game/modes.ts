@@ -11,7 +11,8 @@ export const MODE_INFO: Record<GameMode, { label: string; description: string }>
 export const isTrainingMode = (mode: GameMode) => mode === 'AroundTheClock' || mode === 'Bobs27' || mode === 'SegmentTraining'
 
 export function participantName(p: ParticipantStateDto) {
-  return p.type === 'Bot' ? `Bot · Stufe ${p.botLevel}` : p.name
+  // Bots mit Profil tragen ihren Namen (z. B. „The Choker“), alte Stufen-Bots „Bot · Stufe n“.
+  return p.type === 'Bot' && !p.botKey ? `Bot · Stufe ${p.botLevel}` : p.name
 }
 
 export function segmentLabel(segment: number, multiplier: number) {

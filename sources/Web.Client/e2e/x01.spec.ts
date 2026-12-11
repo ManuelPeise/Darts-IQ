@@ -53,6 +53,6 @@ test('Bot-Spiel: der Bot wirft selbstständig', async ({ page, request }) => {
 
   await darts(page, '20', '20', '20')
   // Nach meiner Aufnahme ist der Bot dran und wirft drei Darts, dann bin ich wieder am Zug.
-  await expect(page.getByText(/Letzte Aufnahme: Bot/)).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/Letzte Aufnahme: The /)).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('button', { name: '20', exact: true })).toBeEnabled()
 })

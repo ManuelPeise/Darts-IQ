@@ -55,6 +55,7 @@ namespace Shared.Models.External.Game
         public ParticipantTypeEnum Type { get; set; }
         public long? UserId { get; set; }
         public int? BotLevel { get; set; }
+        public string? BotKey { get; set; }
         public int LegsWon { get; set; }
 
         /// <summary>X01: Restpunkte im aktuellen Leg.</summary>

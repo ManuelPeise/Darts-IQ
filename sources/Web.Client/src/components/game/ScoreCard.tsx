@@ -1,6 +1,7 @@
 import type { ParticipantStateDto } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { formatAverage } from './stats'
+import { participantName } from './modes'
 
 interface ScoreCardProps {
   participant: ParticipantStateDto
@@ -11,7 +12,7 @@ interface ScoreCardProps {
 }
 
 export function ScoreCard({ participant, active, winner, average, dartsThisLeg }: ScoreCardProps) {
-  const name = participant.type === 'Bot' ? `Bot · Stufe ${participant.botLevel}` : participant.name
+  const name = participantName(participant)
   return (
     <div
       aria-current={active ? 'true' : undefined}

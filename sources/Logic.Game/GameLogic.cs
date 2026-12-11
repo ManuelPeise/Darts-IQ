@@ -2,6 +2,7 @@
 using Logic.Shared;
 using Shared.Enums;
 using Shared.Interfaces.Data;
+using Shared.Interfaces.Logic.Bots;
 using Shared.Interfaces.Logic.Game;
 using Shared.Interfaces.Services;
 using Shared.Models.Entities.Game;
@@ -10,6 +11,7 @@ using Shared.Models.Internal.Device;
 using Shared.Models.External;
 using Shared.Models.External.Game;
 using Shared.Models.Internal;
+using Shared.Models.Internal.Bot;
 using Shared.Models.Internal.Game;
 
 namespace Logic.Game
@@ -25,6 +27,8 @@ namespace Logic.Game
         private readonly IUnitOfWork _unitOfWork;
         private readonly IThrowEngine _engine;
         private readonly IBotPlayer _bot;
+        private readonly IBotBrain _brain;
+        private readonly IBotCatalog _bots;
         private readonly IGameStatsCalculator _stats;
         private readonly IGameNotifier _notifier;
         private readonly IPresenceTracker _presence;
@@ -37,6 +41,8 @@ namespace Logic.Game
             IUnitOfWork unitOfWork,
             IThrowEngine engine,
             IBotPlayer bot,
+            IBotBrain brain,
+            IBotCatalog bots,
             IGameStatsCalculator stats,
             IGameNotifier notifier,
             IPresenceTracker presence,
@@ -45,6 +51,8 @@ namespace Logic.Game
             _unitOfWork = unitOfWork;
             _engine = engine;
             _bot = bot;
+            _brain = brain;
+            _bots = bots;
             _stats = stats;
             _notifier = notifier;
             _presence = presence;
@@ -238,8 +246,11 @@ namespace Logic.Game
                     throw new GameException(GameErrorTypeEnum.NotBotTurn, "Es ist kein Bot am Zug.");
                 }
 
-                var target = _bot.ChooseTarget(state, index);
-                var dart = _bot.Throw(target, participants[index].BotLevel ?? 3);
+                // Bots mit Profil denken über das Bot-Gehirn, alte Stufen-Bots unverändert über den SimpleBot.
+                var participant = participants[index];
+                var dart = BotProfileJson.Deserialize(participant.BotProfileJson) is { } profile
+                    ? _brain.NextDart(new BotContext(state, index, profile, BotSeed(game.Id, state.LastActiveSequence, participant.Id)))
+                    : _bot.Throw(_bot.ChooseTarget(state, index), participant.BotLevel ?? 3);
 
                 // Neue ThrowId je Anfrage: Wiederholungen scheitern an der Version (Conflict) – der Bot wirft nie doppelt.
                 var command = new ThrowCommand(Guid.NewGuid(), participants[index].Id, request.ExpectedVersion, dart.Segment, dart.Multiplier);
@@ -654,12 +665,42 @@ namespace Logic.Game
                 }
 
                 case ParticipantTypeEnum.Bot:
+                    if (!string.IsNullOrWhiteSpace(request.BotKey))
+                    {
+                        var profile = _bots.Find(request.BotKey.Trim()) ?? throw Invalid("Diesen Bot gibt es nicht.");
+                        return new GameParticipantEntity
+                        {
+                            Order = order,
+                            Type = ParticipantTypeEnum.Bot,
+                            BotKey = profile.Key,
+                            BotName = profile.Name,
+                            BotLevel = profile.StrengthLevel,
+                            BotProfileJson = BotProfileJson.Serialize(profile)
+                        };
+                    }
+
                     return request.BotLevel is >= 1 and <= 5
                         ? new GameParticipantEntity { Order = order, Type = ParticipantTypeEnum.Bot, BotLevel = request.BotLevel }
-                        : throw Invalid("Bot-Stärke muss zwischen 1 und 5 liegen.");
+                        : throw Invalid("Bitte einen Bot auswählen.");
 
                 default:
                     throw Invalid("Ungültiger Teilnehmertyp.");
+            }
+        }
+
+        /// <summary>Reproduzierbarer Zufall je Bot-Wurf: gleiches Spiel, gleiche Position, gleicher Teilnehmer → gleicher Seed.</summary>
+        /// <remarks>Bewusst nicht HashCode.Combine – das ist pro Prozess zufällig.</remarks>
+        internal static int BotSeed(long gameId, long sequence, long participantId)
+        {
+            unchecked
+            {
+                var h = 1469598103934665603UL;
+                foreach (var v in new[] { gameId, sequence, participantId })
+                {
+                    h = (h ^ (ulong)v) * 1099511628211UL;
+                }
+
+                return (int)(h ^ (h >> 32));
             }
         }
 
@@ -686,7 +727,7 @@ namespace Logic.Game
         {
             ParticipantTypeEnum.User => participant.User?.Username ?? $"Spieler {participant.UserId}",
             ParticipantTypeEnum.Guest => participant.GuestName ?? "Gast",
-            _ => $"Bot (Stufe {participant.BotLevel})"
+            _ => participant.BotName ?? $"Bot (Stufe {participant.BotLevel})"
         };
 
         // ------------------------------------------------------------------ Mapping
@@ -758,6 +799,7 @@ namespace Logic.Game
                 Type = participant.Type,
                 UserId = participant.UserId,
                 BotLevel = participant.BotLevel,
+                BotKey = participant.BotKey,
                 LegsWon = state.LegsWon.GetValueOrDefault(participant.Id),
                 IsFinished = state.FinishedInCurrentLeg.Contains(participant.Id)
             };

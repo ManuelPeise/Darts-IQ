@@ -24,6 +24,7 @@
     <ProjectReference Include="..\Logic.Game\Logic.Game.csproj" />
     <ProjectReference Include="..\Logic.Statistics\Logic.Statistics.csproj" />
     <ProjectReference Include="..\Logic.Online\Logic.Online.csproj" />
+    <ProjectReference Include="..\Logic.Bots\Logic.Bots.csproj" />
     <ProjectReference Include="..\Logic.Devices\Logic.Devices.csproj" />
     <ProjectReference Include="..\Data.Database\Data.Database.csproj" />
     <ProjectReference Include="..\Shared.Interfaces\Shared.Interfaces.csproj" />

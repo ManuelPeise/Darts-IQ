@@ -76,7 +76,12 @@ namespace Shared.Models.External.Game
         public string? GuestName { get; set; }
 
         /// <summary>Bei Type = Bot: Stärke 1–5.</summary>
+        /// <summary>Alte Stufen-Bots (1–5). Neue Spiele wählen einen Bot über <see cref="BotKey"/>.</summary>
         [Range(1, 5)]
         public int? BotLevel { get; set; }
+
+        /// <summary>Bot aus dem Katalog, z. B. "professional".</summary>
+        [StringLength(50)]
+        public string? BotKey { get; set; }
     }
 }

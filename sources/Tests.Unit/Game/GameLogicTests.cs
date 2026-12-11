@@ -1,4 +1,6 @@
-﻿using Logic.Game;
+﻿using Logic.Bots;
+using Shared.Interfaces.Logic.Bots;
+using Logic.Game;
 using Logic.Game.Engine;
 using Logic.Game.Settings;
 using Logic.Game.Stats;
@@ -10,6 +12,7 @@ using Shared.Models.Entities.User;
 using Shared.Models.External.Game;
 using Shared.Models.Internal;
 using Shared.Models.Internal.Game;
+using Shared.Models.Internal.Bot;
 using Tests.Unit.TestHelpers;
 
 namespace Tests.Unit.Game
@@ -24,6 +27,7 @@ namespace Tests.Unit.Game
 
         private readonly FakeUnitOfWork _uow = new();
         private readonly IBotPlayer _bot = Substitute.For<IBotPlayer>();
+        private readonly IBotBrain _brain = Substitute.For<IBotBrain>();
         private static readonly IGameNotifier Notifier = Substitute.For<IGameNotifier>();
         private static readonly IPresenceTracker Presence = Substitute.For<IPresenceTracker>();
         private static readonly TimeProvider Time = TimeProvider.System;
@@ -32,7 +36,7 @@ namespace Tests.Unit.Game
 
         public GameLogicTests()
         {
-            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), _bot, new X01StatsCalculator(), Notifier, Presence, Time);
+            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), _bot, _brain, new SystemBotCatalog(), new X01StatsCalculator(), Notifier, Presence, Time);
 
             _uow.PlayerLegStats.GetByGameAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(_ => _storedStats.ToList());
             _uow.PlayerLegStats.When(r => r.AddAsync(Arg.Any<PlayerLegStatsEntity>(), Arg.Any<CancellationToken>()))
@@ -400,6 +404,64 @@ namespace Tests.Unit.Game
             Assert.Equal(281, response.State.Participants[2].Remaining);
             Assert.True(response.State.IsBotTurn);
             Assert.Equal(1, response.State.DartsInCurrentTurn);
+        }
+
+        [Fact]
+        public async Task Create_WithBotKey_StoresProfileSnapshot()
+        {
+            GameEntity? added = null;
+            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g =>
+            {
+                added = g;
+                g.Id = GameId;
+                foreach (var participant in g.Participants)
+                {
+                    participant.Id = 10 + participant.Order;
+                }
+            }), Arg.Any<CancellationToken>());
+
+            var dto = await _sut.CreateGameAsync(OwnerId, Request(Guest("Tom"), new CreateParticipantRequest { Type = ParticipantTypeEnum.Bot, BotKey = "Choker" }));
+
+            var bot = added!.Participants.Single(p => p.Type == ParticipantTypeEnum.Bot);
+            Assert.Equal(("choker", "The Choker", 3), (bot.BotKey, bot.BotName, bot.BotLevel));
+            Assert.Equal("choker", BotProfileJson.Deserialize(bot.BotProfileJson)!.Key);
+            Assert.Equal("The Choker", dto.Participants[1].Name);
+            Assert.Equal("choker", dto.Participants[1].BotKey);
+        }
+
+        [Fact]
+        public async Task Create_WithUnknownBotKey_IsInvalid()
+        {
+            var ex = await Assert.ThrowsAsync<GameException>(() =>
+                _sut.CreateGameAsync(OwnerId, Request(Guest("Tom"), new CreateParticipantRequest { Type = ParticipantTypeEnum.Bot, BotKey = "nobody" })));
+
+            Assert.Equal(GameErrorTypeEnum.InvalidSetup, ex.ErrorType);
+        }
+
+        [Fact]
+        public async Task BotThrow_WithProfile_UsesBrainInsteadOfLegacyBot()
+        {
+            var game = GivenGame(withBot: true);
+            var bot = game.Participants.Single(p => p.Id == BotParticipant);
+            bot.BotKey = "scorer";
+            bot.BotProfileJson = BotProfileJson.Serialize(new SystemBotCatalog().Find("scorer")!);
+            await ThrowsAsync(game, UserParticipant, "S1 S1 S1");
+            await ThrowsAsync(game, GuestParticipant, "S1 S1 S1");
+            _brain.NextDart(Arg.Any<BotContext>()).Returns(Dart.T(20));
+
+            var response = await _sut.BotThrowAsync(OwnerId, GameId, new VersionRequest { ExpectedVersion = game.Version });
+
+            Assert.Equal(ThrowStatusEnum.Accepted, response.Status);
+            Assert.Equal(241, response.State.Participants[2].Remaining);
+            _brain.Received(1).NextDart(Arg.Is<BotContext>(c => c.Profile.Key == "scorer" && c.ParticipantIndex == 2));
+            _bot.DidNotReceive().Throw(Arg.Any<Dart>(), Arg.Any<int>());
+        }
+
+        [Fact]
+        public void BotSeed_IsDeterministicAndDependsOnPosition()
+        {
+            Assert.Equal(GameLogic.BotSeed(1, 5, 12), GameLogic.BotSeed(1, 5, 12));
+            Assert.NotEqual(GameLogic.BotSeed(1, 5, 12), GameLogic.BotSeed(1, 6, 12));
         }
 
         [Fact]
