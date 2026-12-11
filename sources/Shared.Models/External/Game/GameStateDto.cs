@@ -10,7 +10,10 @@ namespace Shared.Models.External.Game
         public GameKindEnum Kind { get; set; }
 
         /// <summary>Ersteller: gibt die Darts von Gästen und Bots ein (Spieler mit Konto nur ihre eigenen).</summary>
-        public long CreatedByUserId { get; set; }
+        public long? CreatedByUserId { get; set; }
+
+        /// <summary>Am Eingabegerät angelegt: das Gerät gibt Gäste, Bots und verbundene Spieler ein.</summary>
+        public long? CreatedByDeviceId { get; set; }
 
         /// <summary>Regulär oder vorzeitig (Aufgabe, Zeitüberschreitung) beendet.</summary>
         public GameEndReasonEnum EndReason { get; set; }

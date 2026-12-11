@@ -15,6 +15,7 @@ namespace Shared.Interfaces.Data
         IStatisticsRepository Statistics { get; }
         IOnlineMatchRepository OnlineMatches { get; }
         IGameInvitationRepository GameInvitations { get; }
+        IInputDeviceRepository InputDevices { get; }
 
         /// <summary>
         /// Speichert alle Änderungen atomar und setzt die Audit-Felder.

@@ -13,5 +13,8 @@ namespace Shared.Interfaces.Services
 
         /// <summary>Online-Übersicht der Benutzer hat sich geändert (Einladung, Beitritt, Start, Zugwechsel).</summary>
         Task OnlineChangedAsync(IEnumerable<long> userIds, long? matchId = null, long? gameId = null, CancellationToken ct = default);
+
+        /// <summary>Eingabegerät: verbundene Spieler oder Status geändert (Board-Ansicht neu laden).</summary>
+        Task DeviceChangedAsync(long deviceId, CancellationToken ct = default);
     }
 }

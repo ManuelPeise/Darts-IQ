@@ -41,6 +41,32 @@ namespace Logic.Authentication
             return new AccessTokenResult(_handler.CreateToken(descriptor), expiresAt);
         }
 
+        public AccessTokenResult CreateDeviceAccessToken(long deviceId, string deviceName)
+        {
+            var now = DateTime.UtcNow;
+            var expiresAt = now.AddMinutes(_settings.AccessTokenMinutes);
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.SigningKey));
+
+            var descriptor = new SecurityTokenDescriptor
+            {
+                Issuer = _settings.Issuer,
+                Audience = _settings.Audience,
+                IssuedAt = now,
+                NotBefore = now,
+                Expires = expiresAt,
+                SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
+                Subject = new ClaimsIdentity(
+                [
+                    new Claim(AuthClaimTypes.DeviceId, deviceId.ToString()),
+                    new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+                    new Claim(JwtRegisteredClaimNames.Name, deviceName),
+                    new Claim(AuthClaimTypes.Role, AuthClaimTypes.DeviceRole)
+                ])
+            };
+
+            return new AccessTokenResult(_handler.CreateToken(descriptor), expiresAt);
+        }
+
         private static IEnumerable<Claim> BuildClaims(UserEntity user)
         {
             yield return new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString());

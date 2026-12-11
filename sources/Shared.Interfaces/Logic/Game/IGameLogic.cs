@@ -7,26 +7,33 @@ namespace Shared.Interfaces.Logic.Game
 {
     /// <summary>
     /// Spiele für die API: anlegen, Würfe erfassen (über die Throw-Engine), Undo/Redo, Bot-Würfe, Spielstand.
-    /// <paramref name="userId"/> ist der angemeldete Benutzer.
+    /// Handelnd ist ein <see cref="GameActor"/>: angemeldeter Benutzer oder Eingabegerät (Board-Modus).
+    /// Jeder gibt nur die Darts ein, die er eingeben darf (eigene; Gäste/Bots der Ersteller; Gerät für verbundene Spieler).
     /// </summary>
     public interface IGameLogic
     {
-        Task<GameStateDto> CreateGameAsync(long userId, CreateGameRequest request, CancellationToken ct = default);
+        Task<GameStateDto> CreateGameAsync(GameActor actor, CreateGameRequest request, CancellationToken ct = default);
 
-        /// <summary>Für Ersteller und teilnehmende Benutzer.</summary>
-        Task<GameStateDto> GetStateAsync(long userId, long gameId, CancellationToken ct = default);
+        /// <summary>Benutzer: Ersteller und Teilnehmer. Gerät: seine eigenen Spiele.</summary>
+        Task<GameStateDto> GetStateAsync(GameActor actor, long gameId, CancellationToken ct = default);
 
         Task<PagedResult<GameSummaryDto>> GetGamesAsync(long userId, GameListQuery query, CancellationToken ct = default);
 
-        /// <summary>Nur der Ersteller (bedient das Gerät bei lokalen Spielen).</summary>
-        Task<ThrowResponseDto> ThrowAsync(long userId, long gameId, ThrowRequest request, CancellationToken ct = default);
+        Task<ThrowResponseDto> ThrowAsync(GameActor actor, long gameId, ThrowRequest request, CancellationToken ct = default);
 
-        Task<ThrowResponseDto> UndoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default);
+        Task<ThrowResponseDto> UndoAsync(GameActor actor, long gameId, VersionRequest request, CancellationToken ct = default);
 
-        Task<ThrowResponseDto> RedoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default);
+        Task<ThrowResponseDto> RedoAsync(GameActor actor, long gameId, VersionRequest request, CancellationToken ct = default);
 
-        /// <summary>Lässt den Bot am Zug genau einen Dart werfen.</summary>
-        Task<ThrowResponseDto> BotThrowAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default);
+        /// <summary>Lässt den Bot am Zug genau einen Dart werfen (nur der Ersteller).</summary>
+        Task<ThrowResponseDto> BotThrowAsync(GameActor actor, long gameId, VersionRequest request, CancellationToken ct = default);
+
+        // Bequeme Varianten für angemeldete Benutzer.
+        Task<GameStateDto> CreateGameAsync(long userId, CreateGameRequest request, CancellationToken ct = default)
+            => CreateGameAsync(GameActor.User(userId), request, ct);
+
+        Task<GameStateDto> GetStateAsync(long userId, long gameId, CancellationToken ct = default)
+            => GetStateAsync(GameActor.User(userId), gameId, ct);
 
         /// <summary>Online: Spiel aufgeben – der Gegner gewinnt.</summary>
         Task<GameStateDto> ForfeitAsync(long userId, long gameId, CancellationToken ct = default);

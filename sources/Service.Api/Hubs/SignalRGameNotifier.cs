@@ -17,6 +17,9 @@ namespace Service.Api.Hubs
         public Task GameChangedAsync(GameStateDto state, CancellationToken ct = default)
             => _hub.Clients.Group(GameHub.GameGroup(state.GameId)).SendAsync("GameChanged", state, ct);
 
+        public Task DeviceChangedAsync(long deviceId, CancellationToken ct = default)
+            => _hub.Clients.Group(GameHub.DeviceGroup(deviceId)).SendAsync("DeviceChanged", new { deviceId }, ct);
+
         public Task OnlineChangedAsync(IEnumerable<long> userIds, long? matchId = null, long? gameId = null, CancellationToken ct = default)
         {
             var groups = userIds.Distinct().Select(GameHub.UserGroup).ToList();

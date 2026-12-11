@@ -5,6 +5,8 @@ using Shared.Interfaces.Data;
 using Shared.Interfaces.Logic.Game;
 using Shared.Interfaces.Services;
 using Shared.Models.Entities.Game;
+using Shared.Models.Entities.Device;
+using Shared.Models.Internal.Device;
 using Shared.Models.External;
 using Shared.Models.External.Game;
 using Shared.Models.Internal;
@@ -53,7 +55,13 @@ namespace Logic.Game
 
         // ------------------------------------------------------------------ Anlage
 
-        public async Task<GameStateDto> CreateGameAsync(long userId, CreateGameRequest request, CancellationToken ct = default)
+        public Task<GameStateDto> CreateGameAsync(long userId, CreateGameRequest request, CancellationToken ct = default)
+            => CreateGameAsync(GameActor.User(userId), request, ct);
+
+        /// <summary>
+        /// Benutzer: sich selbst, Gäste und Bots. Eingabegerät: verbundene Spieler (aktive Sitzung), Gäste und Bots.
+        /// </summary>
+        public async Task<GameStateDto> CreateGameAsync(GameActor actor, CreateGameRequest request, CancellationToken ct = default)
         {
             var settings = BuildSettings(request);
 
@@ -74,13 +82,16 @@ namespace Logic.Game
                 Status = GameStatusEnum.InProgress,
                 SettingsJson = GameSettingsSerializer.Serialize(settings),
                 StartingParticipantIndex = request.StartingParticipantIndex,
-                CreatedByUserId = userId
+                CreatedByUserId = actor.UserId,
+                CreatedByDeviceId = actor.DeviceId
             };
 
+            var sessions = await ActiveSessionsAsync(actor, ct);
+            var sessionUserIds = sessions.Select(s => s.UserId).ToHashSet();
             var userIds = new HashSet<long>();
             for (var order = 0; order < request.Participants.Count; order++)
             {
-                game.Participants.Add(await BuildParticipantAsync(request.Participants[order], order, userId, userIds, ct));
+                game.Participants.Add(await BuildParticipantAsync(request.Participants[order], order, actor, sessionUserIds, userIds, ct));
             }
 
             await _unitOfWork.Games.AddAsync(game, ct);
@@ -112,9 +123,12 @@ namespace Logic.Game
 
         // ------------------------------------------------------------------ Lesen
 
-        public async Task<GameStateDto> GetStateAsync(long userId, long gameId, CancellationToken ct = default)
+        public Task<GameStateDto> GetStateAsync(long userId, long gameId, CancellationToken ct = default)
+            => GetStateAsync(GameActor.User(userId), gameId, ct);
+
+        public async Task<GameStateDto> GetStateAsync(GameActor actor, long gameId, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, ct);
+            var game = await LoadAsync(actor, gameId, ct);
             return ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
         }
 
@@ -145,59 +159,75 @@ namespace Logic.Game
 
         // ------------------------------------------------------------------ Würfe
 
-        public async Task<ThrowResponseDto> ThrowAsync(long userId, long gameId, ThrowRequest request, CancellationToken ct = default)
-        {
-            var game = await LoadAsync(userId, gameId, ct);
-            EnsureNotEndedEarly(game);
+        public Task<ThrowResponseDto> ThrowAsync(long userId, long gameId, ThrowRequest request, CancellationToken ct = default)
+            => ThrowAsync(GameActor.User(userId), gameId, request, ct);
 
-            // Jeder gibt nur seine eigenen Darts ein (Gäste/Bots: der Ersteller).
+        public async Task<ThrowResponseDto> ThrowAsync(GameActor actor, long gameId, ThrowRequest request, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(actor, gameId, ct);
+            EnsureNotEndedEarly(game);
+            var sessions = await ActiveSessionsAsync(actor, ct);
+
+            // Jeder gibt nur seine eigenen Darts ein (Gäste/Bots: der Ersteller bzw. das Eingabegerät).
             if (game.Participants.FirstOrDefault(p => p.Id == request.ParticipantId) is { } participant
-                && !MayEnterFor(game, participant, userId))
+                && !MayEnterFor(game, participant, actor, sessions))
             {
                 throw new GameException(GameErrorTypeEnum.NotAllowed, "Du kannst nur deine eigenen Darts eingeben.");
             }
 
             var command = new ThrowCommand(request.ThrowId, request.ParticipantId, request.ExpectedVersion, request.Segment, request.Multiplier);
 
-            return await ApplyAsync(game, userId, (setup, log) => _engine.Submit(setup, log, command), ct);
+            return await ApplyAsync(game, actor, sessions, (setup, log) => _engine.Submit(setup, log, command), ct);
         }
 
-        public async Task<ThrowResponseDto> UndoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
+        public Task<ThrowResponseDto> UndoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
+            => UndoAsync(GameActor.User(userId), gameId, request, ct);
+
+        public async Task<ThrowResponseDto> UndoAsync(GameActor actor, long gameId, VersionRequest request, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, ct);
+            var game = await LoadAsync(actor, gameId, ct);
             EnsureNotEndedEarly(game);
+            var sessions = await ActiveSessionsAsync(actor, ct);
 
             // Nur den eigenen zuletzt geworfenen Dart zurücknehmen.
             var last = game.Darts.Where(d => d.RevokedAtVersion == null).MaxBy(d => d.Sequence);
-            EnsureOwnDart(game, last?.ParticipantId, userId);
+            EnsureOwnDart(game, last?.ParticipantId, actor, sessions);
 
-            return await ApplyAsync(game, userId, (setup, log) => _engine.Undo(setup, log, new UndoCommand(request.ExpectedVersion)), ct);
+            return await ApplyAsync(game, actor, sessions, (setup, log) => _engine.Undo(setup, log, new UndoCommand(request.ExpectedVersion)), ct);
         }
 
-        public async Task<ThrowResponseDto> RedoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
+        public Task<ThrowResponseDto> RedoAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
+            => RedoAsync(GameActor.User(userId), gameId, request, ct);
+
+        public async Task<ThrowResponseDto> RedoAsync(GameActor actor, long gameId, VersionRequest request, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, ct);
+            var game = await LoadAsync(actor, gameId, ct);
             EnsureNotEndedEarly(game);
+            var sessions = await ActiveSessionsAsync(actor, ct);
 
             // Nur den eigenen zuletzt zurückgenommenen Dart wiederherstellen.
             var lastUndone = game.Darts.Where(d => d.RevokedAtVersion != null).MaxBy(d => d.RevokedAtVersion);
-            EnsureOwnDart(game, lastUndone?.ParticipantId, userId);
+            EnsureOwnDart(game, lastUndone?.ParticipantId, actor, sessions);
 
-            return await ApplyAsync(game, userId, (setup, log) => _engine.Redo(setup, log, new RedoCommand(request.ExpectedVersion)), ct);
+            return await ApplyAsync(game, actor, sessions, (setup, log) => _engine.Redo(setup, log, new RedoCommand(request.ExpectedVersion)), ct);
         }
 
-        public async Task<ThrowResponseDto> BotThrowAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
+        public Task<ThrowResponseDto> BotThrowAsync(long userId, long gameId, VersionRequest request, CancellationToken ct = default)
+            => BotThrowAsync(GameActor.User(userId), gameId, request, ct);
+
+        public async Task<ThrowResponseDto> BotThrowAsync(GameActor actor, long gameId, VersionRequest request, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, ct);
+            var game = await LoadAsync(actor, gameId, ct);
             EnsureNotEndedEarly(game);
 
-            // Bots gehören zum Spiel des Erstellers – nur er lässt sie werfen.
-            if (game.CreatedByUserId != userId)
+            // Bots gehören zum Spiel des Erstellers (Benutzer oder Eingabegerät) – nur er lässt sie werfen.
+            if (!IsCreator(game, actor))
             {
                 throw new GameException(GameErrorTypeEnum.NotAllowed, "Nur der Ersteller lässt den Bot werfen.");
             }
 
-            return await ApplyAsync(game, userId, (setup, log) =>
+            var sessions = await ActiveSessionsAsync(actor, ct);
+            return await ApplyAsync(game, actor, sessions, (setup, log) =>
             {
                 var state = _engine.Replay(setup, log);
                 var participants = game.Participants.OrderBy(p => p.Order).ToList();
@@ -221,7 +251,7 @@ namespace Logic.Game
 
         public async Task<GameStateDto> ForfeitAsync(long userId, long gameId, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, ct);
+            var game = await LoadAsync(GameActor.User(userId), gameId, ct);
             EnsureNotEndedEarly(game);
             var state = _engine.Replay(BuildSetup(game), BuildLog(game));
             if (state.IsFinished)
@@ -242,7 +272,7 @@ namespace Logic.Game
 
         public async Task<GameStateDto> ClaimTimeoutWinAsync(long userId, long gameId, CancellationToken ct = default)
         {
-            var game = await LoadAsync(userId, gameId, ct);
+            var game = await LoadAsync(GameActor.User(userId), gameId, ct);
             EnsureNotEndedEarly(game);
             var state = _engine.Replay(BuildSetup(game), BuildLog(game));
             if (state.IsFinished)
@@ -375,14 +405,44 @@ namespace Logic.Game
         /// (später zusätzlich: Eingabegerät mit aktiver Sitzung, siehe docs/play-concept.md).
         /// </summary>
         public static bool MayEnterFor(GameEntity game, GameParticipantEntity participant, long userId)
-            => participant.Type == ParticipantTypeEnum.User
-                ? participant.UserId == userId
-                : game.CreatedByUserId == userId;
+            => MayEnterFor(game, participant, GameActor.User(userId), []);
 
-        private static void EnsureOwnDart(GameEntity game, long? participantId, long userId)
+        /// <summary>
+        /// Spieler mit Konto: er selbst oder das Eingabegerät des Spiels, solange er dort verbunden ist.
+        /// Gäste und Bots: der Ersteller (Benutzer bzw. Eingabegerät).
+        /// </summary>
+        public static bool MayEnterFor(GameEntity game, GameParticipantEntity participant, GameActor actor, IReadOnlyCollection<InputDeviceSessionEntity> deviceSessions)
+        {
+            if (participant.Type != ParticipantTypeEnum.User)
+            {
+                return IsCreator(game, actor);
+            }
+
+            if (participant.UserId == actor.UserId && actor.UserId != null)
+            {
+                return true;
+            }
+
+            return actor.IsDevice
+                   && game.CreatedByDeviceId == actor.DeviceId
+                   && deviceSessions.Any(s => s.UserId == participant.UserId);
+        }
+
+        private static bool IsCreator(GameEntity game, GameActor actor)
+            => game.CreatedByDeviceId != null
+                ? game.CreatedByDeviceId == actor.DeviceId
+                : actor.UserId != null && game.CreatedByUserId == actor.UserId;
+
+        /// <summary>Aktive Sitzungen des handelnden Eingabegeräts (leer für Benutzer).</summary>
+        private async Task<IReadOnlyList<InputDeviceSessionEntity>> ActiveSessionsAsync(GameActor actor, CancellationToken ct)
+            => actor.DeviceId is { } deviceId
+                ? await _unitOfWork.InputDevices.GetActiveSessionsAsync(deviceId, Now - DeviceRules.SessionIdleTimeout, ct)
+                : Array.Empty<InputDeviceSessionEntity>();
+
+        private static void EnsureOwnDart(GameEntity game, long? participantId, GameActor actor, IReadOnlyCollection<InputDeviceSessionEntity> sessions)
         {
             var participant = game.Participants.FirstOrDefault(p => p.Id == participantId);
-            if (participant != null && !MayEnterFor(game, participant, userId))
+            if (participant != null && !MayEnterFor(game, participant, actor, sessions))
             {
                 throw new GameException(GameErrorTypeEnum.NotAllowed, "Du kannst nur deine eigenen Darts zurücknehmen.");
             }
@@ -392,7 +452,8 @@ namespace Logic.Game
 
         private async Task<ThrowResponseDto> ApplyAsync(
             GameEntity game,
-            long userId,
+            GameActor actor,
+            IReadOnlyList<InputDeviceSessionEntity> deviceSessions,
             Func<GameSetup, ThrowLog, ThrowResult> operation,
             CancellationToken ct)
         {
@@ -405,7 +466,14 @@ namespace Logic.Game
                 return ToResponse(game, result);
             }
 
-            PersistDartChange(game, result.Dart!, userId);
+            PersistDartChange(game, result.Dart!, actor.UserId);
+
+            // Eingabegerät: Aktivität hält die Sitzungen der mitspielenden Spieler offen.
+            var playerIds = game.Participants.Where(p => p.UserId != null).Select(p => p.UserId!.Value).ToHashSet();
+            foreach (var session in deviceSessions.Where(s => playerIds.Contains(s.UserId)))
+            {
+                session.LastActivityAt = Now;
+            }
 
             game.Version = result.Log.Version;
             game.Status = result.State.IsFinished ? GameStatusEnum.Finished : GameStatusEnum.InProgress;
@@ -430,7 +498,7 @@ namespace Logic.Game
         }
 
         /// <summary>Append-only: neuer Dart wird angehängt, Undo/Redo ändern nur die Rücknahme-Markierung.</summary>
-        private static void PersistDartChange(GameEntity game, RecordedDart dart, long userId)
+        private static void PersistDartChange(GameEntity game, RecordedDart dart, long? userId)
         {
             var existing = game.Darts.FirstOrDefault(d => d.Sequence == dart.Sequence);
 
@@ -509,12 +577,15 @@ namespace Logic.Game
         // ------------------------------------------------------------------ Hilfen
 
         /// <summary>Ersteller und teilnehmende Benutzer sehen das Spiel; wer welche Darts eingibt, prüft <see cref="MayEnterFor"/>.</summary>
-        private async Task<GameEntity> LoadAsync(long userId, long gameId, CancellationToken ct)
+        private async Task<GameEntity> LoadAsync(GameActor actor, long gameId, CancellationToken ct)
         {
             var game = await _unitOfWork.Games.GetWithDetailsAsync(gameId, ct);
 
+            // Benutzer: Ersteller oder Teilnehmer. Eingabegerät: nur seine eigenen Spiele.
             var allowed = game != null
-                          && (game.CreatedByUserId == userId || game.Participants.Any(p => p.UserId == userId));
+                          && (actor.DeviceId is { } deviceId
+                              ? game.CreatedByDeviceId == deviceId
+                              : game.CreatedByUserId == actor.UserId || game.Participants.Any(p => p.UserId == actor.UserId));
 
             // 404 statt 403: fremde Spiele werden nicht verraten.
             return allowed ? game! : throw new GameException(GameErrorTypeEnum.GameNotFound, "Spiel nicht gefunden.");
@@ -542,7 +613,7 @@ namespace Logic.Game
             return errors.Count == 0 ? settings : throw Invalid(string.Join(" ", errors));
         }
 
-        private async Task<GameParticipantEntity> BuildParticipantAsync(CreateParticipantRequest request, int order, long creatorUserId, HashSet<long> userIds, CancellationToken ct)
+        private async Task<GameParticipantEntity> BuildParticipantAsync(CreateParticipantRequest request, int order, GameActor actor, IReadOnlySet<long> sessionUserIds, HashSet<long> userIds, CancellationToken ct)
         {
             switch (request.Type)
             {
@@ -554,13 +625,16 @@ namespace Logic.Game
                         throw Invalid("Benutzername fehlt.");
                     }
 
-                    // Nur man selbst: Mitspieler mit Konto geben ihre Darts selbst ein und kommen per Einladung/Lobby
-                    // (später per Eingabegerät) dazu. Gleiche Meldung für "gibt es nicht" und "ist jemand anderes",
-                    // damit sich keine Benutzernamen ausprobieren lassen.
+                    // Benutzer: nur man selbst. Eingabegerät: nur verbundene Spieler (aktive Sitzung).
+                    // Andere Mitspieler mit Konto kommen per Einladung/Lobby dazu. Gleiche Meldung für "gibt es nicht"
+                    // und "ist jemand anderes", damit sich keine Benutzernamen ausprobieren lassen.
                     var user = await _unitOfWork.Users.GetByUsernameAsync(username, ct);
-                    if (user == null || user.Id != creatorUserId)
+                    var allowed = user != null && (user.Id == actor.UserId || (actor.IsDevice && sessionUserIds.Contains(user.Id)));
+                    if (!allowed)
                     {
-                        throw Invalid("Mitspieler mit Konto lädst du ein – hier kannst du nur dich selbst, Gäste und Bots eintragen.");
+                        throw Invalid(actor.IsDevice
+                            ? "Nur Spieler, die mit diesem Gerät verbunden sind (QR-Code), können mitspielen."
+                            : "Mitspieler mit Konto lädst du ein – hier kannst du nur dich selbst, Gäste und Bots eintragen.");
                     }
 
                     if (!userIds.Add(user.Id))
@@ -637,6 +711,7 @@ namespace Logic.Game
                 Mode = game.Mode,
                 Kind = game.Kind,
                 CreatedByUserId = game.CreatedByUserId,
+                CreatedByDeviceId = game.CreatedByDeviceId,
                 Status = state.IsFinished || endedEarly ? GameStatusEnum.Finished : GameStatusEnum.InProgress,
                 EndReason = game.EndReason,
                 Version = state.Version,

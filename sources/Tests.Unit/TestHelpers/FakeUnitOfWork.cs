@@ -20,6 +20,7 @@ namespace Tests.Unit.TestHelpers
         public IStatisticsRepository Statistics { get; } = Substitute.For<IStatisticsRepository>();
         public IOnlineMatchRepository OnlineMatches { get; } = Substitute.For<IOnlineMatchRepository>();
         public IGameInvitationRepository GameInvitations { get; } = Substitute.For<IGameInvitationRepository>();
+        public IInputDeviceRepository InputDevices { get; } = Substitute.For<IInputDeviceRepository>();
 
         public FakeUnitOfWork()
         {
@@ -34,6 +35,9 @@ namespace Tests.Unit.TestHelpers
             UnitOfWork.Statistics.Returns(Statistics);
             UnitOfWork.OnlineMatches.Returns(OnlineMatches);
             UnitOfWork.GameInvitations.Returns(GameInvitations);
+            UnitOfWork.InputDevices.Returns(InputDevices);
+            InputDevices.GetActiveSessionsAsync(Arg.Any<long>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+                .Returns(Array.Empty<Shared.Models.Entities.Device.InputDeviceSessionEntity>());
             UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(1);
 
             RefreshTokens.GetActiveByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())

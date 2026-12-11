@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using Shared.Models.Entities.Device;
 using Shared.Enums;
 using Shared.Models.Entities.User;
 
@@ -23,8 +24,13 @@ namespace Shared.Models.Entities.Game
         /// <summary>Concurrency-Token: erhöht sich bei jedem Wurf, Undo und Redo.</summary>
         public long Version { get; set; }
 
-        public long CreatedByUserId { get; set; }
-        public UserEntity CreatedByUser { get; set; } = null!;
+        /// <summary>Ersteller (Benutzer) – leer bei Spielen, die ein Eingabegerät angelegt hat.</summary>
+        public long? CreatedByUserId { get; set; }
+        public UserEntity? CreatedByUser { get; set; }
+
+        /// <summary>Eingabegerät, das das Spiel angelegt hat: gibt Gäste und Bots ein (und Spieler mit aktiver Sitzung).</summary>
+        public long? CreatedByDeviceId { get; set; }
+        public InputDeviceEntity? CreatedByDevice { get; set; }
 
         public long? WinnerParticipantId { get; set; }
         public DateTime? FinishedAt { get; set; }

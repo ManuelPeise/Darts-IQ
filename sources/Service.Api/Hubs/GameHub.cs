@@ -36,15 +36,27 @@ namespace Service.Api.Hubs
 
         public static string GameGroup(long gameId) => $"game-{gameId}";
         public static string UserGroup(long userId) => $"user-{userId}";
+        public static string DeviceGroup(long deviceId) => $"device-{deviceId}";
 
-        private long UserId => long.Parse(Context.User!.FindFirst(AuthClaimTypes.UserId)!.Value);
+        private long? UserId => long.TryParse(Context.User?.FindFirst(AuthClaimTypes.UserId)?.Value, out var id) ? id : null;
+        private long? DeviceId => long.TryParse(Context.User?.FindFirst(AuthClaimTypes.DeviceId)?.Value, out var id) ? id : null;
+
+        private GameActor Actor => UserId is { } userId ? GameActor.User(userId) : GameActor.Device(DeviceId ?? 0);
 
         public override async Task OnConnectedAsync()
         {
-            await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(UserId));
-            if (_presence.Connect(UserId, Context.ConnectionId))
+            if (DeviceId is { } deviceId)
             {
-                await BroadcastPresenceAsync(UserId);
+                // Eingabegerät: eigene Gruppe für Kopplungen (DeviceChanged); keine Anwesenheit.
+                await Groups.AddToGroupAsync(Context.ConnectionId, DeviceGroup(deviceId));
+            }
+            else if (UserId is { } userId)
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId));
+                if (_presence.Connect(userId, Context.ConnectionId))
+                {
+                    await BroadcastPresenceAsync(userId);
+                }
             }
 
             await base.OnConnectedAsync();
@@ -52,9 +64,9 @@ namespace Service.Api.Hubs
 
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
-            if (_presence.Disconnect(UserId, Context.ConnectionId))
+            if (UserId is { } userId && _presence.Disconnect(userId, Context.ConnectionId))
             {
-                await BroadcastPresenceAsync(UserId);
+                await BroadcastPresenceAsync(userId);
             }
 
             await base.OnDisconnectedAsync(exception);
@@ -69,7 +81,7 @@ namespace Service.Api.Hubs
             GameStateDto state;
             try
             {
-                state = await _gameLogic.GetStateAsync(UserId, gameId, Context.ConnectionAborted);
+                state = await _gameLogic.GetStateAsync(Actor, gameId, Context.ConnectionAborted);
             }
             catch (GameException)
             {

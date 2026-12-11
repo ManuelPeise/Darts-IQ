@@ -5,6 +5,7 @@ using Shared.Enums;
 using Shared.Interfaces.Logic.Game;
 using Shared.Models.External;
 using Shared.Models.External.Game;
+using Shared.Models.Internal.Game;
 
 namespace Service.Api.Controllers
 {
@@ -27,7 +28,7 @@ namespace Service.Api.Controllers
         [ProducesResponseType<GameStateDto>(StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public Task<IActionResult> Create(CreateGameRequest request, CancellationToken ct)
-            => WithUser(async userId => StatusCode(StatusCodes.Status201Created, await _gameLogic.CreateGameAsync(userId, request, ct)));
+            => WithActor(async actor => StatusCode(StatusCodes.Status201Created, await _gameLogic.CreateGameAsync(actor, request, ct)));
 
         /// <summary>Eigene Spiele (angelegt oder teilgenommen), neueste zuerst.</summary>
         [HttpGet]
@@ -40,7 +41,7 @@ namespace Service.Api.Controllers
         [ProducesResponseType<GameStateDto>(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public Task<IActionResult> State(long gameId, CancellationToken ct)
-            => WithUser(async userId => Ok(await _gameLogic.GetStateAsync(userId, gameId, ct)));
+            => WithActor(async actor => Ok(await _gameLogic.GetStateAsync(actor, gameId, ct)));
 
         /// <summary>Erfasst einen Dart. ThrowId vom Client erzeugen und bei Wiederholung beibehalten.</summary>
         [HttpPost("{gameId:long}")]
@@ -48,7 +49,7 @@ namespace Service.Api.Controllers
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status409Conflict)]
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status422UnprocessableEntity)]
         public Task<IActionResult> Throw(long gameId, ThrowRequest request, CancellationToken ct)
-            => WithUser(async userId => ToActionResult(await _gameLogic.ThrowAsync(userId, gameId, request, ct)));
+            => WithActor(async actor => ToActionResult(await _gameLogic.ThrowAsync(actor, gameId, request, ct)));
 
         /// <summary>Nimmt den letzten Dart der laufenden Aufnahme zurück.</summary>
         [HttpPost("{gameId:long}")]
@@ -56,7 +57,7 @@ namespace Service.Api.Controllers
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status409Conflict)]
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status422UnprocessableEntity)]
         public Task<IActionResult> Undo(long gameId, VersionRequest request, CancellationToken ct)
-            => WithUser(async userId => ToActionResult(await _gameLogic.UndoAsync(userId, gameId, request, ct)));
+            => WithActor(async actor => ToActionResult(await _gameLogic.UndoAsync(actor, gameId, request, ct)));
 
         /// <summary>Stellt den zuletzt zurückgenommenen Dart wieder her.</summary>
         [HttpPost("{gameId:long}")]
@@ -64,7 +65,7 @@ namespace Service.Api.Controllers
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status409Conflict)]
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status422UnprocessableEntity)]
         public Task<IActionResult> Redo(long gameId, VersionRequest request, CancellationToken ct)
-            => WithUser(async userId => ToActionResult(await _gameLogic.RedoAsync(userId, gameId, request, ct)));
+            => WithActor(async actor => ToActionResult(await _gameLogic.RedoAsync(actor, gameId, request, ct)));
 
         /// <summary>Lässt den Bot am Zug genau einen Dart werfen (für schrittweise Anzeige im Client).</summary>
         [HttpPost("{gameId:long}")]
@@ -72,7 +73,7 @@ namespace Service.Api.Controllers
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status409Conflict)]
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status422UnprocessableEntity)]
         public Task<IActionResult> BotThrow(long gameId, VersionRequest request, CancellationToken ct)
-            => WithUser(async userId => ToActionResult(await _gameLogic.BotThrowAsync(userId, gameId, request, ct)));
+            => WithActor(async actor => ToActionResult(await _gameLogic.BotThrowAsync(actor, gameId, request, ct)));
 
         /// <summary>Online: Spiel aufgeben – der Gegner gewinnt.</summary>
         [HttpPost("{gameId:long}")]
@@ -98,6 +99,12 @@ namespace Service.Api.Controllers
             ThrowStatusEnum.Conflict => Conflict(response),
             _ => UnprocessableEntity(response)
         };
+
+        /// <summary>Benutzer oder Eingabegerät (Board-Modus).</summary>
+        private Task<IActionResult> WithActor(Func<GameActor, Task<IActionResult>> action)
+            => Execute(() => CurrentActor is { } actor
+                ? action(actor)
+                : Task.FromResult<IActionResult>(Unauthorized()));
 
         private Task<IActionResult> WithUser(Func<long, Task<IActionResult>> action)
             => Execute(() => CurrentUserId is { } userId

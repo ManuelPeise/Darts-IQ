@@ -10,6 +10,8 @@ using Logic.Game.Engine;
 using Logic.Game.Stats;
 using Logic.Statistics;
 using Logic.Online;
+using Logic.Devices;
+using Shared.Interfaces.Logic.Devices;
 using Shared.Interfaces.Logic.Online;
 using Shared.Interfaces.Logic.Statistics;
 using Logic.Shared.Randomness;
@@ -194,6 +196,7 @@ namespace Web.Api.Bundles
             services.AddSingleton<IPresenceTracker, PresenceTracker>();
             services.AddSingleton<IGameNotifier, SignalRGameNotifier>();
             services.AddScoped<IOnlineMatchLogic, OnlineMatchLogic>();
+            services.AddScoped<IDeviceLogic, DeviceLogic>();
         }
     }
 }

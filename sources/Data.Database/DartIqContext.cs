@@ -1,5 +1,6 @@
 ﻿using Shared.Models.Entities.Game;
 using Shared.Models.Entities.Online;
+using Shared.Models.Entities.Device;
 using Shared.Models.Entities.User;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -25,6 +26,9 @@ namespace Data.Database
         public DbSet<OnlineMatchEntity> OnlineMatches => Set<OnlineMatchEntity>();
         public DbSet<OnlineMatchPlayerEntity> OnlineMatchPlayers => Set<OnlineMatchPlayerEntity>();
         public DbSet<GameInvitationEntity> GameInvitations => Set<GameInvitationEntity>();
+        public DbSet<InputDeviceEntity> InputDevices => Set<InputDeviceEntity>();
+        public DbSet<InputDeviceSessionEntity> InputDeviceSessions => Set<InputDeviceSessionEntity>();
+        public DbSet<DevicePairingCodeEntity> DevicePairingCodes => Set<DevicePairingCodeEntity>();
 
         protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
         {
@@ -91,6 +95,42 @@ namespace Data.Database
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+            modelBuilder.Entity<InputDeviceEntity>(entity =>
+            {
+                entity.ToTable("input_devices");
+                entity.HasIndex(d => d.TokenHash).IsUnique();
+                entity.HasIndex(d => d.OwnerUserId);
+                entity.HasOne(d => d.OwnerUser)
+                    .WithMany()
+                    .HasForeignKey(d => d.OwnerUserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<InputDeviceSessionEntity>(entity =>
+            {
+                entity.ToTable("input_device_sessions");
+                entity.HasIndex(s => new { s.DeviceId, s.EndedAt });
+                entity.HasIndex(s => new { s.UserId, s.EndedAt });
+                entity.HasOne(s => s.Device)
+                    .WithMany(d => d.Sessions)
+                    .HasForeignKey(s => s.DeviceId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(s => s.User)
+                    .WithMany()
+                    .HasForeignKey(s => s.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<DevicePairingCodeEntity>(entity =>
+            {
+                entity.ToTable("device_pairing_codes");
+                entity.HasIndex(c => c.CodeHash).IsUnique();
+                entity.HasOne(c => c.Device)
+                    .WithMany()
+                    .HasForeignKey(c => c.DeviceId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
             modelBuilder.Entity<OnlineMatchEntity>(entity =>
             {
                 entity.ToTable("online_matches");
@@ -149,6 +189,11 @@ namespace Data.Database
                     .WithMany()
                     .HasForeignKey(g => g.CreatedByUserId)
                     .OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(g => g.CreatedByDeviceId);
+                entity.HasOne(g => g.CreatedByDevice)
+                    .WithMany()
+                    .HasForeignKey(g => g.CreatedByDeviceId)
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
             modelBuilder.Entity<GameParticipantEntity>(entity =>

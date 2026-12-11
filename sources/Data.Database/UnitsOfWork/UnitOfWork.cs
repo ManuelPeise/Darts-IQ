@@ -25,6 +25,7 @@ namespace Data.Database.UnitsOfWork
         private IStatisticsRepository? _statistics;
         private IOnlineMatchRepository? _onlineMatches;
         private IGameInvitationRepository? _gameInvitations;
+        private IInputDeviceRepository? _inputDevices;
 
         public UnitOfWork(DartIqContext context, ICurrentUserProvider currentUserProvider)
         {
@@ -43,6 +44,7 @@ namespace Data.Database.UnitsOfWork
         public IStatisticsRepository Statistics => _statistics ??= new StatisticsRepository(_context);
         public IOnlineMatchRepository OnlineMatches => _onlineMatches ??= new OnlineMatchRepository(_context);
         public IGameInvitationRepository GameInvitations => _gameInvitations ??= new GameInvitationRepository(_context);
+        public IInputDeviceRepository InputDevices => _inputDevices ??= new InputDeviceRepository(_context);
 
         public async Task<int> SaveChangesAsync(CancellationToken ct = default)
         {

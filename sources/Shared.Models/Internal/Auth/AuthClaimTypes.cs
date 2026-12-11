@@ -7,5 +7,11 @@
         public const string Name = "name";
         public const string Email = "email";
         public const string Role = "role";
+
+        /// <summary>Eingabegerät (Board-Modus) statt Benutzer – kein "sub".</summary>
+        public const string DeviceId = "device_id";
+
+        /// <summary>Rolle eines Eingabegeräts.</summary>
+        public const string DeviceRole = "Device";
     }
 }

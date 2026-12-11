@@ -6,6 +6,7 @@ using Shared.Models.Internal.Game;
 using Shared.Models.Internal.Admin;
 using Shared.Models.Internal.Profile;
 using Shared.Models.Internal.Online;
+using Shared.Models.Internal.Device;
 
 namespace Service.Api
 {
@@ -19,6 +20,16 @@ namespace Service.Api
         /// <summary>Id des angemeldeten Benutzers aus dem "sub"-Claim, sonst null.</summary>
         protected long? CurrentUserId
             => long.TryParse(User.FindFirst(AuthClaimTypes.UserId)?.Value, out var id) ? id : null;
+
+        /// <summary>Id des angemeldeten Eingabegeräts aus dem "device_id"-Claim, sonst null.</summary>
+        protected long? CurrentDeviceId
+            => long.TryParse(User.FindFirst(AuthClaimTypes.DeviceId)?.Value, out var id) ? id : null;
+
+        /// <summary>Handelnder: Benutzer oder Eingabegerät; null ohne Anmeldung.</summary>
+        protected GameActor? CurrentActor
+            => CurrentUserId is { } userId ? GameActor.User(userId)
+                : CurrentDeviceId is { } deviceId ? GameActor.Device(deviceId)
+                : null;
 
         /// <summary>Führt die Aktion aus und übersetzt fachliche Fehler in ProblemDetails.</summary>
         protected async Task<IActionResult> Execute(Func<Task<IActionResult>> action)
@@ -64,6 +75,17 @@ namespace Service.Api
                     OnlineErrorTypeEnum.UserNotFound => StatusCodes.Status404NotFound,
                     OnlineErrorTypeEnum.MatchNotOpen => StatusCodes.Status409Conflict,
                     OnlineErrorTypeEnum.NotAllowed => StatusCodes.Status409Conflict,
+                    _ => StatusCodes.Status400BadRequest
+                };
+                return Problem(detail: ex.Message, statusCode: status);
+            }
+            catch (DeviceException ex)
+            {
+                var status = ex.ErrorType switch
+                {
+                    DeviceErrorTypeEnum.DeviceNotFound => StatusCodes.Status404NotFound,
+                    DeviceErrorTypeEnum.InvalidDeviceToken => StatusCodes.Status401Unauthorized,
+                    DeviceErrorTypeEnum.InvalidPairingCode => StatusCodes.Status400BadRequest,
                     _ => StatusCodes.Status400BadRequest
                 };
                 return Problem(detail: ex.Message, statusCode: status);
