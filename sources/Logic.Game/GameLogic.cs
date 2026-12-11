@@ -690,7 +690,7 @@ namespace Logic.Game
 
         /// <summary>Reproduzierbarer Zufall je Bot-Wurf: gleiches Spiel, gleiche Position, gleicher Teilnehmer → gleicher Seed.</summary>
         /// <remarks>Bewusst nicht HashCode.Combine – das ist pro Prozess zufällig.</remarks>
-        internal static int BotSeed(long gameId, long sequence, long participantId)
+        public static int BotSeed(long gameId, long sequence, long participantId)
         {
             unchecked
             {
