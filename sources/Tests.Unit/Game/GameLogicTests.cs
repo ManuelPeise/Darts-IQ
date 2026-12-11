@@ -224,9 +224,11 @@ namespace Tests.Unit.Game
         [Fact]
         public async Task GetState_ParticipatingUser_CanRead_StrangerCannot()
         {
-            GivenGame();
+            // Spiel eines anderen Erstellers, in dem OwnerId nur mitspielt.
+            var game = GivenGame();
+            game.CreatedByUserId = 77;
 
-            var state = await _sut.GetStateAsync(5, GameId);
+            var state = await _sut.GetStateAsync(OwnerId, GameId);
             var ex = await Assert.ThrowsAsync<GameException>(() => _sut.GetStateAsync(999, GameId));
 
             Assert.Equal(GameId, state.GameId);
