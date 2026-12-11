@@ -305,7 +305,7 @@ Jedes Paket ist einzeln lauffähig und testbar; Phase 1 ändert am Spielverhalte
 | Stärke-Regler 1–5 | **Bot-Auswahl ersetzt den Regler.** Stufen 1–5 werden System-Bots (Rookie … Professional); alte Spiele mit `BotLevel` laufen unverändert über den `SimpleBotAdapter`. |
 | Bots am Board (Eingabegerät) | **Ja, erlaubt.** Das Board löst die Bot-Würfe aus (wie heute der Ersteller); der Caller sagt auch Bot-Aufnahmen an. `BuildParticipantAsync` muss Bots für Geräte zulassen. |
 | Avatar | **Generiert** (Icon/Farbe je Archetyp, Initialen). Upload für eigene Bots in Phase 4, Bild in der DB wie Profilbilder. |
-| Zeitplan | **Bots kommen noch in V1.** Umfang: mindestens Phase 1 + 2 (Persönlichkeits-Bots mit realistischer Simulation und Druck). Ob Phase 3 (Lernen) und 4 (eigene Bots) ebenfalls in V1 gehören, ist noch zu bestätigen. |
+| Zeitplan | **V1: Phase 1 + 2** (System-Bots mit Simulation, Druck, Zielwahl – umgesetzt). **Nach V1:** eigene Bots (4.1), Lernen (3), Spielstil des Besitzers und Bot-Statistik (4.2/4.3) als erstes Feature. |
 
 Folgen für den Plan: Lernen betrifft nur Spieler-Bots → Phase 3 setzt Phase 4.1 (Bot erstellen) voraus;
 sinnvolle Reihenfolge daher 1 → 2 → 4.1 → 3 → 4.2/4.3.

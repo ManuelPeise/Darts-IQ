@@ -5,7 +5,10 @@ import { BrowserRouter } from 'react-router'
 import { AuthProvider } from '@/auth/AuthContext'
 import { App } from '@/App'
 import { LiveBridge } from '@/live/LiveBridge'
+import { setupPwa } from '@/lib/pwa'
 import './index.css'
+
+setupPwa()
 
 const queryClient = new QueryClient({
   defaultOptions: {

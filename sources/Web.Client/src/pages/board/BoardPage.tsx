@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LogOut, UserRoundX } from 'lucide-react'
+import { Download, LogOut, Maximize, Minimize, UserRoundX } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { deviceStore } from '@/api/deviceStore'
 import { deviceApi, deviceKeys } from '@/api/devices'
 import type { GameKind } from '@/api/types'
 import { useDevice } from '@/auth/useDevice'
+import { useFullscreen } from '@/hooks/useFullscreen'
+import { useWakeLock } from '@/hooks/useWakeLock'
+import { useInstallPrompt } from '@/lib/pwa'
 import { QrCode } from '@/components/board/QrCode'
 import { NewGameForm } from '@/components/game/NewGameForm'
 import { LogoMark, Wordmark } from '@/components/Logo'
@@ -23,6 +26,10 @@ export function BoardPage() {
   const queryClient = useQueryClient()
   const [area, setArea] = useState<GameKind>('Match')
   const [confirmReset, setConfirmReset] = useState(false)
+  const fullscreen = useFullscreen()
+  const installPrompt = useInstallPrompt()
+  // Das Board-Tablet soll nicht in den Standby gehen.
+  useWakeLock(!!device && !rejected)
 
   const players = useQuery({ queryKey: deviceKeys.players, queryFn: deviceApi.players, enabled: !rejected, refetchInterval: 60_000 })
   const code = useQuery({
@@ -65,6 +72,14 @@ export function BoardPage() {
         <Wordmark className="text-2xl" />
         <span className="ml-2 truncate rounded-sm bg-surface-3 px-2 py-0.5 text-sm font-semibold">{device.name}</span>
         <div className="flex-1" />
+        {installPrompt.canInstall && (
+          <Button variant="outline" onClick={() => void installPrompt.install()}><Download aria-hidden="true" />Installieren</Button>
+        )}
+        {fullscreen.supported && (
+          <Button variant="ghost" size="icon" aria-label={fullscreen.active ? 'Vollbild beenden' : 'Vollbild'} onClick={fullscreen.toggle}>
+            {fullscreen.active ? <Minimize /> : <Maximize />}
+          </Button>
+        )}
         {confirmReset ? (
           <div className="flex items-center gap-2">
             <span className="hidden text-sm text-muted-foreground sm:inline">Board-Modus auf diesem Gerät beenden?</span>

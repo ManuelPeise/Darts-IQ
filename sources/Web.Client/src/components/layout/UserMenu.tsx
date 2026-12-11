@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { LogOut, UserRound } from 'lucide-react'
+import { Download, LogOut, UserRound } from 'lucide-react'
 import { logout } from '@/api/auth'
 import { profileApi } from '@/api/profile'
 import type { UserDto } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
+import { useInstallPrompt } from '@/lib/pwa'
 
 /** Avatar-Knopf mit Menü (Profil, Abmelden). Schließt bei Klick außerhalb und mit Escape. */
 export function UserMenu({ user }: { user: UserDto }) {
   const [open, setOpen] = useState(false)
+  const installPrompt = useInstallPrompt()
   const root = useRef<HTMLDivElement>(null)
   const profile = useQuery({ queryKey: ['profile', 'me'], queryFn: profileApi.me })
   const name = profile.data?.displayName ?? user.username
@@ -44,6 +46,11 @@ export function UserMenu({ user }: { user: UserDto }) {
           <Link role="menuitem" to="/profile" className={item} onClick={() => setOpen(false)}>
             <UserRound aria-hidden="true" /> Profil
           </Link>
+          {installPrompt.canInstall && (
+            <button role="menuitem" type="button" className={`${item} w-full text-left`} onClick={() => { setOpen(false); void installPrompt.install() }}>
+              <Download aria-hidden="true" /> App installieren
+            </button>
+          )}
           <button role="menuitem" type="button" className={`${item} w-full text-left`} onClick={() => { setOpen(false); logout() }}>
             <LogOut aria-hidden="true" /> Abmelden
           </button>

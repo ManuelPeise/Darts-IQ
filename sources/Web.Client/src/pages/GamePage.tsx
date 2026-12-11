@@ -17,6 +17,7 @@ import { WaitingForOpponent } from '@/components/game/WaitingForOpponent'
 import { errorMessage } from '@/api/client'
 import { useAuth } from '@/auth/AuthContext'
 import { useDevice } from '@/auth/useDevice'
+import { useWakeLock } from '@/hooks/useWakeLock'
 import { useGamePresence } from '@/live/useGamePresence'
 import { useLiveStatus } from '@/live/useLiveStatus'
 import { newId } from '@/lib/utils'
@@ -125,6 +126,8 @@ export function GamePage() {
 
   // Caller nur am Board (Eingabegerät): sagt Aufnahmen, Rest und Leg-/Spielgewinn an.
   const caller = useCaller(state, !!deviceId)
+  // Am Board während des Spiels nicht in den Standby gehen.
+  useWakeLock(!!deviceId)
 
   if (game.isLoading) return <Centered>Lädt …</Centered>
   if (game.error || !state) return <Centered>Spiel nicht gefunden.</Centered>
