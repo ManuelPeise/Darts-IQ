@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { WaitingForOpponent } from '@/components/game/WaitingForOpponent'
 import { errorMessage } from '@/api/client'
 import { useAuth } from '@/auth/AuthContext'
+import { useDevice } from '@/auth/useDevice'
 import { useGamePresence } from '@/live/useGamePresence'
 import { useLiveStatus } from '@/live/useLiveStatus'
 
@@ -71,6 +72,9 @@ export function GamePage() {
 
   const { user } = useAuth()
   const me = user?.id
+  // Board-Modus: das Gerät gibt alle Darts der an ihm angelegten Spiele ein (die API prüft die Sitzungen).
+  const { device } = useDevice()
+  const deviceId = device?.deviceId
   const game = useQuery({ queryKey, queryFn: () => gameApi.state(gameId), enabled: Number.isFinite(gameId) })
   const state = game.data
   // Live: GameChanged ersetzt den Stand im Cache (LiveBridge); hier Anwesenheit und Verbindungsstatus.
@@ -108,7 +112,7 @@ export function GamePage() {
 
   // Bot am Zug: einzeln werfen lassen (nur das Gerät des Erstellers – Bots gehören zu seinem Spiel).
   const botTimer = useRef<number | undefined>(undefined)
-  const botVersion = state?.isBotTurn && state.status === 'InProgress' && state.createdByUserId === me ? state.version : null
+  const botVersion = state?.isBotTurn && state.status === 'InProgress' && (deviceId ? state.createdByDeviceId === deviceId : state.createdByUserId === me) ? state.version : null
   useEffect(() => {
     if (botVersion === null) return
     botTimer.current = window.setTimeout(() => {
@@ -136,7 +140,9 @@ export function GamePage() {
   const finished = state.status === 'Finished'
   const current = state.participants.find((p) => p.id === state.currentParticipantId)
   // Jeder gibt seine eigenen Darts ein; Gäste und Bots der Ersteller (wie GameLogic.MayEnterFor).
-  const mayEnter = !!current && (current.type === 'User' ? current.userId === me : state.createdByUserId === me)
+  const mayEnter = !!current && (deviceId
+    ? state.createdByDeviceId === deviceId
+    : current.type === 'User' ? current.userId === me : state.createdByUserId === me)
   const inputDisabled = busy || finished || state.isBotTurn || !mayEnter
   const members = state.participants.filter((p) => p.type === 'User')
   const isDuelVsMember = state.participants.length === 2 && members.length === 2 && members.some((p) => p.userId === me)
@@ -193,7 +199,7 @@ export function GamePage() {
     <main className="page flex h-dvh flex-col gap-3.5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] lg:gap-6 lg:py-6">
       <header className="flex items-center justify-between gap-2">
         <Button asChild variant="outline" size="icon" aria-label={`Zurück zu ${AREAS[state.kind].label}`}>
-          <Link to={AREAS[state.kind].path}><ChevronLeft /></Link>
+          <Link to={deviceId ? '/board' : AREAS[state.kind].path}><ChevronLeft /></Link>
         </Button>
         <div className="min-w-0 text-center">
           <div className="flex items-center justify-center gap-2 truncate text-xs tracking-[0.08em] text-muted-foreground uppercase">

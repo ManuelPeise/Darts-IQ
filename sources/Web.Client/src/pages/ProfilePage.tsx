@@ -7,6 +7,7 @@ import { errorMessage } from '@/api/client'
 import { profileApi } from '@/api/profile'
 import type { ProfileField, ProfileVisibility, UserProfileDto } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
+import { DevicesSection } from '@/components/devices/DevicesSection'
 import { PageHeader } from '@/components/PageHeader'
 import { PasswordFields, passwordsValid } from '@/components/PasswordFields'
 import { Button } from '@/components/ui/button'
@@ -47,6 +48,7 @@ export function ProfilePage() {
           </div>
           <div className="flex flex-col gap-5">
             <VisibilitySection profile={profile.data} />
+            <DevicesSection />
             <PasswordSection />
           </div>
         </div>

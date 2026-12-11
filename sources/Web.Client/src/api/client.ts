@@ -1,3 +1,4 @@
+import { deviceStore } from './deviceStore'
 import { tokenStore } from './tokenStore'
 import type { AuthResponse, ProblemDetails } from './types'
 
@@ -41,8 +42,10 @@ export function refreshSession(): Promise<boolean> {
 }
 
 async function send(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
-  let token = tokenStore.accessToken
-  if (!token && tokenStore.refreshToken && (await refreshSession())) {
+  // Board-Modus: ein eingerichtetes Eingabegerät meldet sich immer als Gerät an.
+  const asDevice = deviceStore.active
+  let token = asDevice ? await deviceStore.getAccessToken() : tokenStore.accessToken
+  if (!asDevice && !token && tokenStore.refreshToken && (await refreshSession())) {
     token = tokenStore.accessToken
   }
 
@@ -58,7 +61,11 @@ async function send(method: string, path: string, body?: unknown, retry = true):
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   })
 
-  if (res.status === 401 && retry && tokenStore.refreshToken && (await refreshSession())) {
+  if (res.status === 401 && retry && asDevice) {
+    deviceStore.invalidate()
+    return send(method, path, body, false)
+  }
+  if (res.status === 401 && retry && !asDevice && tokenStore.refreshToken && (await refreshSession())) {
     return send(method, path, body, false)
   }
   return res

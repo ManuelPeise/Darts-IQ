@@ -134,8 +134,10 @@ export interface GameStateDto {
   gameId: number
   mode: GameMode
   kind: GameKind
-  /** Gibt die Darts von Gästen und Bots ein */
-  createdByUserId: number
+  /** Gibt die Darts von Gästen und Bots ein (Konto) … */
+  createdByUserId: number | null
+  /** … oder das Eingabegerät, an dem das Spiel angelegt wurde */
+  createdByDeviceId: number | null
   endReason: GameEndReason
   status: GameStatus
   version: number
@@ -360,4 +362,44 @@ export interface PresenceDto {
   userId: number
   isOnline: boolean
   offlineSince?: string
+}
+
+// ---------------------------------------------------------------- Eingabegeräte (Board-Modus)
+
+export interface RegisterDeviceResponse {
+  deviceId: number
+  name: string
+  /** Nur bei der Registrierung sichtbar – wird auf dem Gerät gespeichert. */
+  deviceToken: string
+}
+
+export interface DeviceAuthResponse {
+  accessToken: string
+  accessTokenExpiresAt: string
+  deviceId: number
+  name: string
+}
+
+export interface InputDeviceDto {
+  deviceId: number
+  name: string
+  isBlocked: boolean
+  createdAt: string
+  lastSeenAt: string | null
+  activePlayers: number
+}
+
+export interface PairingCodeDto {
+  code: string
+  expiresAt: string
+}
+
+export interface DeviceSessionDto {
+  deviceId: number
+  deviceName: string
+  userId: number
+  username: string
+  displayName: string | null
+  startedAt: string
+  lastActivityAt: string
 }

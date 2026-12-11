@@ -13,8 +13,27 @@ import { ProfilePage } from '@/pages/ProfilePage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { StatisticsPage } from '@/pages/StatisticsPage'
+import { BoardPage } from '@/pages/board/BoardPage'
+import { BoardSetupPage } from '@/pages/board/BoardSetupPage'
+import { PairPage } from '@/pages/board/PairPage'
+import { useDevice } from '@/auth/useDevice'
 
 export function App() {
+  const { device } = useDevice()
+
+  // Board-Modus: Das Gerät kennt nur das Board und die Spielansicht.
+  if (device) {
+    return (
+      <Routes>
+        <Route path="/board" element={<BoardPage />} />
+        <Route element={<RequireAuth allowDevice />}>
+          <Route path="/game/:gameId" element={<GamePage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/board" replace />} />
+      </Routes>
+    )
+  }
+
   return (
     <Routes>
       {/* Ohne App-Bar: Anmeldung & Co. sowie die Spielansicht (volle Höhe für die Eingabe) */}
@@ -25,6 +44,7 @@ export function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<RequireAuth />}>
         <Route path="/game/:gameId" element={<GamePage />} />
+        <Route path="/board/setup" element={<BoardSetupPage />} />
       </Route>
 
       <Route element={<AppLayout />}>
@@ -37,6 +57,7 @@ export function App() {
           <Route path="/local" element={<Navigate to="/play" replace />} />
           <Route path="/online" element={<Navigate to="/play" replace />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/pair" element={<PairPage />} />
           <Route path="/statistics" element={<StatisticsPage />} />
         </Route>
       </Route>

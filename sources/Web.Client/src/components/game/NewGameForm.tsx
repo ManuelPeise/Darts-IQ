@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
 import { Bot, Plus, UserRound, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { gameApi } from '@/api/game'
-import type { CreateGameRequest, CreateParticipantRequest, GameKind, GameMode, X01OutMode } from '@/api/types'
+import type { CreateGameRequest, CreateParticipantRequest, DeviceSessionDto, GameKind, GameMode, X01OutMode } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -21,6 +21,7 @@ const MAX_PARTICIPANTS = 8
 /** Teilnehmer am eigenen Gerät: man selbst, Gäste und Bots (Mitspieler mit Konto kommen per Einladung). */
 type Entry =
   | { key: number; type: 'Me' }
+  | { key: number; type: 'Member'; userId: number; username: string; label: string }
   | { key: number; type: 'Guest'; guestName: string }
   | { key: number; type: 'Bot'; botLevel: number }
 
@@ -38,8 +39,19 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** Neues Spiel für einen Bereich: Spielen (Gegner: Gäste/Bots) oder Training (standardmäßig allein). */
-export function NewGameForm({ area }: { area: GameKind }) {
+const memberEntry = (p: DeviceSessionDto): Omit<Extract<Entry, { type: 'Member' }>, 'key'> => ({
+  type: 'Member',
+  userId: p.userId,
+  username: p.username,
+  label: p.displayName || p.username,
+})
+
+/**
+ * Neues Spiel für einen Bereich: Spielen (Gegner: Gäste/Bots) oder Training (standardmäßig allein).
+ * Mit `boardPlayers` (Board-Modus am Eingabegerät): die am Gerät verbundenen Spieler und Gäste, keine Bots.
+ */
+export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlayers?: DeviceSessionDto[] }) {
+  const board = boardPlayers !== undefined
   const { user } = useAuth()
   const navigate = useNavigate()
   const modes = AREAS[area].modes
@@ -52,9 +64,27 @@ export function NewGameForm({ area }: { area: GameKind }) {
   const [targetMultiplier, setTargetMultiplier] = useState(2)
   const [dartCount, setDartCount] = useState(30)
   const [entries, setEntries] = useState<Entry[]>(() =>
-    area === 'Match' ? [{ key: 0, type: 'Me' }, { key: nextKey++, type: 'Bot', botLevel: 3 }] : [{ key: 0, type: 'Me' }],
+    boardPlayers
+      ? boardPlayers.slice(0, MAX_PARTICIPANTS).map((p) => ({ ...memberEntry(p), key: nextKey++ }))
+      : area === 'Match'
+        ? [{ key: 0, type: 'Me' }, { key: nextKey++, type: 'Bot', botLevel: 3 }]
+        : [{ key: 0, type: 'Me' }],
   )
   const [starter, setStarter] = useState(0)
+
+  // Board-Modus: Spieler, die sich am Gerät abgemeldet haben, fallen aus der Aufstellung.
+  useEffect(() => {
+    if (!boardPlayers) return
+    setEntries((e) => {
+      const kept = e.filter((x) => x.type !== 'Member' || boardPlayers.some((p) => p.userId === x.userId))
+      return kept.length === e.length ? e : kept
+    })
+  }, [boardPlayers])
+  useEffect(() => {
+    if (starter >= entries.length) setStarter(0)
+  }, [entries.length, starter])
+
+  const unaddedPlayers = (boardPlayers ?? []).filter((p) => !entries.some((e) => e.type === 'Member' && e.userId === p.userId))
 
   const add = (entry: NewEntry) => setEntries((e) => [...e, { ...entry, key: nextKey++ } as Entry])
   const update = (key: number, patch: Partial<Entry>) =>
@@ -70,6 +100,8 @@ export function NewGameForm({ area }: { area: GameKind }) {
         switch (e.type) {
           case 'Me':
             return { type: 'User', username: user!.username }
+          case 'Member':
+            return { type: 'User', username: e.username }
           case 'Guest':
             return { type: 'Guest', guestName: e.guestName.trim() || 'Gast' }
           case 'Bot':
@@ -86,7 +118,7 @@ export function NewGameForm({ area }: { area: GameKind }) {
   })
 
   const entryName = (e: Entry, i: number) =>
-    e.type === 'Me' ? user!.username : e.type === 'Bot' ? `Bot · Stufe ${e.botLevel}` : e.guestName || `Gast ${i}`
+    e.type === 'Me' ? user!.username : e.type === 'Member' ? e.label : e.type === 'Bot' ? `Bot · Stufe ${e.botLevel}` : e.guestName || `Gast ${i}`
   const legOptions = [3, 5, 7, 13].map((v) => ({ value: v, label: String(v) }))
 
   return (
@@ -172,6 +204,7 @@ export function NewGameForm({ area }: { area: GameKind }) {
               <span className="w-5 text-center font-display font-bold text-subtle-foreground">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 {e.type === 'Me' && <p className="truncate font-semibold">{user!.username} <span className="font-normal text-muted-foreground">(du)</span></p>}
+                {e.type === 'Member' && <p className="truncate font-semibold">{e.label}</p>}
                 {e.type === 'Guest' && (
                   <Input aria-label={`Name Gast ${i + 1}`} placeholder="Name des Gastes" maxLength={50} value={e.guestName}
                     onChange={(ev) => update(e.key, { guestName: ev.target.value })} className="h-10 bg-surface" />
@@ -193,13 +226,26 @@ export function NewGameForm({ area }: { area: GameKind }) {
             </li>
           ))}
         </ul>
-        {entries.length < MAX_PARTICIPANTS && (
+        {board && entries.length < MAX_PARTICIPANTS && (
+          <div className="grid grid-cols-2 gap-2">
+            {unaddedPlayers.map((p) => (
+              <Button key={p.userId} variant="outline" onClick={() => add(memberEntry(p))}>
+                <Plus aria-hidden="true" />{p.displayName || p.username}
+              </Button>
+            ))}
+            <Button variant="outline" onClick={() => add({ type: 'Guest', guestName: '' })}><Plus aria-hidden="true" /><UserRound aria-hidden="true" />Gast</Button>
+          </div>
+        )}
+        {board && <p className="text-sm text-muted-foreground">
+          Alle Darts werden hier am Board eingegeben. Mitspieler mit Konto verbinden sich per QR-Code, Gäste kannst du direkt hinzufügen.
+        </p>}
+        {!board && entries.length < MAX_PARTICIPANTS && (
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" onClick={() => add({ type: 'Bot', botLevel: 3 })}><Plus aria-hidden="true" /><Bot aria-hidden="true" />Bot</Button>
             <Button variant="outline" onClick={() => add({ type: 'Guest', guestName: '' })}><Plus aria-hidden="true" /><UserRound aria-hidden="true" />Gast</Button>
           </div>
         )}
-        {area === 'Match' && <p className="text-sm text-muted-foreground">
+        {!board && area === 'Match' && <p className="text-sm text-muted-foreground">
           Gäste und Bots gibst du auf deinem Gerät mit ein. Mitspieler mit Konto geben ihre Darts selbst ein – sie lädst du unter „Mitspieler einladen“ ein.
         </p>}
       </Field>
@@ -216,7 +262,7 @@ export function NewGameForm({ area }: { area: GameKind }) {
       </div>
 
       {create.error && <p role="alert" className="text-sm text-destructive">{errorMessage(create.error)}</p>}
-      <Button size="lg" className="md:self-end md:px-10" onClick={() => create.mutate()} disabled={create.isPending}>
+      <Button size="lg" className="md:self-end md:px-10" onClick={() => create.mutate()} disabled={create.isPending || entries.length === 0}>
         {create.isPending ? 'Startet …' : `${MODE_INFO[mode].label} starten`}
       </Button>
     </Card>

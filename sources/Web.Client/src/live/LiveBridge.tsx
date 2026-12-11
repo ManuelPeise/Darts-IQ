@@ -1,8 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { deviceKeys } from '@/api/devices'
 import { onlineKeys } from '@/api/online'
 import type { GameStateDto } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { useDevice } from '@/auth/useDevice'
 import { live } from './connection'
 
 /**
@@ -11,15 +13,24 @@ import { live } from './connection'
  */
 export function LiveBridge() {
   const { user } = useAuth()
+  const { device } = useDevice()
   const queryClient = useQueryClient()
+  // Angemeldet ist entweder ein Mitglied oder (Board-Modus) das Eingabegerät.
+  const identity = device ? `device-${device.deviceId}` : user ? `user-${user.id}` : null
+
+  const previous = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!user) {
+    const changed = previous.current !== null && previous.current !== identity
+    previous.current = identity
+    if (!identity) {
       void live.stop()
       return
     }
-    void live.start()
-  }, [user])
+    // Wechsel Mitglied ↔ Gerät: Verbindung mit der neuen Anmeldung neu aufbauen.
+    if (changed) void live.stop().then(() => live.start())
+    else void live.start()
+  }, [identity])
 
   useEffect(() => {
     const offGame = live.on('gameChanged', (state) => {
@@ -36,10 +47,14 @@ export function LiveBridge() {
       void queryClient.invalidateQueries({ queryKey: onlineKeys.all })
       void queryClient.invalidateQueries({ queryKey: ['game'] })
     })
+    const offDevice = live.on('deviceChanged', () => {
+      void queryClient.invalidateQueries({ queryKey: deviceKeys.all })
+    })
     return () => {
       offGame()
       offOnline()
       offReconnected()
+      offDevice()
     }
   }, [queryClient])
 

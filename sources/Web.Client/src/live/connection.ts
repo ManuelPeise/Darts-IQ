@@ -5,6 +5,7 @@ import {
   type HubConnection,
 } from '@microsoft/signalr'
 import { refreshSession } from '@/api/client'
+import { deviceStore } from '@/api/deviceStore'
 import { tokenStore } from '@/api/tokenStore'
 import type { GameStateDto, PresenceDto } from '@/api/types'
 
@@ -20,6 +21,8 @@ type Handlers = {
   gameChanged: (state: GameStateDto) => void
   onlineChanged: (event: { matchId?: number; gameId?: number }) => void
   presenceChanged: (presence: PresenceDto) => void
+  /** Board-Modus: Spieler haben sich am Gerät an- oder abgemeldet. */
+  deviceChanged: () => void
   reconnected: () => void
   status: (status: LiveStatus) => void
 }
@@ -28,6 +31,7 @@ const listeners: { [K in keyof Handlers]: Set<Handlers[K]> } = {
   gameChanged: new Set(),
   onlineChanged: new Set(),
   presenceChanged: new Set(),
+  deviceChanged: new Set(),
   reconnected: new Set(),
   status: new Set(),
 }
@@ -47,6 +51,7 @@ function emit<K extends keyof Handlers>(event: K, ...args: Parameters<Handlers[K
 }
 
 async function accessToken() {
+  if (deviceStore.active) return (await deviceStore.getAccessToken()) ?? ''
   if (!tokenStore.accessToken) await refreshSession()
   return tokenStore.accessToken ?? ''
 }
@@ -62,6 +67,7 @@ function build() {
   c.on('GameChanged', (state: GameStateDto) => emit('gameChanged', state))
   c.on('OnlineChanged', (event: { matchId?: number; gameId?: number }) => emit('onlineChanged', event ?? {}))
   c.on('PresenceChanged', (presence: PresenceDto) => emit('presenceChanged', presence))
+  c.on('DeviceChanged', () => emit('deviceChanged'))
 
   c.onreconnecting(() => setStatus('reconnecting'))
   c.onreconnected(async () => {
