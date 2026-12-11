@@ -31,7 +31,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   return (
     <Card className="flex flex-col gap-4">
       <div>
-        <h2 className="font-display text-lg font-bold">{title}</h2>
+        <h2 className="heading text-xl">{title}</h2>
         {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
       </div>
       {children}

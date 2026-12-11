@@ -43,7 +43,7 @@ export function Keypad({ multiplier, onMultiplierChange, onDart, onUndo, onRedo,
         <button type="button" disabled={disabled} onClick={() => onDart(25, 1)} className={cn(key, 'text-[15px] text-success')}>
           25
         </button>
-        <button type="button" disabled={disabled} onClick={() => onDart(25, 2)} className={cn(key, 'text-[15px] text-primary')}>
+        <button type="button" disabled={disabled} onClick={() => onDart(25, 2)} className={cn(key, 'text-[15px] text-accent-red')}>
           Bull
         </button>
         <button type="button" disabled={disabled} onClick={() => onDart(0, 1)} className={cn(key, 'font-sans text-[15px] font-semibold text-muted-foreground')}>

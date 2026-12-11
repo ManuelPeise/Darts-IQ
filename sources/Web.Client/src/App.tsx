@@ -6,7 +6,7 @@ import { AreaPage } from '@/pages/AreaPage'
 import { PlayPage } from '@/pages/PlayPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { GamePage } from '@/pages/GamePage'
-import { HomePage } from '@/pages/HomePage'
+import { StartPage } from '@/pages/StartPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { PlayerProfilePage } from '@/pages/PlayerProfilePage'
 import { ProfilePage } from '@/pages/ProfilePage'
@@ -28,9 +28,9 @@ export function App() {
       </Route>
 
       <Route element={<AppLayout />}>
+        <Route path="/" element={<StartPage />} />
         <Route path="/players/:userId" element={<PlayerProfilePage />} />
         <Route element={<RequireAuth />}>
-          <Route path="/" element={<HomePage />} />
           <Route path="/play" element={<PlayPage />} />
           <Route path="/training" element={<AreaPage area="Training" />} />
           {/* frühere Bereiche */}

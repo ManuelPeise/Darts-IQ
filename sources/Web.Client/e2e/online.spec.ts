@@ -2,12 +2,25 @@ import { expect, test, type Browser, type Page } from '@playwright/test'
 import { darts } from './support/game'
 import { createActivatedUser, signIn, type TestUser } from './support/users'
 
-/** Zweiter Spieler in eigenem Browser-Kontext (eigenes "Gerät"). */
+/**
+ * Zweiter Spieler in eigenem Browser-Kontext (eigenes "Gerät") – mit denselben Geräte-Einstellungen wie das Projekt
+ * (Handy/Desktop) und eigenem Trace, damit Fehler auf beiden Seiten nachvollziehbar sind.
+ */
 async function playerPage(browser: Browser, user: TestUser): Promise<Page> {
-  const context = await browser.newContext({ locale: 'de-DE', timezoneId: 'Europe/Berlin' })
+  const { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId } = test.info().project.use
+  const context = await browser.newContext({ baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId })
+  await context.tracing.start({ screenshots: true, snapshots: true })
   const page = await context.newPage()
   await signIn(page, user)
   return page
+}
+
+/** Kontext des zweiten Spielers schließen und seinen Trace an den Test anhängen. */
+async function closePlayer(page: Page) {
+  const path = test.info().outputPath(`trace-player2-${Date.now()}.zip`)
+  await page.context().tracing.stop({ path })
+  await test.info().attach('trace-player2', { path, contentType: 'application/zip' })
+  await page.context().close()
 }
 
 async function invite(host: Page, username: string, x01 = true) {
@@ -53,7 +66,7 @@ test('Einladen, annehmen und abwechselnd live spielen – jeder nur seine eigene
   await darts(host, 'T20', 'T20', '1')
   await expect(guest.getByText('Leg 2 · First to 3')).toBeVisible()
 
-  await guest.context().close()
+  await closePlayer(guest)
 })
 
 test('Aufgeben: der Gegner gewinnt, beide sehen das Ergebnis', async ({ page: host, request, browser }) => {
@@ -74,7 +87,7 @@ test('Aufgeben: der Gegner gewinnt, beide sehen das Ergebnis', async ({ page: ho
   await expect(host.getByText(`${a.username} gewinnt`)).toBeVisible()
   await expect(host.getByText('Der Gegner hat aufgegeben.')).toBeVisible()
 
-  await guest.context().close()
+  await closePlayer(guest)
 })
 
 test('Lobby: öffentliches Spiel ausschreiben und beitreten', async ({ page: host, request, browser }) => {
@@ -96,7 +109,7 @@ test('Lobby: öffentliches Spiel ausschreiben und beitreten', async ({ page: hos
   await expect(host).toHaveURL(guest.url())
   await expect(host.getByRole('table')).toBeVisible() // Cricket-Tafel
 
-  await guest.context().close()
+  await closePlayer(guest)
 })
 
 test('Fremde Darts per API werden abgelehnt', async ({ page: host, request, browser }) => {
@@ -124,5 +137,5 @@ test('Fremde Darts per API werden abgelehnt', async ({ page: host, request, brow
   })
   expect(res.status()).toBe(403)
 
-  await guest.context().close()
+  await closePlayer(guest)
 })

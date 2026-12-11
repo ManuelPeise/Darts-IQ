@@ -44,6 +44,7 @@ namespace Web.Api.Bundles
                 {
                     // Enums als Namen ("Members") statt Zahlen; nicht freigegebene Felder (null) weglassen.
                     options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+                    options.JsonSerializerOptions.Converters.Add(new Web.Api.Json.UtcDateTimeConverter());
                     options.JsonSerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull;
                 });
             services.AddOpenApi(options =>
@@ -58,6 +59,7 @@ namespace Web.Api.Bundles
                 .AddJsonProtocol(options =>
                 {
                     options.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+                    options.PayloadSerializerOptions.Converters.Add(new Web.Api.Json.UtcDateTimeConverter());
                     options.PayloadSerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull;
                 });
             services.AddForwardedHeadersSupport(configuration);

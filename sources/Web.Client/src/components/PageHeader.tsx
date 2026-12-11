@@ -12,7 +12,7 @@ export function PageHeader({ title, back, action }: { title: string; back?: stri
           <Link to={back}><ChevronLeft /></Link>
         </Button>
       )}
-      <h1 className="flex-1 truncate font-display text-2xl font-bold tracking-tight">{title}</h1>
+      <h1 className="flex-1 truncate heading text-3xl">{title}</h1>
       {action}
     </header>
   )

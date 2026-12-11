@@ -2,42 +2,51 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource/space-grotesk/500.css';
 @import '@fontsource/space-grotesk/700.css';
+@import '@fontsource/barlow-condensed/600.css';
+@import '@fontsource/barlow-condensed/700.css';
 
-/* Darts-IQ Design-Tokens (Richtung A "Dartbar"). Dark ist Standard; .light für den Hellmodus. */
+/*
+ * Darts-IQ Design-Tokens: warmes Braunschwarz, Gold als Hauptakzent, Board-Rot/-Grün nur als kleine Akzente.
+ * Überschriften: Barlow Condensed in Großbuchstaben (font-heading); Zahlen: Space Grotesk (font-display); Text: Inter.
+ * Dark ist Standard; .light für den Hellmodus.
+ */
 @custom-variant dark (&:is(.dark *));
 
 :root {
   --radius: 0.875rem;
 
-  --background: #0e0f0d;
-  --surface: #171916;
-  --surface-2: #1d1f1b;
-  --surface-3: #24261f;
-  --border: #2a2c27;
-  --border-strong: #3a3c35;
-  --foreground: #f2f1ec;
-  --muted-foreground: #a3a39a;
-  --subtle-foreground: #6e6f66;
+  --background: #140d0b;
+  --surface: #1c1411;
+  --surface-2: #241a16;
+  --surface-3: #2f231d;
+  --border: #3a2c25;
+  --border-strong: #4d3b32;
+  --foreground: #f4ede4;
+  --muted-foreground: #b8a99b;
+  --subtle-foreground: #8a7a6c;
 
-  --primary: #d9363e; /* Board-Rot */
-  --primary-foreground: #ffffff;
-  --success: #2fbf71; /* Board-Grün: Checkout, Bull */
-  --success-foreground: #0e0f0d;
+  --primary: #d8a75e; /* Gold */
+  --primary-foreground: #1a110c;
+  --accent-red: #c8453f; /* Board-Rot */
+  --success: #3fae6a; /* Board-Grün: Checkout, Bull */
+  --success-foreground: #140d0b;
   --warning: #e8a13a;
-  --destructive: #ff5a4e;
-  --ring: #d9363e;
+  --destructive: #ef5a4f;
+  --ring: #d8a75e;
 }
 
 .light {
-  --background: #f6f6f3;
+  --background: #f7f2ec;
   --surface: #ffffff;
-  --surface-2: #f3f3ef;
-  --surface-3: #e9e9e4;
-  --border: #e2e2dc;
-  --border-strong: #c9cac4;
-  --foreground: #16181d;
-  --muted-foreground: #5c5f66;
-  --subtle-foreground: #8a8d94;
+  --surface-2: #f3ece4;
+  --surface-3: #e9dfd4;
+  --border: #e2d6c9;
+  --border-strong: #cdbcab;
+  --foreground: #1c1411;
+  --muted-foreground: #5f5248;
+  --subtle-foreground: #8a7a6c;
+  --primary: #a9762c;
+  --primary-foreground: #ffffff;
   --success: #1f8a4c;
   --success-foreground: #ffffff;
 }
@@ -45,6 +54,8 @@
 @theme inline {
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-display: 'Space Grotesk', 'Inter Variable', sans-serif;
+  --font-heading: 'Barlow Condensed', 'Inter Variable', sans-serif;
+  --color-accent-red: var(--accent-red);
 
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -93,6 +104,16 @@
 /* Seitenrahmen: volle Breite, mit Innenabstand je Breakpoint; erst auf sehr breiten Monitoren begrenzt. */
 @utility page {
   @apply mx-auto w-full max-w-[1800px] px-4 sm:px-6 lg:px-8;
+}
+
+/* Überschriften im Stil "JEDER WURF ZÄHLT." */
+@utility heading {
+  @apply font-heading font-bold tracking-[0.01em] uppercase;
+}
+
+/* Kleine Überzeile in Gold, z. B. "FREITAG, 11. DEZEMBER" */
+@utility eyebrow {
+  @apply text-xs font-semibold tracking-[0.22em] text-primary uppercase;
 }
 
 @utility tabular {

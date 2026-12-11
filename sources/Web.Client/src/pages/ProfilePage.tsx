@@ -40,7 +40,7 @@ export function ProfilePage() {
       {profile.isLoading && <p className="text-muted-foreground">Lädt …</p>}
       {profile.error && <p role="alert" className="text-destructive">{errorMessage(profile.error)}</p>}
       {profile.data && (
-        <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+        <div className="grid gap-5 grid-cols-1 lg:grid-cols-2 lg:items-start">
           <div className="flex flex-col gap-5">
             <PictureSection profile={profile.data} />
             <DetailsSection profile={profile.data} />
@@ -58,7 +58,7 @@ export function ProfilePage() {
 function SectionTitle({ children, hint }: { children: string; hint?: string }) {
   return (
     <div>
-      <h2 className="font-display text-lg font-bold">{children}</h2>
+      <h2 className="heading text-xl">{children}</h2>
       {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
     </div>
   )

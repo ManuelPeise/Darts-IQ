@@ -50,7 +50,7 @@ test('App-Bar: Navigation und Abmelden', async ({ page, request }) => {
   await signIn(page, user)
   await page.goto('/')
 
-  await page.getByRole('link', { name: 'Statistiken' }).click()
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Statistiken' }).click()
   await expect(page.getByRole('heading', { name: 'Statistiken', exact: true })).toBeVisible()
   await expect(page.getByText('3-Dart-Ø')).toBeVisible()
 

@@ -6,7 +6,7 @@ test('Zwei Bereiche: Spielen und Training', async ({ page, request }) => {
   await signIn(page, user)
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: 'Was spielst du heute?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Hallo,/ })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Hauptnavigation' })
   await expect(nav.getByRole('link', { name: 'Lokal' })).toHaveCount(0)
   await expect(nav.getByRole('link', { name: 'Online' })).toHaveCount(0)

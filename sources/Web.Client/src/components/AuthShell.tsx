@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
-import { LogoMark } from '@/components/Logo'
+import { Link } from 'react-router'
+import { LogoMark, Wordmark } from '@/components/Logo'
 import { BOARD_ORDER, ringPath } from '@/lib/dartboard'
 
 /** Dekorative Dartscheibe für die Markenfläche (nur ab lg sichtbar). */
 function BrandBoard() {
   return (
-    <svg viewBox="-160 -160 320 320" className="w-full max-w-md opacity-90" aria-hidden="true">
+    <svg viewBox="-160 -160 320 320" className="w-full max-w-sm opacity-60" aria-hidden="true">
       {BOARD_ORDER.map((n, i) => {
         const even = i % 2 === 0
         const ring = even ? 'var(--primary)' : 'var(--success)'
@@ -29,27 +30,29 @@ function BrandBoard() {
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
     <div className="grid min-h-full lg:grid-cols-2">
-      <aside className="hidden flex-col justify-between bg-surface p-10 lg:flex xl:p-14">
-        <div className="flex items-center gap-3">
-          <LogoMark className="size-10" />
-          <span className="font-display text-2xl font-bold tracking-tight">Darts-IQ</span>
-        </div>
-        <div className="flex flex-1 items-center justify-center py-10">
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-surface p-10 lg:flex xl:p-14">
+        <div aria-hidden="true" className="absolute inset-0 bg-[url('/hero.jpg')] bg-cover bg-center opacity-50" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-background/30" />
+        <Link to="/" className="relative flex items-center gap-3">
+          <LogoMark className="size-11" />
+          <Wordmark className="text-3xl" />
+        </Link>
+        <div className="relative flex flex-1 items-center justify-center py-10">
           <BrandBoard />
         </div>
-        <p className="max-w-md font-display text-3xl leading-tight font-bold tracking-tight xl:text-4xl">
-          Jeder Dart zählt. <span className="text-muted-foreground">Erfassen, auswerten, besser werden.</span>
+        <p className="heading relative max-w-md text-5xl leading-[0.95] xl:text-6xl">
+          Jeder Wurf <span className="text-primary">zählt.</span>
         </p>
       </aside>
 
       <main className="flex flex-col justify-center px-5 py-10 sm:px-10">
         <div className="mx-auto flex w-full max-w-sm flex-col gap-8">
-          <div className="flex items-center gap-3 lg:hidden">
+          <Link to="/" className="flex items-center gap-3 lg:hidden">
             <LogoMark className="size-10" />
-            <span className="font-display text-2xl font-bold tracking-tight">Darts-IQ</span>
-          </div>
+            <Wordmark />
+          </Link>
           <div>
-            <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
+            <h1 className="heading text-4xl">{title}</h1>
             {subtitle && <p className="mt-2 text-muted-foreground">{subtitle}</p>}
           </div>
           {children}

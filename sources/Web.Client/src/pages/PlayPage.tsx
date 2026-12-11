@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { AREAS } from '@/components/game/areas'
 import { NewGameForm } from '@/components/game/NewGameForm'
 import { RecentGames } from '@/components/game/RecentGames'
@@ -15,10 +16,11 @@ type Opponents = 'members' | 'device'
  */
 export function PlayPage() {
   const info = AREAS.Match
-  const [opponents, setOpponents] = useState<Opponents>('members')
+  const [params] = useSearchParams()
+  const [opponents, setOpponents] = useState<Opponents>(params.get('gegner') === 'geraet' ? 'device' : 'members')
 
   return (
-    <main className="page grid gap-6 py-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:py-8 xl:grid-cols-[minmax(0,1fr)_28rem]">
+    <main className="page grid grid-cols-1 gap-6 py-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:py-8 xl:grid-cols-[minmax(0,1fr)_28rem]">
       <div className="flex flex-col gap-4">
         <div>
           <PageHeader title={info.title} />

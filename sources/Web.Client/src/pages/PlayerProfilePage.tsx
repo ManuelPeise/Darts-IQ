@@ -45,11 +45,11 @@ export function PlayerProfilePage() {
         </Card>
       )}
       {p && (
-        <div className="grid gap-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start xl:grid-cols-[26rem_minmax(0,1fr)]">
+        <div className="grid gap-5 grid-cols-1 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start xl:grid-cols-[26rem_minmax(0,1fr)]">
           <div className="flex flex-col gap-5 lg:sticky lg:top-24">
           <Card className="flex flex-col items-center gap-3 py-8 text-center">
             <Avatar name={p.displayName} pictureUrl={p.profilePictureUrl} className="size-28 text-4xl" />
-            <h2 className="font-display text-3xl font-bold tracking-tight">{p.displayName}</h2>
+            <h2 className="heading text-3xl">{p.displayName}</h2>
             {p.bio && <p className="max-w-prose whitespace-pre-line text-muted-foreground">{p.bio}</p>}
           </Card>
           {facts.length > 0 && (
@@ -67,7 +67,7 @@ export function PlayerProfilePage() {
           </div>
           {user && (
             <section className="flex flex-col gap-3">
-              <h2 className="font-display text-xl font-bold">Statistiken</h2>
+              <h2 className="heading text-xl">Statistiken</h2>
               <StatisticsView subject={user.id === p.userId ? 'me' : p.userId} />
             </section>
           )}

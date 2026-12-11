@@ -13,7 +13,7 @@ import { describeSettings, minutesLeft } from './format'
 function Panel({ title, children, count }: { title: string; count?: number; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="flex items-center gap-2 font-display text-lg font-bold">
+      <h2 className="flex items-center gap-2 heading text-xl">
         {title}
         {count !== undefined && count > 0 && <span className="rounded-full bg-primary px-2 text-sm text-primary-foreground">{count}</span>}
       </h2>

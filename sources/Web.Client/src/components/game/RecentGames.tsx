@@ -13,7 +13,7 @@ export function RecentGames({ kind, limit = 10, title = 'Letzte Spiele' }: { kin
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-display text-lg font-bold">{title}</h2>
+      <h2 className="heading text-xl">{title}</h2>
       {games.isLoading && <p className="text-muted-foreground">Lädt …</p>}
       {games.data?.items.length === 0 && <p className="text-muted-foreground">Noch keine Spiele.</p>}
       <ul className="flex flex-col gap-2">

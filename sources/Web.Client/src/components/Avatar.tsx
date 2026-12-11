@@ -18,7 +18,7 @@ export function Avatar({ name, pictureUrl, className }: AvatarProps) {
     .join('')
 
   return (
-    <div className={cn('grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-surface-3 font-display font-bold text-muted-foreground', className)}>
+    <div className={cn('grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-surface-3 font-heading font-bold text-primary', className)}>
       {src ? <img src={src} alt="" className="size-full object-cover" /> : <span aria-hidden="true">{initials || '?'}</span>}
     </div>
   )

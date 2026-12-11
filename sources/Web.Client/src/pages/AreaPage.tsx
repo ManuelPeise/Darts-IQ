@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/PageHeader'
 export function AreaPage({ area }: { area: GameKind }) {
   const info = AREAS[area]
   return (
-    <main className="page grid gap-6 py-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:py-8 xl:grid-cols-[minmax(0,1fr)_26rem]">
+    <main className="page grid grid-cols-1 gap-6 py-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:py-8 xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="flex flex-col gap-4">
         <div>
           <PageHeader title={info.title} />
