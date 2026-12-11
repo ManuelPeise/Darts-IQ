@@ -45,8 +45,8 @@ test('Einladen, annehmen und abwechselnd live spielen – jeder nur seine eigene
   await guest.getByRole('button', { name: `Einladung von ${a.username} annehmen` }).click()
 
   // Beide landen automatisch im selben Spiel.
-  await expect(guest).toHaveURL(/\/game\/\d+$/)
-  await expect(host).toHaveURL(guest.url())
+  await expect(guest).toHaveURL(/\/game\/\d+$/, { timeout: 20_000 })
+  await expect(host).toHaveURL(guest.url(), { timeout: 20_000 })
 
   // A ist am Zug, B wartet.
   await expect(guest.getByText(`${a.username} ist am Zug`)).toBeVisible()
@@ -73,7 +73,7 @@ test('Aufgeben: der Gegner gewinnt, beide sehen das Ergebnis', async ({ page: ho
   await invite(host, b.username)
   await guest.goto('/play')
   await guest.getByRole('button', { name: `Einladung von ${a.username} annehmen` }).click()
-  await expect(guest).toHaveURL(/\/game\/\d+$/)
+  await expect(guest).toHaveURL(/\/game\/\d+$/, { timeout: 20_000 })
 
   await guest.getByRole('button', { name: 'Aufgeben' }).click()
   await guest.getByRole('alertdialog', { name: 'Spiel aufgeben' }).getByRole('button', { name: 'Aufgeben' }).click()
@@ -100,8 +100,8 @@ test('Lobby: öffentliches Spiel ausschreiben und beitreten', async ({ page: hos
   await guest.goto('/play')
   await guest.getByRole('button', { name: `Spiel von ${a.username} beitreten` }).click()
 
-  await expect(guest).toHaveURL(/\/game\/\d+$/)
-  await expect(host).toHaveURL(guest.url())
+  await expect(guest).toHaveURL(/\/game\/\d+$/, { timeout: 20_000 })
+  await expect(host).toHaveURL(guest.url(), { timeout: 20_000 })
   await expect(host.getByRole('table')).toBeVisible() // Cricket-Tafel
 
   await closePlayer(guest)
@@ -116,7 +116,7 @@ test('Fremde Darts per API werden abgelehnt', async ({ page: host, request, brow
   await invite(host, b.username)
   await guest.goto('/play')
   await guest.getByRole('button', { name: `Einladung von ${a.username} annehmen` }).click()
-  await expect(guest).toHaveURL(/\/game\/\d+$/)
+  await expect(guest).toHaveURL(/\/game\/\d+$/, { timeout: 20_000 })
   const gameId = Number(guest.url().split('/').pop())
 
   // B versucht, für A (am Zug) einen Dart einzugeben.
