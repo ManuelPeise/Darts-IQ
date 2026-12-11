@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router'
 import { AuthProvider } from '@/auth/AuthContext'
 import { App } from '@/App'
+import { LiveBridge } from '@/live/LiveBridge'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -17,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
+          <LiveBridge />
           <App />
         </AuthProvider>
       </BrowserRouter>

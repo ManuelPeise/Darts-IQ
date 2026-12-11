@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { chooseMode, darts, dart, replaceBotWithGuest } from './support/game'
+import { chooseMode, darts, dart, openDeviceGame, replaceBotWithGuest } from './support/game'
 import { createActivatedUser, signIn } from './support/users'
 
 test('Segment-Training: 15 Darts auf die 20 bis zum Ergebnis', async ({ page, request }) => {
@@ -27,6 +27,7 @@ test('Cricket: drei Treffer schließen die 20', async ({ page, request }) => {
   const user = await createActivatedUser(request, 'cri')
   await signIn(page, user)
   await page.goto('/play')
+  await openDeviceGame(page)
 
   await chooseMode(page, 'Cricket')
   await replaceBotWithGuest(page, 'Gast')

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, Keyboard, Target } from 'lucide-react'
+import { ChevronLeft, Flag, Keyboard, Target, WifiOff } from 'lucide-react'
 import { gameApi } from '@/api/game'
 import type { GameStateDto, ThrowRejectReason, ThrowResponseDto } from '@/api/types'
 import { BoardInput } from '@/components/game/BoardInput'
@@ -13,6 +13,11 @@ import { ResultView } from '@/components/game/ResultView'
 import { Scoreboard, currentTarget } from '@/components/game/Scoreboard'
 import { lastCompletedTurn, openTurn } from '@/components/game/stats'
 import { Button } from '@/components/ui/button'
+import { WaitingForOpponent } from '@/components/game/WaitingForOpponent'
+import { errorMessage } from '@/api/client'
+import { useAuth } from '@/auth/AuthContext'
+import { useGamePresence } from '@/live/useGamePresence'
+import { useLiveStatus } from '@/live/useLiveStatus'
 
 const BOT_DELAY_MS = 700
 const INPUT_KEY = 'darts-iq.input'
@@ -64,8 +69,14 @@ export function GamePage() {
   const queryClient = useQueryClient()
   const queryKey = ['game', gameId]
 
+  const { user } = useAuth()
+  const me = user?.id
   const game = useQuery({ queryKey, queryFn: () => gameApi.state(gameId), enabled: Number.isFinite(gameId) })
   const state = game.data
+  // Live: GameChanged ersetzt den Stand im Cache (LiveBridge); hier Anwesenheit und Verbindungsstatus.
+  const presence = useGamePresence(gameId)
+  const liveStatus = useLiveStatus()
+  const [confirmForfeit, setConfirmForfeit] = useState(false)
 
   const [multiplier, setMultiplier] = useState<Multiplier>(1)
   const [notice, setNotice] = useState<string | null>(null)
@@ -85,9 +96,19 @@ export function GamePage() {
     onError: (err) => setNotice(err.message),
   })
 
-  // Bot am Zug: einzeln werfen lassen, damit die Darts nacheinander erscheinen.
+  const endGame = useMutation({
+    mutationFn: (run: () => Promise<GameStateDto>) => run(),
+    onSuccess: (s) => {
+      queryClient.setQueryData<GameStateDto>(queryKey, s)
+      queryClient.invalidateQueries({ queryKey: ['games'] })
+      setConfirmForfeit(false)
+    },
+    onError: (err) => setNotice(errorMessage(err)),
+  })
+
+  // Bot am Zug: einzeln werfen lassen (nur das Gerät des Erstellers – Bots gehören zu seinem Spiel).
   const botTimer = useRef<number | undefined>(undefined)
-  const botVersion = state?.isBotTurn && state.status === 'InProgress' ? state.version : null
+  const botVersion = state?.isBotTurn && state.status === 'InProgress' && state.createdByUserId === me ? state.version : null
   useEffect(() => {
     if (botVersion === null) return
     botTimer.current = window.setTimeout(() => {
@@ -113,8 +134,12 @@ export function GamePage() {
 
   const busy = action.isPending
   const finished = state.status === 'Finished'
-  const inputDisabled = busy || finished || state.isBotTurn
   const current = state.participants.find((p) => p.id === state.currentParticipantId)
+  // Jeder gibt seine eigenen Darts ein; Gäste und Bots der Ersteller (wie GameLogic.MayEnterFor).
+  const mayEnter = !!current && (current.type === 'User' ? current.userId === me : state.createdByUserId === me)
+  const inputDisabled = busy || finished || state.isBotTurn || !mayEnter
+  const members = state.participants.filter((p) => p.type === 'User')
+  const isDuelVsMember = state.participants.length === 2 && members.length === 2 && members.some((p) => p.userId === me)
   const turn = openTurn(state)
   const last = lastCompletedTurn(state)
   const lastPlayer = state.participants.find((p) => p.id === last?.participantId)
@@ -180,12 +205,33 @@ export function GamePage() {
         {finished ? (
           <div className="size-11" aria-hidden="true" />
         ) : (
-          <Button variant="outline" size="icon" onClick={toggleInput}
-            aria-label={inputMode === 'board' ? 'Zur Tastatur wechseln' : 'Zur Dartscheibe wechseln'}>
-            {inputMode === 'board' ? <Keyboard /> : <Target />}
-          </Button>
+          <div className="flex gap-2">
+            {isDuelVsMember && (
+              <Button variant="outline" size="icon" aria-label="Aufgeben" onClick={() => setConfirmForfeit(true)}>
+                <Flag />
+              </Button>
+            )}
+            <Button variant="outline" size="icon" onClick={toggleInput}
+              aria-label={inputMode === 'board' ? 'Zur Tastatur wechseln' : 'Zur Dartscheibe wechseln'}>
+              {inputMode === 'board' ? <Keyboard /> : <Target />}
+            </Button>
+          </div>
         )}
       </header>
+
+      {liveStatus === 'reconnecting' && (
+        <p role="status" className="-mb-1 flex items-center justify-center gap-2 rounded-md bg-surface px-3 py-1.5 text-sm text-warning">
+          <WifiOff className="size-4" aria-hidden="true" /> Verbindung wird wiederhergestellt …
+        </p>
+      )}
+
+      {confirmForfeit && !finished && (
+        <div role="alertdialog" aria-label="Spiel aufgeben" className="flex flex-wrap items-center gap-3 rounded-lg border border-primary bg-surface px-4 py-3">
+          <p className="flex-1 font-semibold">Wirklich aufgeben? Dein Gegner gewinnt.</p>
+          <Button variant="ghost" onClick={() => setConfirmForfeit(false)}>Weiterspielen</Button>
+          <Button disabled={endGame.isPending} onClick={() => endGame.mutate(() => gameApi.forfeit(gameId))}>Aufgeben</Button>
+        </div>
+      )}
 
       {/* Mobil eine Spalte (Spielstand oben, Eingabe unten); ab lg zwei Spalten nebeneinander. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -207,6 +253,14 @@ export function GamePage() {
             <ResultView state={state} />
           ) : state.isBotTurn ? (
             <div className="flex flex-1 items-center justify-center text-muted-foreground">Bot wirft …</div>
+          ) : !mayEnter && current ? (
+            <WaitingForOpponent
+              player={current}
+              presence={current.userId ? presence[current.userId] : undefined}
+              canClaim={isDuelVsMember && current.type === 'User'}
+              claiming={endGame.isPending}
+              onClaim={() => endGame.mutate(() => gameApi.claimTimeoutWin(gameId))}
+            />
           ) : inputMode === 'board' ? (
             <BoardInput onDart={throwDart} onUndo={undo} onRedo={redo} canUndo={state.canUndo} canRedo={state.canRedo}
               disabled={inputDisabled} target={currentTarget(state)} />

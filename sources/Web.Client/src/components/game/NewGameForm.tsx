@@ -199,9 +199,9 @@ export function NewGameForm({ area }: { area: GameKind }) {
             <Button variant="outline" onClick={() => add({ type: 'Guest', guestName: '' })}><Plus aria-hidden="true" /><UserRound aria-hidden="true" />Gast</Button>
           </div>
         )}
-        <p className="text-sm text-muted-foreground">
-          Gäste und Bots gibst du auf deinem Gerät mit ein. Mitspieler mit Konto geben ihre Darts selbst ein – sie lädst du ein (kommt in Kürze).
-        </p>
+        {area === 'Match' && <p className="text-sm text-muted-foreground">
+          Gäste und Bots gibst du auf deinem Gerät mit ein. Mitspieler mit Konto geben ihre Darts selbst ein – sie lädst du unter „Mitspieler einladen“ ein.
+        </p>}
       </Field>
 
       {entries.length > 1 && (

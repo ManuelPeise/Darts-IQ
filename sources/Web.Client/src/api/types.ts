@@ -128,10 +128,15 @@ export interface ParticipantStateDto {
   isFinished: boolean
 }
 
+export type GameEndReason = 'Regular' | 'Forfeit' | 'Timeout'
+
 export interface GameStateDto {
   gameId: number
   mode: GameMode
   kind: GameKind
+  /** Gibt die Darts von Gästen und Bots ein */
+  createdByUserId: number
+  endReason: GameEndReason
   status: GameStatus
   version: number
   x01?: X01Settings
@@ -289,4 +294,70 @@ export interface TrainingStatsDto {
   aroundTheClock: { games: number; completed: number; bestDarts?: number; averageDarts?: number }
   segmentTraining: { target: string; sessions: number; darts: number; hits: number; hitRate: number; bestSessionHitRate: number }[]
   cricket: { legsPlayed: number; legsWon: number; marksPerRound: number }
+}
+
+// ---- Mitspieler mit Konto (Einladungen, Lobby) ----
+
+export type OnlineStarter = 'Host' | 'Opponent' | 'Random'
+export type OnlineMatchStatus = 'Open' | 'Started' | 'Cancelled'
+
+export interface OnlinePlayerDto {
+  userId: number
+  username: string
+}
+
+export interface CreateOnlineMatchRequest {
+  mode: GameMode
+  x01?: X01Settings
+  cricket?: CricketSettings
+  isPublic: boolean
+  inviteUsername?: string
+  starter: OnlineStarter
+}
+
+export interface OnlineMatchDto {
+  matchId: number
+  mode: GameMode
+  x01?: X01Settings
+  cricket?: CricketSettings
+  isPublic: boolean
+  starter: OnlineStarter
+  status: OnlineMatchStatus
+  maxPlayers: number
+  host: OnlinePlayerDto
+  players: OnlinePlayerDto[]
+  invitedPlayers: OnlinePlayerDto[]
+  gameId?: number
+  createdAt: string
+}
+
+export interface InvitationDto {
+  invitationId: number
+  matchId: number
+  from: OnlinePlayerDto
+  mode: GameMode
+  x01?: X01Settings
+  cricket?: CricketSettings
+  createdAt: string
+  expiresAt: string
+}
+
+export interface OnlineActiveGameDto {
+  gameId: number
+  mode: GameMode
+  participants: string[]
+  isMyTurn: boolean
+  startedAt: string
+}
+
+export interface OnlineOverviewDto {
+  waitingMatches: OnlineMatchDto[]
+  invitations: InvitationDto[]
+  activeGames: OnlineActiveGameDto[]
+}
+
+export interface PresenceDto {
+  userId: number
+  isOnline: boolean
+  offlineSince?: string
 }

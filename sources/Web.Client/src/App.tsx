@@ -3,6 +3,7 @@ import { RequireAuth } from '@/auth/RequireAuth'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { ActivatePage } from '@/pages/ActivatePage'
 import { AreaPage } from '@/pages/AreaPage'
+import { PlayPage } from '@/pages/PlayPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { GamePage } from '@/pages/GamePage'
 import { HomePage } from '@/pages/HomePage'
@@ -30,7 +31,7 @@ export function App() {
         <Route path="/players/:userId" element={<PlayerProfilePage />} />
         <Route element={<RequireAuth />}>
           <Route path="/" element={<HomePage />} />
-          <Route path="/play" element={<AreaPage area="Match" />} />
+          <Route path="/play" element={<PlayPage />} />
           <Route path="/training" element={<AreaPage area="Training" />} />
           {/* frühere Bereiche */}
           <Route path="/local" element={<Navigate to="/play" replace />} />

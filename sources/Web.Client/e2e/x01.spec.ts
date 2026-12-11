@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { chooseMode, darts, dart, replaceBotWithGuest } from './support/game'
+import { chooseMode, darts, dart, openDeviceGame, replaceBotWithGuest } from './support/game'
 import { createActivatedUser, signIn } from './support/users'
 
 test('X01 301 Straight Out gegen einen Gast bis zum Sieg, inkl. Rückgängig', async ({ page, request }) => {
   const user = await createActivatedUser(request, 'x01')
   await signIn(page, user)
   await page.goto('/play')
+  await openDeviceGame(page)
 
   await chooseMode(page, 'X01')
   await page.getByRole('radiogroup', { name: 'Startpunkte' }).getByRole('radio', { name: '301', exact: true }).click()
@@ -46,6 +47,7 @@ test('Bot-Spiel: der Bot wirft selbstständig', async ({ page, request }) => {
   const user = await createActivatedUser(request, 'bot')
   await signIn(page, user)
   await page.goto('/play')
+  await openDeviceGame(page)
   await chooseMode(page, 'X01')
   await page.getByRole('button', { name: 'X01 starten' }).click()
 

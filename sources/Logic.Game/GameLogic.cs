@@ -636,6 +636,7 @@ namespace Logic.Game
                 GameId = game.Id,
                 Mode = game.Mode,
                 Kind = game.Kind,
+                CreatedByUserId = game.CreatedByUserId,
                 Status = state.IsFinished || endedEarly ? GameStatusEnum.Finished : GameStatusEnum.InProgress,
                 EndReason = game.EndReason,
                 Version = state.Version,

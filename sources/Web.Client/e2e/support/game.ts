@@ -20,6 +20,11 @@ export async function darts(page: Page, ...labels: string[]) {
   for (const l of labels) await dart(page, l)
 }
 
+/** Auf /play das Formular für Spiele am eigenen Gerät (Gäste & Bots) öffnen. */
+export async function openDeviceGame(page: Page) {
+  await page.getByRole('radiogroup', { name: 'Gegner' }).getByRole('radio', { name: 'Gäste & Bots' }).click()
+}
+
 /** Neues Spiel auf der Startseite: Modus wählen. */
 export async function chooseMode(page: Page, label: string) {
   await page.getByRole('radio', { name: new RegExp(`^${label}`) }).click()

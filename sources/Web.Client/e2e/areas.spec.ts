@@ -11,9 +11,11 @@ test('Zwei Bereiche: Spielen und Training', async ({ page, request }) => {
   await expect(nav.getByRole('link', { name: 'Lokal' })).toHaveCount(0)
   await expect(nav.getByRole('link', { name: 'Online' })).toHaveCount(0)
 
-  // Spielen: X01, Cricket, Around the Clock – Gegner nur Gäste/Bots, kein Mitglied per Name
+  // Spielen: X01, Cricket, Around the Clock – am Gerät nur Gäste/Bots, Mitspieler mit Konto per Einladung
   await nav.getByRole('link', { name: 'Spielen' }).click()
   await expect(page).toHaveURL(/\/play$/)
+  await expect(page.getByLabel('Mitspieler einladen')).toBeVisible()
+  await page.getByRole('radiogroup', { name: 'Gegner' }).getByRole('radio', { name: 'Gäste & Bots' }).click()
   const playModes = page.getByRole('radiogroup', { name: 'Spielmodus' }).getByRole('radio')
   await expect(playModes).toHaveCount(3)
   await expect(page.getByRole('button', { name: /Mitglied/ })).toHaveCount(0)

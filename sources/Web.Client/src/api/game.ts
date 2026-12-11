@@ -29,6 +29,10 @@ export const gameApi = {
   redo: (gameId: number, expectedVersion: number) =>
     apiWithStatus<ThrowResponseDto>('POST', `/api/Game/Redo/${gameId}`, { expectedVersion }, DOMAIN_STATUSES),
 
+  forfeit: (gameId: number) => api<GameStateDto>('POST', `/api/Game/Forfeit/${gameId}`),
+
+  claimTimeoutWin: (gameId: number) => api<GameStateDto>('POST', `/api/Game/ClaimTimeoutWin/${gameId}`),
+
   botThrow: (gameId: number, expectedVersion: number) =>
     apiWithStatus<ThrowResponseDto>('POST', `/api/Game/BotThrow/${gameId}`, { expectedVersion }, DOMAIN_STATUSES),
 }

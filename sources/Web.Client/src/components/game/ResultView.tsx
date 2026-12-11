@@ -34,6 +34,8 @@ export function ResultView({ state }: { state: GameStateDto }) {
       <p className="font-display text-3xl font-bold">
         {state.participants.length === 1 ? 'Geschafft!' : `${winner ? participantName(winner) : 'Spiel'} gewinnt`}
       </p>
+      {state.endReason === 'Forfeit' && <p className="-mt-3 text-muted-foreground">Der Gegner hat aufgegeben.</p>}
+      {state.endReason === 'Timeout' && <p className="-mt-3 text-muted-foreground">Der Gegner war zu lange getrennt.</p>}
       <ol className="flex w-full max-w-sm flex-col gap-1.5 text-left">
         {ranked.map((p, i) => (
           <li key={p.id} className={cn('flex items-center gap-3 rounded-lg bg-surface px-3.5 py-2.5', i === 0 && 'ring-2 ring-success')}>
