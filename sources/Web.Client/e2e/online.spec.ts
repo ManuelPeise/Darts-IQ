@@ -4,22 +4,17 @@ import { createActivatedUser, signIn, type TestUser } from './support/users'
 
 /**
  * Zweiter Spieler in eigenem Browser-Kontext (eigenes "Gerät") – mit denselben Geräte-Einstellungen wie das Projekt
- * (Handy/Desktop) und eigenem Trace, damit Fehler auf beiden Seiten nachvollziehbar sind.
+ * (Handy/Desktop). Den Trace zeichnet Playwright für zusätzliche Kontexte automatisch auf (trace: 'retain-on-failure').
  */
 async function playerPage(browser: Browser, user: TestUser): Promise<Page> {
   const { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId } = test.info().project.use
   const context = await browser.newContext({ baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId })
-  await context.tracing.start({ screenshots: true, snapshots: true })
   const page = await context.newPage()
   await signIn(page, user)
   return page
 }
 
-/** Kontext des zweiten Spielers schließen und seinen Trace an den Test anhängen. */
 async function closePlayer(page: Page) {
-  const path = test.info().outputPath(`trace-player2-${Date.now()}.zip`)
-  await page.context().tracing.stop({ path })
-  await test.info().attach('trace-player2', { path, contentType: 'application/zip' })
   await page.context().close()
 }
 
