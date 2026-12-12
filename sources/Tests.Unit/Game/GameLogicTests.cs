@@ -441,7 +441,16 @@ namespace Tests.Unit.Game
             _uow.Bots.GetByIdAsync(42, Arg.Any<CancellationToken>()).Returns(own);
             _uow.Bots.GetByIdAsync(43, Arg.Any<CancellationToken>()).Returns(foreign);
             GameEntity? added = null;
-            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g => added = g), Arg.Any<CancellationToken>());
+            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g =>
+            {
+                // Simuliert die Id-Vergabe der Datenbank beim Speichern.
+                added = g;
+                g.Id = GameId;
+                foreach (var participant in g.Participants)
+                {
+                    participant.Id = 10 + participant.Order;
+                }
+            }), Arg.Any<CancellationToken>());
 
             await _sut.CreateGameAsync(OwnerId, Request(Guest("Tom"), new CreateParticipantRequest { Type = ParticipantTypeEnum.Bot, BotId = 42 }));
             var ex = await Assert.ThrowsAsync<GameException>(() =>
