@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { BotDto, BotHistoryDto, BotPersonality } from './types'
+import type { BotDto, BotHistoryDto, BotPersonality, StyleAnalysisDto } from './types'
 
 export const botKeys = {
   all: ['bots'] as const,
@@ -7,6 +7,7 @@ export const botKeys = {
   available: ['bots', 'available'] as const,
   mine: ['bots', 'mine'] as const,
   history: (botId: number) => ['bots', 'history', botId] as const,
+  myStyle: ['bots', 'my-style'] as const,
 }
 
 export const botApi = {
@@ -18,10 +19,15 @@ export const botApi = {
   update: (botId: number, request: { name: string; personality: BotPersonality }) => api<BotDto>('PUT', `/api/Bot/Update/${botId}`, request),
   remove: (botId: number) => api<void>('DELETE', `/api/Bot/Delete/${botId}`),
   history: (botId: number) => api<BotHistoryDto[]>('GET', `/api/Bot/History/${botId}`),
+  myStyle: () => api<StyleAnalysisDto>('GET', '/api/Bot/MyStyle'),
+  adoptStyle: (botId: number) => api<BotDto>('POST', `/api/Bot/AdoptStyle/${botId}`),
 }
 
 /** Standard-Gegner im Formular (mittlere Stärke). */
 export const DEFAULT_BOT_KEY = 'choker'
+
+/** Vorlage „Wie ich“ (Profil aus den eigenen X01-Spielen). */
+export const STYLE_TEMPLATE_KEY = 'me'
 
 /** Summe der 8 Persönlichkeitswerte eigener Bots (wie BotRules.PersonalityBudget). */
 export const PERSONALITY_BUDGET = 440

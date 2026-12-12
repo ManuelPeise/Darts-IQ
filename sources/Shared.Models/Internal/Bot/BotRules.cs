@@ -14,5 +14,11 @@
 
         /// <summary>Schlüssel im Profil-Schnappschuss eigener Bots: "own-{BotId}".</summary>
         public const string OwnKeyPrefix = "own-";
+
+        /// <summary>Vorlage „Wie ich“: Profil aus den eigenen Spielen statt aus einem System-Bot.</summary>
+        public const string StyleTemplateKey = "me";
+
+        /// <summary>So viele der letzten X01-Spiele fließen in die Spielstil-Analyse ein.</summary>
+        public const int StyleGames = 50;
     }
 }

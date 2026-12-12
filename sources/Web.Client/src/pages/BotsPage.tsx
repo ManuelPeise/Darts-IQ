@@ -16,6 +16,7 @@ export function BotsPage() {
   const queryClient = useQueryClient()
   const mine = useQuery({ queryKey: botKeys.mine, queryFn: botApi.mine })
   const system = useQuery({ queryKey: botKeys.system, queryFn: botApi.system, staleTime: Infinity })
+  const style = useQuery({ queryKey: botKeys.myStyle, queryFn: botApi.myStyle })
   const [creating, setCreating] = useState(false)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: botKeys.all })
 
@@ -44,7 +45,7 @@ export function BotsPage() {
       {creating && system.data && (
         <Card>
           <h2 className="heading mb-4 text-xl">Neuer Bot</h2>
-          <BotEditor templates={system.data} submitLabel="Bot erstellen" pending={create.isPending}
+          <BotEditor templates={system.data} style={style.data} submitLabel="Bot erstellen" pending={create.isPending}
             error={create.error ? errorMessage(create.error) : undefined}
             onSubmit={(v) => create.mutate(v)} onCancel={() => setCreating(false)} />
         </Card>
@@ -55,7 +56,7 @@ export function BotsPage() {
         {mine.error && <p role="alert" className="text-destructive">{errorMessage(mine.error)}</p>}
         {mine.data?.length === 0 && !creating && <p className="text-muted-foreground">Noch keine eigenen Bots.</p>}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {mine.data?.map((b) => <OwnBotCard key={b.key} bot={b} templates={system.data ?? []} onChanged={invalidate} />)}
+          {mine.data?.map((b) => <OwnBotCard key={b.key} bot={b} templates={system.data ?? []} canAdoptStyle={!!style.data?.enough} onChanged={invalidate} />)}
         </div>
       </section>
 
@@ -88,7 +89,7 @@ function BotTitle({ bot }: { bot: BotDto }) {
   )
 }
 
-function OwnBotCard({ bot, templates, onChanged }: { bot: BotDto; templates: BotDto[]; onChanged: () => void }) {
+function OwnBotCard({ bot, templates, canAdoptStyle, onChanged }: { bot: BotDto; templates: BotDto[]; canAdoptStyle: boolean; onChanged: () => void }) {
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const update = useMutation({
@@ -99,6 +100,7 @@ function OwnBotCard({ bot, templates, onChanged }: { bot: BotDto; templates: Bot
     },
   })
   const remove = useMutation({ mutationFn: () => botApi.remove(bot.id!), onSuccess: onChanged })
+  const adopt = useMutation({ mutationFn: () => botApi.adoptStyle(bot.id!), onSuccess: onChanged })
 
   if (editing) {
     return (
@@ -135,8 +137,14 @@ function OwnBotCard({ bot, templates, onChanged }: { bot: BotDto; templates: Bot
         ))}
       </dl>
       <BotHistory botId={bot.id!} gamesPlayed={bot.gamesPlayed} />
-      {remove.error && <p role="alert" className="text-sm text-destructive">{errorMessage(remove.error)}</p>}
-      <div className="flex gap-2">
+      {(remove.error ?? adopt.error) && <p role="alert" className="text-sm text-destructive">{errorMessage(remove.error ?? adopt.error)}</p>}
+      {adopt.isSuccess && <p role="status" className="text-sm text-success">Fähigkeiten an deinen Spielstil angeglichen.</p>}
+      <div className="flex flex-wrap gap-2">
+        {canAdoptStyle && (
+          <Button variant="outline" onClick={() => adopt.mutate()} disabled={adopt.isPending}>
+            {adopt.isPending ? 'Gleicht an …' : 'An meinen Stil angleichen'}
+          </Button>
+        )}
         {confirmDelete ? (
           <>
             <Button variant="primary" onClick={() => remove.mutate()} disabled={remove.isPending}>Endgültig löschen</Button>

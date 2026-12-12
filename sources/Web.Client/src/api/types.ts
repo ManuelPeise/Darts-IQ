@@ -426,6 +426,21 @@ export interface BotPersonality {
   adaptability: number
 }
 
+export interface StyleAnalysisDto {
+  enough: boolean
+  message: string | null
+  gamesAnalysed: number
+  darts: number
+  scoringAverage: number | null
+  trebleRate: number | null
+  doubleRate: number | null
+  matchDartRate: number | null
+  favoriteDoubles: string[]
+  strengthLevel: number
+  skill: BotDto['skill']
+  personality: BotPersonality
+}
+
 export interface BotHistoryDto {
   gameId: number
   playedAt: string

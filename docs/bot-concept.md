@@ -1,6 +1,6 @@
 # Intelligente Bots (#15) – Analyse und Architekturvorschlag
 
-Stand: 11.12.2026 · Status: **Phase 1, 2, 3 und 4.1 umgesetzt**
+Stand: 11.12.2026 · Status: **Phase 1, 2, 3, 4.1 und 4.2 umgesetzt**
 
 Grundlage ist das Feature-Proposal „Intelligent Bot System“ (aus der Konversation mit ChatGPT).
 Das Proposal geht von einer Flutter/Dart-App aus – Darts-IQ ist **.NET 10 (API) + React**. Die Bot-Logik gehört
@@ -256,6 +256,10 @@ und Regressionen erkannt („Choker verliert Entscheidungslegs häufiger als Pro
 - **Profil aus eigenen Spielen ableiten:** aus `GameDartEntity` und `PlayerLegStats` des Besitzers:
   Average/First 9 → Overall/Scoring, Checkout-Quote je Double → Doubles + FieldModifier,
   Leistung bei Match-/Legdarts vs. sonst → PressureResistance/Clutch, Lieblings-Scoringfeld (T20/T19).
+- **Umsetzung (12.12.2026):** `Logic.Bots/Style/StyleProfiler` – letzte 50 beendete X01-Spiele, Werte per Suche so gewählt, dass die Simulation die
+  beobachteten Quoten wiedergibt (Overall aus Scoring-Average bei Rest > 170, Scoring aus T20-Quote, Doubles und Feldstärken ab 6 Versuchen,
+  Konstanz aus der Streuung der Aufnahmen, Nervenstärke/Clutch aus Match-Darts gegenüber anderen Double-Versuchen). Mindestens 3 Spiele / 90 Darts.
+  Vorlage „Wie ich“ (`BaseBotKey = "me"`, `BaseSkill` als Ausgangspunkt der Lerngrenzen), „An meinen Stil angleichen“ für bestehende Bots.
 - Bot-gegen-Bot-Spiele: über den Harness bzw. als Spiel mit zwei Bot-Teilnehmern (Ersteller löst die Würfe aus).
 
 ---

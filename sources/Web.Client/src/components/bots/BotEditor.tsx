@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { PERSONALITY_BUDGET, PERSONALITY_TRAITS, fitIntoBudget, personalitySum } from '@/api/bots'
-import type { BotDto, BotPersonality } from '@/api/types'
+import { PERSONALITY_BUDGET, PERSONALITY_TRAITS, STYLE_TEMPLATE_KEY, fitIntoBudget, personalitySum } from '@/api/bots'
+import type { BotDto, BotPersonality, StyleAnalysisDto } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -17,8 +17,27 @@ export interface BotEditorValue {
  * Formular für eigene Bots: Name, Vorlage (bestimmt die technischen Fähigkeiten) und Persönlichkeit per Regler.
  * Das Budget zwingt zu Abwägungen – wer überall 100 will, muss woanders Abstriche machen.
  */
+/** Vorlage „Wie ich“ als Eintrag der Auswahl. */
+function styleTemplate(style: StyleAnalysisDto): BotDto {
+  return {
+    key: STYLE_TEMPLATE_KEY,
+    id: null,
+    baseBotKey: null,
+    profileVersion: 0,
+    gamesPlayed: 0,
+    gamesWon: 0,
+    name: 'Wie ich (aus deinen Spielen)',
+    archetype: 'Custom',
+    description: 'Fähigkeiten aus deinen beendeten X01-Spielen',
+    strengthLevel: style.strengthLevel,
+    skill: style.skill,
+    personality: style.personality,
+  }
+}
+
 export function BotEditor({
-  templates,
+  templates: systemTemplates,
+  style,
   initial,
   lockTemplate,
   submitLabel,
@@ -28,6 +47,8 @@ export function BotEditor({
   onCancel,
 }: {
   templates: BotDto[]
+  /** Spielstil-Analyse – bei genug Spielen gibt es die Vorlage „Wie ich“. */
+  style?: StyleAnalysisDto
   initial?: BotEditorValue
   /** Beim Bearbeiten bleibt die Vorlage fest (die Fähigkeiten stammen von ihr). */
   lockTemplate?: boolean
@@ -37,6 +58,7 @@ export function BotEditor({
   onSubmit: (value: BotEditorValue) => void
   onCancel: () => void
 }) {
+  const templates = style?.enough ? [styleTemplate(style), ...systemTemplates] : systemTemplates
   const first = templates.find((t) => t.key === 'choker') ?? templates[0]
   const [name, setName] = useState(initial?.name ?? '')
   const [baseBotKey, setBaseBotKey] = useState(initial?.baseBotKey ?? first?.key ?? '')
@@ -74,9 +96,23 @@ export function BotEditor({
             {templates.map((t) => (
               <option key={t.key} value={t.key}>{t.name} · {'●'.repeat(t.strengthLevel)}{'○'.repeat(5 - t.strengthLevel)}</option>
             ))}
+            {!templates.some((t) => t.key === baseBotKey) && <option value={baseBotKey}>Wie ich (aus deinen Spielen)</option>}
           </Select>
         </div>
       </div>
+      {baseBotKey === STYLE_TEMPLATE_KEY && style?.enough && !lockTemplate && (
+        <div className="rounded-lg bg-surface-2 p-3 text-sm">
+          <p className="font-semibold">Aus {style.gamesAnalysed} Spielen ({style.darts} Darts)</p>
+          <p className="text-muted-foreground">
+            {style.scoringAverage !== null && <>Scoring {style.scoringAverage.toLocaleString('de-DE')} je Aufnahme · </>}
+            {style.trebleRate !== null && <>T20 {style.trebleRate.toLocaleString('de-DE')} % · </>}
+            {style.doubleRate !== null && <>Doubles {style.doubleRate.toLocaleString('de-DE')} %</>}
+            {style.matchDartRate !== null && <> · Match-Darts {style.matchDartRate.toLocaleString('de-DE')} %</>}
+          </p>
+          {style.favoriteDoubles.length > 0 && <p className="text-muted-foreground">Lieblingsdoubles: {style.favoriteDoubles.join(', ')}</p>}
+        </div>
+      )}
+      {style && !style.enough && !lockTemplate && <p className="text-xs text-subtle-foreground">{style.message}</p>}
       {template && (
         <p className="text-sm text-muted-foreground">
           Fähigkeiten: Overall {template.skill.overall} · Scoring {template.skill.scoring} · Doubles {template.skill.doubles} · Checkout {template.skill.checkout}

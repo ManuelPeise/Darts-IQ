@@ -1,7 +1,10 @@
 ﻿using System.Text.Json;
+using Logic.Bots.Learning;
+using Logic.Bots.Style;
 using Shared.Enums;
 using Shared.Interfaces.Data;
 using Shared.Interfaces.Logic.Bots;
+using Shared.Interfaces.Logic.Game;
 using Shared.Models.Entities.Bot;
 using Shared.Models.External.Bot;
 using Shared.Models.Internal.Bot;
@@ -12,11 +15,13 @@ namespace Logic.Bots
     {
         private readonly IBotCatalog _catalog;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IGameStateProvider _games;
 
-        public BotLogic(IBotCatalog catalog, IUnitOfWork unitOfWork)
+        public BotLogic(IBotCatalog catalog, IUnitOfWork unitOfWork, IGameStateProvider games)
         {
             _catalog = catalog;
             _unitOfWork = unitOfWork;
+            _games = games;
         }
 
         public IReadOnlyList<BotDto> GetSystemBots()
@@ -34,8 +39,10 @@ namespace Logic.Bots
         public async Task<BotDto> CreateAsync(long userId, CreateBotRequest request, CancellationToken ct = default)
         {
             var name = ValidName(request.Name);
-            var template = _catalog.Find(request.BaseBotKey?.Trim() ?? "")
-                           ?? throw new BotException(BotErrorTypeEnum.InvalidSetup, "Diese Vorlage gibt es nicht.");
+            var template = request.BaseBotKey?.Trim() == BotRules.StyleTemplateKey
+                ? await StyleTemplateAsync(userId, ct)
+                : _catalog.Find(request.BaseBotKey?.Trim() ?? "")
+                  ?? throw new BotException(BotErrorTypeEnum.InvalidSetup, "Diese Vorlage gibt es nicht.");
 
             if (await _unitOfWork.Bots.CountOwnedAsync(userId, ct) >= BotRules.MaxBotsPerOwner)
             {
@@ -47,7 +54,7 @@ namespace Logic.Bots
             {
                 Key = BotRules.OwnKeyPrefix,
                 Name = name,
-                Description = $"Eigener Bot – Vorlage: {template.Name}",
+                Description = template.Key == BotRules.StyleTemplateKey ? "Eigener Bot – spielt wie du" : $"Eigener Bot – Vorlage: {template.Name}",
                 Personality = personality
             };
 
@@ -82,6 +89,98 @@ namespace Logic.Bots
             // Gespielte Spiele bleiben erhalten: Name und Profil stehen im Schnappschuss am Teilnehmer.
             _unitOfWork.Bots.Remove(await LoadOwnAsync(userId, botId, ct));
             await _unitOfWork.SaveChangesAsync(ct);
+        }
+
+        public async Task<StyleAnalysisDto> AnalyseStyleAsync(long userId, CancellationToken ct = default)
+        {
+            var style = await LoadStyleAsync(userId, ct);
+            var basePersonality = FitIntoBudget(new BotPersonality());
+            var (skill, personality, strength) = StyleProfiler.Build(style, basePersonality);
+            var dto = ToDto(new BotProfile { Key = BotRules.StyleTemplateKey, Name = "Wie ich", StrengthLevel = strength, Skill = skill, Personality = FitIntoBudget(personality) });
+
+            static double? Percent(int hits, int attempts) => attempts == 0 ? null : Math.Round(100.0 * hits / attempts, 1);
+            return new StyleAnalysisDto
+            {
+                Enough = style.Enough,
+                Message = style.Enough ? null : $"Für „Wie ich“ braucht es mindestens {StyleProfiler.MinGames} beendete X01-Spiele mit zusammen {StyleProfiler.MinDarts} Darts.",
+                GamesAnalysed = style.Games,
+                Darts = style.Darts,
+                ScoringAverage = style.ScoringAverage is { } avg ? Math.Round(avg, 1) : null,
+                TrebleRate = Percent(style.TrebleHits, style.TrebleAttempts),
+                DoubleRate = Percent(style.DoubleHits, style.DoubleAttempts),
+                MatchDartRate = Percent(style.MatchDartHits, style.MatchDartAttempts),
+                FavoriteDoubles = style.Doubles
+                    .Where(d => d.Value.Attempts >= StyleProfiler.MinFieldAttempts && d.Value.Hits > 0)
+                    .OrderByDescending(d => (double)d.Value.Hits / d.Value.Attempts)
+                    .Take(3)
+                    .Select(d => $"{d.Key} · {Math.Round(100.0 * d.Value.Hits / d.Value.Attempts)} %")
+                    .ToList(),
+                StrengthLevel = strength,
+                Skill = dto.Skill,
+                Personality = dto.Personality
+            };
+        }
+
+        public async Task<BotDto> AdoptStyleAsync(long userId, long botId, CancellationToken ct = default)
+        {
+            var entity = await LoadOwnAsync(userId, botId, ct);
+            var current = Profile(entity);
+            var style = await LoadStyleAsync(userId, ct);
+            if (!style.Enough)
+            {
+                throw new BotException(BotErrorTypeEnum.InvalidSetup, "Es gibt noch zu wenige beendete X01-Spiele für deinen Spielstil.");
+            }
+
+            var (skill, _, strength) = StyleProfiler.Build(style, current.Personality);
+            var next = current with
+            {
+                Key = BotRules.OwnKeyPrefix,
+                StrengthLevel = strength,
+                Skill = skill,
+                BaseSkill = skill,
+                Description = "Eigener Bot – spielt wie du",
+                // Neuer Ausgangspunkt: angesammelter Lernfortschritt der alten Fähigkeiten verfällt.
+                Learning = current.Learning with { Progress = current.Learning.Progress.Where(p => !p.Key.StartsWith("skill.") && !p.Key.StartsWith("field.")).ToDictionary() }
+            };
+
+            entity.BaseBotKey = BotRules.StyleTemplateKey;
+            entity.ProfileJson = BotProfileJson.Serialize(next);
+            entity.ProfileVersion++;
+            await _unitOfWork.SaveChangesAsync(ct);
+            return ToDto(entity);
+        }
+
+        private async Task<StyleProfiler.PlayerStyle> LoadStyleAsync(long userId, CancellationToken ct)
+        {
+            var games = await _unitOfWork.Games.GetFinishedX01WithDartsAsync(userId, BotRules.StyleGames, ct);
+            var evidence = games
+                .Select(g => (game: g, participant: g.Participants.FirstOrDefault(p => p.UserId == userId)))
+                .Where(x => x.participant != null)
+                .Select(x => GameEvidence.Analyse(_games.Replay(x.game), x.participant!.Id))
+                .ToList();
+            return StyleProfiler.Aggregate(evidence);
+        }
+
+        /// <summary>Vorlage „Wie ich“: Fähigkeiten aus den eigenen Spielen, Ausgangspunkt für die Lerngrenzen.</summary>
+        private async Task<BotProfile> StyleTemplateAsync(long userId, CancellationToken ct)
+        {
+            var style = await LoadStyleAsync(userId, ct);
+            if (!style.Enough)
+            {
+                throw new BotException(BotErrorTypeEnum.InvalidSetup, "Es gibt noch zu wenige beendete X01-Spiele für die Vorlage „Wie ich“.");
+            }
+
+            var (skill, personality, strength) = StyleProfiler.Build(style, FitIntoBudget(new BotPersonality()));
+            return new BotProfile
+            {
+                Key = BotRules.StyleTemplateKey,
+                Name = "Wie ich",
+                Archetype = BotArchetypeEnum.Custom,
+                StrengthLevel = strength,
+                Skill = skill,
+                BaseSkill = skill,
+                Personality = FitIntoBudget(personality)
+            };
         }
 
         public async Task<IReadOnlyList<BotHistoryDto>> GetHistoryAsync(long userId, long botId, CancellationToken ct = default)

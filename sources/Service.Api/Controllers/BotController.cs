@@ -52,6 +52,18 @@ namespace Service.Api.Controllers
                 return NoContent();
             });
 
+        /// <summary>Eigener Spielstil aus den X01-Spielen (Vorlage „Wie ich“).</summary>
+        [HttpGet]
+        [ProducesResponseType<StyleAnalysisDto>(StatusCodes.Status200OK)]
+        public Task<IActionResult> MyStyle(CancellationToken ct)
+            => WithUser(async userId => Ok(await _bots.AnalyseStyleAsync(userId, ct)));
+
+        /// <summary>Fähigkeiten eines eigenen Bots an den eigenen Spielstil angleichen.</summary>
+        [HttpPost("{botId:long}")]
+        [ProducesResponseType<BotDto>(StatusCodes.Status200OK)]
+        public Task<IActionResult> AdoptStyle(long botId, CancellationToken ct)
+            => WithUser(async userId => Ok(await _bots.AdoptStyleAsync(userId, botId, ct)));
+
         /// <summary>Entwicklungsgeschichte eines eigenen Bots.</summary>
         [HttpGet("{botId:long}")]
         [ProducesResponseType<IReadOnlyList<BotHistoryDto>>(StatusCodes.Status200OK)]

@@ -19,6 +19,15 @@ namespace Logic.Bots.Learning
         public IReadOnlyDictionary<Dart, (int Attempts, int Hits)> Doubles { get; init; } = new Dictionary<Dart, (int, int)>();
         public double? ThreeDartAverage { get; init; }
 
+        /// <summary>Versuche auf ein Double, die das Spiel entschieden hätten (Match-Darts).</summary>
+        public int MatchDartAttempts { get; init; }
+        public int MatchDartHits { get; init; }
+
+        /// <summary>Punkte vollständiger Aufnahmen weit vor dem Finish (Rest über 170) – Grundlage für Scoring-Average und Konstanz.</summary>
+        public IReadOnlyList<int> ScoringTurns { get; init; } = [];
+
+        public int Darts { get; init; }
+
         public int DoubleAttempts => Doubles.Values.Sum(d => d.Attempts);
         public int DoubleHits => Doubles.Values.Sum(d => d.Hits);
 
@@ -32,11 +41,13 @@ namespace Logic.Bots.Learning
 
             var doubleOut = x01.OutMode != X01OutModeEnum.Straight;
             var doubles = new Dictionary<Dart, (int Attempts, int Hits)>();
-            int trebleAttempts = 0, trebleHits = 0, points = 0, darts = 0;
+            var scoringTurns = new List<int>();
+            int trebleAttempts = 0, trebleHits = 0, points = 0, darts = 0, matchAttempts = 0, matchHits = 0, ownLegsWon = 0;
 
             foreach (var leg in state.Legs)
             {
                 var remaining = x01.StartScore;
+                var matchLeg = ownLegsWon == x01.LegsToWin - 1;
                 foreach (var turn in leg.Turns.Where(t => t.ParticipantId == participantId))
                 {
                     var atTurnStart = remaining;
@@ -45,8 +56,14 @@ namespace Logic.Bots.Learning
                         if (doubleOut && (remaining == 50 || remaining is >= 2 and <= 40 && remaining % 2 == 0))
                         {
                             var target = remaining == 50 ? Dart.Bullseye : Dart.D(remaining / 2);
+                            var hit = thrown.Dart == target;
                             var (a, h) = doubles.GetValueOrDefault(target);
-                            doubles[target] = (a + 1, h + (thrown.Dart == target ? 1 : 0));
+                            doubles[target] = (a + 1, h + (hit ? 1 : 0));
+                            if (matchLeg)
+                            {
+                                matchAttempts++;
+                                if (hit) matchHits++;
+                            }
                         }
                         else if (remaining > 100)
                         {
@@ -58,6 +75,11 @@ namespace Logic.Bots.Learning
                     }
 
                     darts += turn.Darts.Count;
+                    if (atTurnStart > 170 && turn.IsComplete && turn.Darts.Count == 3 && !turn.IsBust)
+                    {
+                        scoringTurns.Add(turn.Points);
+                    }
+
                     if (turn.IsBust)
                     {
                         remaining = atTurnStart;
@@ -66,6 +88,11 @@ namespace Logic.Bots.Learning
                     {
                         points += turn.Points;
                     }
+                }
+
+                if (leg.WinnerParticipantId == participantId)
+                {
+                    ownLegsWon++;
                 }
             }
 
@@ -99,7 +126,11 @@ namespace Logic.Bots.Learning
                 TrebleAttempts = trebleAttempts,
                 TrebleHits = trebleHits,
                 Doubles = doubles,
-                ThreeDartAverage = darts == 0 ? null : points * 3.0 / darts
+                ThreeDartAverage = darts == 0 ? null : points * 3.0 / darts,
+                MatchDartAttempts = matchAttempts,
+                MatchDartHits = matchHits,
+                ScoringTurns = scoringTurns,
+                Darts = darts
             };
         }
     }

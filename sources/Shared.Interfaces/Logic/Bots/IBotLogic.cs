@@ -18,6 +18,12 @@ namespace Shared.Interfaces.Logic.Bots
 
         Task DeleteAsync(long userId, long botId, CancellationToken ct = default);
 
+        /// <summary>Spielstil des Spielers aus seinen X01-Spielen (Vorlage „Wie ich“).</summary>
+        Task<StyleAnalysisDto> AnalyseStyleAsync(long userId, CancellationToken ct = default);
+
+        /// <summary>Fähigkeiten eines eigenen Bots an den aktuellen Spielstil angleichen (Persönlichkeit bleibt).</summary>
+        Task<BotDto> AdoptStyleAsync(long userId, long botId, CancellationToken ct = default);
+
         /// <summary>Entwicklungsgeschichte eines eigenen Bots (neueste zuerst).</summary>
         Task<IReadOnlyList<BotHistoryDto>> GetHistoryAsync(long userId, long botId, CancellationToken ct = default);
     }

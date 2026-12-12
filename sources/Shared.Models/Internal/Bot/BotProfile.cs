@@ -26,6 +26,12 @@ namespace Shared.Models.Internal.Bot
         public BotSkill Skill { get; init; } = new();
         public BotPersonality Personality { get; init; } = new();
 
+        /// <summary>
+        /// Ausgangs-Fähigkeiten für die Lerngrenzen, wenn der Bot nicht auf einem System-Bot beruht
+        /// (Vorlage „Wie ich“ aus den eigenen Spielen).
+        /// </summary>
+        public BotSkill? BaseSkill { get; init; }
+
         /// <summary>Lernstand (nur eigene Bots entwickeln sich weiter).</summary>
         public BotLearningState Learning { get; init; } = new();
     }

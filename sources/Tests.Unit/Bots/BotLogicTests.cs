@@ -18,7 +18,7 @@ namespace Tests.Unit.Bots
 
         public BotLogicTests()
         {
-            _sut = new BotLogic(new SystemBotCatalog(), _uow.UnitOfWork);
+            _sut = new BotLogic(new SystemBotCatalog(), _uow.UnitOfWork, Substitute.For<Shared.Interfaces.Logic.Game.IGameStateProvider>());
             _uow.Bots.When(r => r.AddAsync(Arg.Any<BotEntity>(), Arg.Any<CancellationToken>()))
                 .Do(ci =>
                 {
@@ -97,6 +97,20 @@ namespace Tests.Unit.Bots
 
             Assert.Equal(BotErrorTypeEnum.BotNotFound, ex.ErrorType);
             _uow.Bots.DidNotReceive().Remove(Arg.Any<BotEntity>());
+        }
+
+        [Fact]
+        public async Task Style_WithoutGames_IsNotEnough_AndTemplateMeIsRejected()
+        {
+            _uow.Games.GetFinishedX01WithDartsAsync(OwnerId, Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([]);
+
+            var analysis = await _sut.AnalyseStyleAsync(OwnerId);
+            var ex = await Assert.ThrowsAsync<BotException>(() =>
+                _sut.CreateAsync(OwnerId, new CreateBotRequest { Name = "Ich", BaseBotKey = BotRules.StyleTemplateKey }));
+
+            Assert.False(analysis.Enough);
+            Assert.NotNull(analysis.Message);
+            Assert.Equal(BotErrorTypeEnum.InvalidSetup, ex.ErrorType);
         }
 
         [Fact]
