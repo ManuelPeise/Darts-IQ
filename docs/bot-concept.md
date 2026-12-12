@@ -1,6 +1,6 @@
 # Intelligente Bots (#15) – Analyse und Architekturvorschlag
 
-Stand: 11.12.2026 · Status: **Phase 1, 2, 3, 4.1 und 4.2 umgesetzt**
+Stand: 11.12.2026 · Status: **Phase 1–4 umgesetzt (V1)**
 
 Grundlage ist das Feature-Proposal „Intelligent Bot System“ (aus der Konversation mit ChatGPT).
 Das Proposal geht von einer Flutter/Dart-App aus – Darts-IQ ist **.NET 10 (API) + React**. Die Bot-Logik gehört
@@ -261,6 +261,7 @@ und Regressionen erkannt („Choker verliert Entscheidungslegs häufiger als Pro
   Konstanz aus der Streuung der Aufnahmen, Nervenstärke/Clutch aus Match-Darts gegenüber anderen Double-Versuchen). Mindestens 3 Spiele / 90 Darts.
   Vorlage „Wie ich“ (`BaseBotKey = "me"`, `BaseSkill` als Ausgangspunkt der Lerngrenzen), „An meinen Stil angleichen“ für bestehende Bots.
 - Bot-gegen-Bot-Spiele: über den Harness bzw. als Spiel mit zwei Bot-Teilnehmern (Ersteller löst die Würfe aus).
+- **Umsetzung 4.3 (12.12.2026):** Bot-Duell auf der Bots-Seite (zwei beliebige Bots, 501, First to 3/5, Zuschauen mit Caller). Reine Bot-Spiele zählen **nicht** fürs Lernen. Bot-Statistik je eigenem Bot (letzte 100 X01-Spiele: Siege, Legs, Average, Doppelquote, 180/140+, High-Finish).
 
 ---
 

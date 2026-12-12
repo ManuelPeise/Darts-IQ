@@ -441,6 +441,18 @@ export interface StyleAnalysisDto {
   personality: BotPersonality
 }
 
+export interface BotStatsDto {
+  games: number
+  wins: number
+  legsPlayed: number
+  legsWon: number
+  average: number | null
+  doubleRate: number | null
+  count180: number
+  count140Plus: number
+  highestCheckout: number | null
+}
+
 export interface BotHistoryDto {
   gameId: number
   playedAt: string

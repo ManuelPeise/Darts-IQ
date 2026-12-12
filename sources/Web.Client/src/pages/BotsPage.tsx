@@ -1,13 +1,18 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, ChevronDown, Pencil, Plus, Trash2, TrendingDown, TrendingUp } from 'lucide-react'
+import { Bot, ChevronDown, Pencil, Plus, Swords, Trash2, TrendingDown, TrendingUp } from 'lucide-react'
 import { botApi, botKeys, PERSONALITY_TRAITS } from '@/api/bots'
 import { errorMessage } from '@/api/client'
+import { gameApi } from '@/api/game'
 import type { BotDto } from '@/api/types'
 import { BotEditor, type BotEditorValue } from '@/components/bots/BotEditor'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import { Segmented } from '@/components/ui/segmented'
+import { Select } from '@/components/ui/select'
 
 const MAX_BOTS = 10
 
@@ -59,6 +64,8 @@ export function BotsPage() {
           {mine.data?.map((b) => <OwnBotCard key={b.key} bot={b} templates={system.data ?? []} canAdoptStyle={!!style.data?.enough} onChanged={invalidate} />)}
         </div>
       </section>
+
+      <BotDuel />
 
       <section className="flex flex-col gap-3" aria-label="System-Bots">
         <h2 className="heading text-xl">System-Bots</h2>
@@ -158,21 +165,94 @@ function OwnBotCard({ bot, templates, canAdoptStyle, onChanged }: { bot: BotDto;
   )
 }
 
-/** Entwicklung: was sich nach den letzten Spielen geändert hat (Lernen eigener Bots). */
+/** Duell: zwei Bots spielen X01 gegeneinander, man schaut zu (zählt nicht fürs Lernen). */
+function BotDuel() {
+  const navigate = useNavigate()
+  const bots = useQuery({ queryKey: botKeys.available, queryFn: botApi.available })
+  const [first, setFirst] = useState('')
+  const [second, setSecond] = useState('')
+  const [legs, setLegs] = useState(3)
+  const list = bots.data ?? []
+  const a = list.find((b) => b.key === first) ?? list[0]
+  const b = list.find((x) => x.key === second) ?? list.find((x) => x.key !== a?.key) ?? list[0]
+
+  const start = useMutation({
+    mutationFn: () => gameApi.create({
+      mode: 'X01',
+      kind: 'Match',
+      x01: { startScore: 501, outMode: 'Double', legsToWin: legs },
+      participants: [a, b].map((bot) => (bot.id ? { type: 'Bot', botId: bot.id } : { type: 'Bot', botKey: bot.key })),
+      startingParticipantIndex: 0,
+    }),
+    onSuccess: (state) => navigate(`/game/${state.gameId}`),
+  })
+
+  if (list.length === 0) return null
+  const option = (bot: (typeof list)[number]) => (
+    <option key={bot.key} value={bot.key}>{bot.name}{bot.id ? ' (eigener)' : ''} · {'●'.repeat(bot.strengthLevel)}{'○'.repeat(5 - bot.strengthLevel)}</option>
+  )
+
+  return (
+    <Card className="flex flex-col gap-4">
+      <div>
+        <h2 className="heading text-xl">Bot-Duell</h2>
+        <p className="text-sm text-muted-foreground">Zwei Bots spielen 501 Double Out gegeneinander – du schaust zu. Duelle zählen nicht für das Lernen eigener Bots.</p>
+      </div>
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="duel-first">Bot 1</Label>
+          <Select id="duel-first" value={a?.key} onChange={(e) => setFirst(e.target.value)}>{list.map(option)}</Select>
+        </div>
+        <Swords className="mx-auto mb-3 size-5 text-primary max-sm:hidden" aria-hidden="true" />
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="duel-second">Bot 2</Label>
+          <Select id="duel-second" value={b?.key} onChange={(e) => setSecond(e.target.value)}>{list.map(option)}</Select>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented label="First to … Legs" value={legs} onChange={setLegs} className="bg-surface-2"
+          options={[3, 5].map((v) => ({ value: v, label: `First to ${v}` }))} />
+        <Button onClick={() => start.mutate()} disabled={start.isPending || !a || !b}><Swords aria-hidden="true" />Duell starten</Button>
+      </div>
+      {start.error && <p role="alert" className="text-sm text-destructive">{errorMessage(start.error)}</p>}
+    </Card>
+  )
+}
+
+/** Statistik und Entwicklung: Kennzahlen und was sich nach den letzten Spielen geändert hat (Lernen eigener Bots). */
 function BotHistory({ botId, gamesPlayed }: { botId: number; gamesPlayed: number }) {
   const [open, setOpen] = useState(false)
   const history = useQuery({ queryKey: botKeys.history(botId), queryFn: () => botApi.history(botId), enabled: open })
-  if (gamesPlayed === 0) return <p className="text-xs text-subtle-foreground">Lernt aus jedem beendeten Spiel – langsam und in kleinen Schritten.</p>
+  const stats = useQuery({ queryKey: botKeys.stats(botId), queryFn: () => botApi.stats(botId), enabled: open })
 
   const changed = history.data?.filter((h) => h.changes.length > 0) ?? []
   return (
     <div className="flex flex-col gap-2">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-1.5 self-start text-sm font-semibold text-primary">
-        Entwicklung <ChevronDown className={open ? 'size-4 rotate-180 transition-transform' : 'size-4 transition-transform'} aria-hidden="true" />
+        Statistik &amp; Entwicklung <ChevronDown className={open ? 'size-4 rotate-180 transition-transform' : 'size-4 transition-transform'} aria-hidden="true" />
       </button>
+      {open && stats.data && stats.data.games > 0 && (
+        <dl className="grid grid-cols-3 gap-2 text-center sm:grid-cols-6">
+          {[
+            ['Spiele', `${stats.data.wins}/${stats.data.games}`],
+            ['Legs', `${stats.data.legsWon}/${stats.data.legsPlayed}`],
+            ['Average', stats.data.average?.toLocaleString('de-DE') ?? '–'],
+            ['Doubles', stats.data.doubleRate !== null ? `${stats.data.doubleRate.toLocaleString('de-DE')} %` : '–'],
+            ['180 / 140+', `${stats.data.count180} / ${stats.data.count140Plus}`],
+            ['High-Finish', stats.data.highestCheckout ?? '–'],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-md bg-surface-2 px-2 py-1.5">
+              <dt className="text-[11px] text-muted-foreground">{label}</dt>
+              <dd className="tabular font-display text-base font-bold">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {open && history.isLoading && <p className="text-sm text-muted-foreground">Lädt …</p>}
-      {open && history.data && changed.length === 0 && (
+      {open && stats.data?.games === 0 && <p className="text-sm text-muted-foreground">Noch keine beendeten X01-Spiele.</p>}
+      {open && gamesPlayed === 0 && <p className="text-xs text-subtle-foreground">Lernt aus jedem beendeten Spiel gegen Menschen – langsam und in kleinen Schritten.</p>}
+      {open && history.data && changed.length === 0 && gamesPlayed > 0 && (
         <p className="text-sm text-muted-foreground">Noch keine sichtbaren Änderungen – Fortschritte sammeln sich erst an.</p>
       )}
       {open && changed.length > 0 && (

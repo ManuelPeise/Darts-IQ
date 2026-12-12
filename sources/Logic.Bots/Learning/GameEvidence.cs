@@ -28,6 +28,17 @@ namespace Logic.Bots.Learning
 
         public int Darts { get; init; }
 
+        /// <summary>Punkte aller gültigen Aufnahmen (Bust zählt 0) – für den Average über mehrere Spiele.</summary>
+        public int Points { get; init; }
+
+        /// <summary>Punkte vollständiger, gültiger Aufnahmen (für 180er, 140+ …).</summary>
+        public IReadOnlyList<int> TurnPoints { get; init; } = [];
+
+        /// <summary>Gecheckte Restpunkte je gewonnenem Leg.</summary>
+        public IReadOnlyList<int> Checkouts { get; init; } = [];
+
+        public int LegsPlayed { get; init; }
+
         public int DoubleAttempts => Doubles.Values.Sum(d => d.Attempts);
         public int DoubleHits => Doubles.Values.Sum(d => d.Hits);
 
@@ -42,6 +53,8 @@ namespace Logic.Bots.Learning
             var doubleOut = x01.OutMode != X01OutModeEnum.Straight;
             var doubles = new Dictionary<Dart, (int Attempts, int Hits)>();
             var scoringTurns = new List<int>();
+            var turnPoints = new List<int>();
+            var checkouts = new List<int>();
             int trebleAttempts = 0, trebleHits = 0, points = 0, darts = 0, matchAttempts = 0, matchHits = 0, ownLegsWon = 0;
 
             foreach (var leg in state.Legs)
@@ -87,6 +100,8 @@ namespace Logic.Bots.Learning
                     else
                     {
                         points += turn.Points;
+                        if (turn.IsComplete || remaining == 0) turnPoints.Add(turn.Points);
+                        if (remaining == 0) checkouts.Add(atTurnStart);
                     }
                 }
 
@@ -130,7 +145,11 @@ namespace Logic.Bots.Learning
                 MatchDartAttempts = matchAttempts,
                 MatchDartHits = matchHits,
                 ScoringTurns = scoringTurns,
-                Darts = darts
+                Darts = darts,
+                Points = points,
+                TurnPoints = turnPoints,
+                Checkouts = checkouts,
+                LegsPlayed = state.Legs.Count(l => l.WinnerParticipantId != null)
             };
         }
     }

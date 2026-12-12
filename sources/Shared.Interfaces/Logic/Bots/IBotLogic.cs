@@ -24,6 +24,9 @@ namespace Shared.Interfaces.Logic.Bots
         /// <summary>Fähigkeiten eines eigenen Bots an den aktuellen Spielstil angleichen (Persönlichkeit bleibt).</summary>
         Task<BotDto> AdoptStyleAsync(long userId, long botId, CancellationToken ct = default);
 
+        /// <summary>Statistik eines eigenen Bots (letzte 100 beendete X01-Spiele).</summary>
+        Task<BotStatsDto> GetStatsAsync(long userId, long botId, CancellationToken ct = default);
+
         /// <summary>Entwicklungsgeschichte eines eigenen Bots (neueste zuerst).</summary>
         Task<IReadOnlyList<BotHistoryDto>> GetHistoryAsync(long userId, long botId, CancellationToken ct = default);
     }

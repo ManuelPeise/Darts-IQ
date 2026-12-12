@@ -8,6 +8,9 @@ namespace Shared.Interfaces.Data.Repositories
         /// <summary>Lädt ein Spiel mit Teilnehmern (inkl. Benutzer) und allen Darts.</summary>
         Task<GameEntity?> GetWithDetailsAsync(long gameId, CancellationToken ct = default);
 
+        /// <summary>Beendete X01-Spiele, in denen ein eigener Bot mitgespielt hat, inkl. Teilnehmer und Darts (Bot-Statistik).</summary>
+        Task<IReadOnlyList<GameEntity>> GetFinishedX01ForBotAsync(long botId, int take, CancellationToken ct = default);
+
         /// <summary>Beendete X01-Spiele eines Spielers inkl. Teilnehmer und Darts, neueste zuerst (Spielstil-Analyse).</summary>
         Task<IReadOnlyList<GameEntity>> GetFinishedX01WithDartsAsync(long userId, int take, CancellationToken ct = default);
 

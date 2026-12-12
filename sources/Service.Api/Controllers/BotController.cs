@@ -64,6 +64,12 @@ namespace Service.Api.Controllers
         public Task<IActionResult> AdoptStyle(long botId, CancellationToken ct)
             => WithUser(async userId => Ok(await _bots.AdoptStyleAsync(userId, botId, ct)));
 
+        /// <summary>Statistik eines eigenen Bots.</summary>
+        [HttpGet("{botId:long}")]
+        [ProducesResponseType<BotStatsDto>(StatusCodes.Status200OK)]
+        public Task<IActionResult> Stats(long botId, CancellationToken ct)
+            => WithUser(async userId => Ok(await _bots.GetStatsAsync(userId, botId, ct)));
+
         /// <summary>Entwicklungsgeschichte eines eigenen Bots.</summary>
         [HttpGet("{botId:long}")]
         [ProducesResponseType<IReadOnlyList<BotHistoryDto>>(StatusCodes.Status200OK)]

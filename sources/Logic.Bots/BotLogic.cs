@@ -150,6 +150,31 @@ namespace Logic.Bots
             return ToDto(entity);
         }
 
+        public async Task<BotStatsDto> GetStatsAsync(long userId, long botId, CancellationToken ct = default)
+        {
+            var bot = await LoadOwnAsync(userId, botId, ct);
+            var games = await _unitOfWork.Games.GetFinishedX01ForBotAsync(bot.Id, 100, ct);
+
+            // Ein Bot kann in einem Duell auch zweimal antreten (gegen sich selbst) – jeder Teilnehmer zählt.
+            var evidence = games
+                .SelectMany(g => g.Participants.Where(p => p.BotId == bot.Id).Select(p => GameEvidence.Analyse(_games.Replay(g), p.Id)))
+                .ToList();
+            var darts = evidence.Sum(e => e.Darts);
+            var doubleAttempts = evidence.Sum(e => e.DoubleAttempts);
+            return new BotStatsDto
+            {
+                Games = evidence.Count,
+                Wins = evidence.Count(e => e.Won),
+                LegsPlayed = evidence.Sum(e => e.LegsPlayed),
+                LegsWon = evidence.Sum(e => e.LegsWon),
+                Average = darts == 0 ? null : Math.Round(evidence.Sum(e => e.Points) * 3.0 / darts, 1),
+                DoubleRate = doubleAttempts == 0 ? null : Math.Round(100.0 * evidence.Sum(e => e.DoubleHits) / doubleAttempts, 1),
+                Count180 = evidence.Sum(e => e.TurnPoints.Count(p => p == 180)),
+                Count140Plus = evidence.Sum(e => e.TurnPoints.Count(p => p >= 140)),
+                HighestCheckout = evidence.SelectMany(e => e.Checkouts).DefaultIfEmpty().Max() is var max && max > 0 ? max : null
+            };
+        }
+
         private async Task<StyleProfiler.PlayerStyle> LoadStyleAsync(long userId, CancellationToken ct)
         {
             var games = await _unitOfWork.Games.GetFinishedX01WithDartsAsync(userId, BotRules.StyleGames, ct);

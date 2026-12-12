@@ -52,6 +52,9 @@ namespace Tests.Unit.Bots
             Assert.Equal((1, 1), evidence.Doubles[Dart.D(20)]);
             Assert.Equal(1, evidence.LegsWon);
             Assert.False(evidence.Won);
+            Assert.Equal((301, 7, 1), (evidence.Points, evidence.Darts, evidence.LegsPlayed));
+            Assert.Equal([180, 81, 40], evidence.TurnPoints);
+            Assert.Equal([40], evidence.Checkouts);
         }
 
         [Fact]

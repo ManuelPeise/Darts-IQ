@@ -498,7 +498,10 @@ namespace Logic.Game
             await SyncLegStatsAsync(game, result.State, ct);
 
             // Eigene Bots lernen aus dem beendeten Spiel – in derselben Transaktion wie der letzte Dart.
-            if (result.State.IsFinished && game.Participants.Any(p => p.BotId != null))
+            // Reine Bot-Duelle zählen nicht (sonst ließen sich Bots im Schnelldurchlauf hochzüchten).
+            if (result.State.IsFinished
+                && game.Participants.Any(p => p.BotId != null)
+                && game.Participants.Any(p => p.Type != ParticipantTypeEnum.Bot))
             {
                 await _learning.LearnFromGameAsync(game, result.State, ct);
             }

@@ -125,7 +125,8 @@ export function GamePage() {
   }, [botVersion, gameId])
 
   // Caller nur am Board (Eingabegerät): sagt Aufnahmen, Rest und Leg-/Spielgewinn an.
-  const caller = useCaller(state, !!deviceId)
+  const botsOnly = !!state && state.participants.every((p) => p.type === 'Bot')
+  const caller = useCaller(state, !!deviceId || botsOnly)
   // Am Board während des Spiels nicht in den Standby gehen.
   useWakeLock(!!deviceId)
 
@@ -225,7 +226,7 @@ export function GamePage() {
                 <Flag />
               </Button>
             )}
-            {deviceId && callerSupported && (
+            {(deviceId || botsOnly) && callerSupported && (
               <Button variant="outline" size="icon" onClick={caller.toggle} aria-pressed={caller.enabled}
                 aria-label={caller.enabled ? 'Caller ausschalten' : 'Caller einschalten'}>
                 {caller.enabled ? <Volume2 /> : <VolumeX />}

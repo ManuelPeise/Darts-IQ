@@ -18,6 +18,16 @@ namespace Data.Database.Repositories
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(g => g.Id == gameId, ct);
 
+        public async Task<IReadOnlyList<GameEntity>> GetFinishedX01ForBotAsync(long botId, int take, CancellationToken ct = default)
+            => await DbSet
+                .Where(g => g.Mode == GameModeEnum.X01 && g.Status == GameStatusEnum.Finished && g.Participants.Any(p => p.BotId == botId))
+                .OrderByDescending(g => g.FinishedAt)
+                .Take(take)
+                .Include(g => g.Participants)
+                .Include(g => g.Darts)
+                .AsSplitQuery()
+                .ToListAsync(ct);
+
         public async Task<IReadOnlyList<GameEntity>> GetFinishedX01WithDartsAsync(long userId, int take, CancellationToken ct = default)
             => await DbSet
                 .Where(g => g.Mode == GameModeEnum.X01 && g.Status == GameStatusEnum.Finished && g.Participants.Any(p => p.UserId == userId))

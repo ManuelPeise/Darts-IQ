@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { BotDto, BotHistoryDto, BotPersonality, StyleAnalysisDto } from './types'
+import type { BotDto, BotHistoryDto, BotPersonality, BotStatsDto, StyleAnalysisDto } from './types'
 
 export const botKeys = {
   all: ['bots'] as const,
@@ -8,6 +8,7 @@ export const botKeys = {
   mine: ['bots', 'mine'] as const,
   history: (botId: number) => ['bots', 'history', botId] as const,
   myStyle: ['bots', 'my-style'] as const,
+  stats: (botId: number) => ['bots', 'stats', botId] as const,
 }
 
 export const botApi = {
@@ -20,6 +21,7 @@ export const botApi = {
   remove: (botId: number) => api<void>('DELETE', `/api/Bot/Delete/${botId}`),
   history: (botId: number) => api<BotHistoryDto[]>('GET', `/api/Bot/History/${botId}`),
   myStyle: () => api<StyleAnalysisDto>('GET', '/api/Bot/MyStyle'),
+  stats: (botId: number) => api<BotStatsDto>('GET', `/api/Bot/Stats/${botId}`),
   adoptStyle: (botId: number) => api<BotDto>('POST', `/api/Bot/AdoptStyle/${botId}`),
 }
 
