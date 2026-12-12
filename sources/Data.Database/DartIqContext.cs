@@ -1,5 +1,6 @@
 ﻿using Shared.Models.Entities.Game;
 using Shared.Models.Entities.Online;
+using Shared.Models.Entities.Bot;
 using Shared.Models.Entities.Device;
 using Shared.Models.Entities.User;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +28,7 @@ namespace Data.Database
         public DbSet<OnlineMatchPlayerEntity> OnlineMatchPlayers => Set<OnlineMatchPlayerEntity>();
         public DbSet<GameInvitationEntity> GameInvitations => Set<GameInvitationEntity>();
         public DbSet<InputDeviceEntity> InputDevices => Set<InputDeviceEntity>();
+        public DbSet<BotEntity> Bots => Set<BotEntity>();
         public DbSet<InputDeviceSessionEntity> InputDeviceSessions => Set<InputDeviceSessionEntity>();
         public DbSet<DevicePairingCodeEntity> DevicePairingCodes => Set<DevicePairingCodeEntity>();
 
@@ -92,6 +94,16 @@ namespace Data.Database
                 entity.HasOne(p => p.User)
                     .WithOne()
                     .HasForeignKey<UserProfilePictureEntity>(p => p.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<BotEntity>(entity =>
+            {
+                entity.ToTable("bots");
+                entity.HasIndex(b => b.OwnerUserId);
+                entity.HasOne(b => b.OwnerUser)
+                    .WithMany()
+                    .HasForeignKey(b => b.OwnerUserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
@@ -199,6 +211,12 @@ namespace Data.Database
             modelBuilder.Entity<GameParticipantEntity>(entity =>
             {
                 entity.ToTable("game_participants");
+                // Gelöschte eigene Bots: Spiele bleiben (Name/Profil stehen im Schnappschuss).
+                entity.HasIndex(p => p.BotId);
+                entity.HasOne(p => p.Bot)
+                    .WithMany()
+                    .HasForeignKey(p => p.BotId)
+                    .OnDelete(DeleteBehavior.SetNull);
                 entity.HasIndex(p => new { p.GameId, p.Order }).IsUnique();
                 entity.HasIndex(p => p.UserId);
                 entity.HasOne(p => p.Game)

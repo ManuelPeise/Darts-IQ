@@ -85,7 +85,7 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
     if (starter >= entries.length) setStarter(0)
   }, [entries.length, starter])
 
-  const bots = useQuery({ queryKey: botKeys.system, queryFn: botApi.system, staleTime: Infinity })
+  const bots = useQuery({ queryKey: botKeys.available, queryFn: botApi.available })
   const botByKey = (key: string): BotDto | undefined => bots.data?.find((b) => b.key === key)
 
   const unaddedPlayers = (boardPlayers ?? []).filter((p) => !entries.some((e) => e.type === 'Member' && e.userId === p.userId))
@@ -109,7 +109,7 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
           case 'Guest':
             return { type: 'Guest', guestName: e.guestName.trim() || 'Gast' }
           case 'Bot':
-            return { type: 'Bot', botKey: e.botKey }
+            return botByKey(e.botKey)?.id ? { type: 'Bot', botId: botByKey(e.botKey)!.id! } : { type: 'Bot', botKey: e.botKey }
         }
       })
       const request: CreateGameRequest = { mode, kind: area, participants, startingParticipantIndex: starter }
@@ -216,9 +216,16 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
                 {e.type === 'Bot' && (
                   <div className="flex flex-col gap-1">
                     <Select aria-label={`Bot ${i + 1}`} value={e.botKey} onChange={(ev) => update(e.key, { botKey: ev.target.value })} className="h-10 bg-surface">
-                      {(bots.data ?? []).map((b) => (
-                        <option key={b.key} value={b.key}>{b.name} · {'●'.repeat(b.strengthLevel)}{'○'.repeat(5 - b.strengthLevel)}</option>
-                      ))}
+                      {(['own', 'system'] as const).map((group) => {
+                        const list = (bots.data ?? []).filter((b) => (b.id !== null) === (group === 'own'))
+                        return list.length === 0 ? null : (
+                          <optgroup key={group} label={group === 'own' ? 'Meine Bots' : 'System-Bots'}>
+                            {list.map((b) => (
+                              <option key={b.key} value={b.key}>{b.name} · {'●'.repeat(b.strengthLevel)}{'○'.repeat(5 - b.strengthLevel)}</option>
+                            ))}
+                          </optgroup>
+                        )
+                      })}
                       {!bots.data && <option value={e.botKey}>Bots laden …</option>}
                     </Select>
                     {botByKey(e.botKey) && <p className="line-clamp-2 text-xs text-muted-foreground">{botByKey(e.botKey)!.description}</p>}

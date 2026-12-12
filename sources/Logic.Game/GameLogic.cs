@@ -666,6 +666,32 @@ namespace Logic.Game
                 }
 
                 case ParticipantTypeEnum.Bot:
+                    if (request.BotId is { } botId)
+                    {
+                        // Eigene Bots nur für ihren Besitzer (am Eingabegerät: System-Bots).
+                        var bot = await _unitOfWork.Bots.GetByIdAsync(botId, ct);
+                        if (bot == null || actor.UserId == null || bot.OwnerUserId != actor.UserId)
+                        {
+                            throw Invalid("Diesen Bot gibt es nicht.");
+                        }
+
+                        var own = (BotProfileJson.Deserialize(bot.ProfileJson) ?? new BotProfile()) with
+                        {
+                            Key = BotRules.OwnKeyPrefix + bot.Id,
+                            Name = bot.Name
+                        };
+                        return new GameParticipantEntity
+                        {
+                            Order = order,
+                            Type = ParticipantTypeEnum.Bot,
+                            BotId = bot.Id,
+                            BotKey = own.Key,
+                            BotName = own.Name,
+                            BotLevel = own.StrengthLevel,
+                            BotProfileJson = BotProfileJson.Serialize(own)
+                        };
+                    }
+
                     if (!string.IsNullOrWhiteSpace(request.BotKey))
                     {
                         var profile = _bots.Find(request.BotKey.Trim()) ?? throw Invalid("Diesen Bot gibt es nicht.");

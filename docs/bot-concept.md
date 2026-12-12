@@ -1,6 +1,6 @@
 # Intelligente Bots (#15) – Analyse und Architekturvorschlag
 
-Stand: 11.12.2026 · Status: **Phase 1 und 2 umgesetzt**
+Stand: 11.12.2026 · Status: **Phase 1, 2 und 4.1 umgesetzt**
 
 Grundlage ist das Feature-Proposal „Intelligent Bot System“ (aus der Konversation mit ChatGPT).
 Das Proposal geht von einer Flutter/Dart-App aus – Darts-IQ ist **.NET 10 (API) + React**. Die Bot-Logik gehört

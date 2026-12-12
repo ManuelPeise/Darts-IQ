@@ -16,6 +16,7 @@ namespace Shared.Interfaces.Data
         IOnlineMatchRepository OnlineMatches { get; }
         IGameInvitationRepository GameInvitations { get; }
         IInputDeviceRepository InputDevices { get; }
+        IBotRepository Bots { get; }
 
         /// <summary>
         /// Speichert alle Änderungen atomar und setzt die Audit-Felder.

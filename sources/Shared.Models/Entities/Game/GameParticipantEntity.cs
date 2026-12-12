@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Shared.Enums;
+using Shared.Models.Entities.Bot;
 using Shared.Models.Entities.User;
 
 namespace Shared.Models.Entities.Game
@@ -29,6 +30,10 @@ namespace Shared.Models.Entities.Game
 
         [MaxLength(50)]
         public string? BotName { get; set; }
+
+        /// <summary>Eigener Bot (null bei System- und Stufen-Bots oder wenn der Bot gelöscht wurde).</summary>
+        public long? BotId { get; set; }
+        public BotEntity? Bot { get; set; }
 
         /// <summary>Profil-Schnappschuss beim Anlegen des Spiels (JSON, siehe BotProfileJson).</summary>
         public string? BotProfileJson { get; set; }

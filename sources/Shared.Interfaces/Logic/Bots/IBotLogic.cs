@@ -2,9 +2,20 @@
 
 namespace Shared.Interfaces.Logic.Bots
 {
-    /// <summary>Bots für die Oberfläche (Auswahl, später eigene Bots und Statistik).</summary>
+    /// <summary>Bots für die Oberfläche: System-Bots, eigene Bots verwalten, Auswahl beim Anlegen eines Spiels.</summary>
     public interface IBotLogic
     {
         IReadOnlyList<BotDto> GetSystemBots();
+
+        Task<IReadOnlyList<BotDto>> GetMineAsync(long userId, CancellationToken ct = default);
+
+        /// <summary>Auswahl im Formular: eigene Bots (nur Mitglieder) und System-Bots.</summary>
+        Task<IReadOnlyList<BotDto>> GetAvailableAsync(long? userId, CancellationToken ct = default);
+
+        Task<BotDto> CreateAsync(long userId, CreateBotRequest request, CancellationToken ct = default);
+
+        Task<BotDto> UpdateAsync(long userId, long botId, UpdateBotRequest request, CancellationToken ct = default);
+
+        Task DeleteAsync(long userId, long botId, CancellationToken ct = default);
     }
 }

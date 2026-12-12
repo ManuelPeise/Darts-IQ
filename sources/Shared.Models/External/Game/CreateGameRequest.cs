@@ -83,5 +83,8 @@ namespace Shared.Models.External.Game
         /// <summary>Bot aus dem Katalog, z. B. "professional".</summary>
         [StringLength(50)]
         public string? BotKey { get; set; }
+
+        /// <summary>Eigener Bot (nur Mitglieder, eigene Bots).</summary>
+        public long? BotId { get; set; }
     }
 }

@@ -190,7 +190,7 @@ namespace Web.Api.Bundles
             services.AddSingleton<IBotPlayer, SimpleBot>();
             services.AddSingleton<IBotCatalog, SystemBotCatalog>();
             services.AddSingleton<IBotBrain, BotBrain>();
-            services.AddSingleton<IBotLogic, BotLogic>();
+            services.AddScoped<IBotLogic, BotLogic>();
             services.AddSingleton<IGameStatsCalculator, X01StatsCalculator>();
             services.AddScoped<IGameLogic, GameLogic>();
             services.AddSingleton<IGameStateProvider, GameStateProvider>();

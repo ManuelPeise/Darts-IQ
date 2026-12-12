@@ -5,7 +5,16 @@ namespace Shared.Models.External.Bot
     /// <summary>Bot zur Auswahl beim Anlegen eines Spiels.</summary>
     public class BotDto
     {
+        /// <summary>Schlüssel: System-Bot (z. B. "professional") oder eigener Bot ("own-{Id}").</summary>
         public string Key { get; set; } = null!;
+
+        /// <summary>Id eigener Bots; null bei System-Bots.</summary>
+        public long? Id { get; set; }
+
+        /// <summary>Vorlage eigener Bots (System-Bot-Schlüssel).</summary>
+        public string? BaseBotKey { get; set; }
+
+        public int ProfileVersion { get; set; }
         public string Name { get; set; } = null!;
         public BotArchetypeEnum Archetype { get; set; }
         public string Description { get; set; } = "";

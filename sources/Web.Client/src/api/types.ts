@@ -77,6 +77,8 @@ export interface CreateParticipantRequest {
   botLevel?: number
   /** Bot aus dem Katalog (ersetzt botLevel) */
   botKey?: string
+  /** Eigener Bot */
+  botId?: number
 }
 
 export interface CreateGameRequest {
@@ -413,22 +415,29 @@ export interface DeviceSessionDto {
 
 export type BotArchetype = 'Rookie' | 'Gambler' | 'Choker' | 'ComebackKing' | 'Scorer' | 'Finisher' | 'Professional' | 'Machine' | 'Custom'
 
+export interface BotPersonality {
+  consistency: number
+  pressureResistance: number
+  confidence: number
+  aggression: number
+  focus: number
+  resilience: number
+  clutchFactor: number
+  adaptability: number
+}
+
 export interface BotDto {
+  /** System-Bot (z. B. "professional") oder eigener Bot ("own-{id}") */
   key: string
+  /** Id eigener Bots, sonst null */
+  id: number | null
+  baseBotKey: string | null
+  profileVersion: number
   name: string
   archetype: BotArchetype
   description: string
   /** Vergleichbare Stärke 1–5 */
   strengthLevel: number
   skill: { overall: number; scoring: number; doubles: number; bull: number; checkout: number; scoringConsistency: number }
-  personality: {
-    consistency: number
-    pressureResistance: number
-    confidence: number
-    aggression: number
-    focus: number
-    resilience: number
-    clutchFactor: number
-    adaptability: number
-  }
+  personality: BotPersonality
 }

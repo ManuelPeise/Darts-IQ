@@ -6,6 +6,7 @@ using Shared.Models.Internal.Game;
 using Shared.Models.Internal.Admin;
 using Shared.Models.Internal.Profile;
 using Shared.Models.Internal.Online;
+using Shared.Models.Internal.Bot;
 using Shared.Models.Internal.Device;
 
 namespace Service.Api
@@ -75,6 +76,16 @@ namespace Service.Api
                     OnlineErrorTypeEnum.UserNotFound => StatusCodes.Status404NotFound,
                     OnlineErrorTypeEnum.MatchNotOpen => StatusCodes.Status409Conflict,
                     OnlineErrorTypeEnum.NotAllowed => StatusCodes.Status409Conflict,
+                    _ => StatusCodes.Status400BadRequest
+                };
+                return Problem(detail: ex.Message, statusCode: status);
+            }
+            catch (BotException ex)
+            {
+                var status = ex.ErrorType switch
+                {
+                    BotErrorTypeEnum.BotNotFound => StatusCodes.Status404NotFound,
+                    BotErrorTypeEnum.LimitReached => StatusCodes.Status409Conflict,
                     _ => StatusCodes.Status400BadRequest
                 };
                 return Problem(detail: ex.Message, statusCode: status);

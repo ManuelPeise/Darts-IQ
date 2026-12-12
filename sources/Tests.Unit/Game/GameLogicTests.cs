@@ -430,6 +430,30 @@ namespace Tests.Unit.Game
         }
 
         [Fact]
+        public async Task Create_WithOwnBot_SnapshotsCurrentProfile_ForeignBotIsInvalid()
+        {
+            var own = new Shared.Models.Entities.Bot.BotEntity
+            {
+                Id = 42, OwnerUserId = OwnerId, Name = "Mini-Me", BaseBotKey = "finisher",
+                ProfileJson = BotProfileJson.Serialize(new SystemBotCatalog().Find("finisher")! with { Key = "own-", Name = "alt" })
+            };
+            var foreign = new Shared.Models.Entities.Bot.BotEntity { Id = 43, OwnerUserId = 999, Name = "Fremd", BaseBotKey = "rookie", ProfileJson = "{}" };
+            _uow.Bots.GetByIdAsync(42, Arg.Any<CancellationToken>()).Returns(own);
+            _uow.Bots.GetByIdAsync(43, Arg.Any<CancellationToken>()).Returns(foreign);
+            GameEntity? added = null;
+            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g => added = g), Arg.Any<CancellationToken>());
+
+            await _sut.CreateGameAsync(OwnerId, Request(Guest("Tom"), new CreateParticipantRequest { Type = ParticipantTypeEnum.Bot, BotId = 42 }));
+            var ex = await Assert.ThrowsAsync<GameException>(() =>
+                _sut.CreateGameAsync(OwnerId, Request(Guest("Tom"), new CreateParticipantRequest { Type = ParticipantTypeEnum.Bot, BotId = 43 })));
+
+            var bot = added!.Participants.Single(p => p.Type == ParticipantTypeEnum.Bot);
+            Assert.Equal((42L, "own-42", "Mini-Me"), (bot.BotId!.Value, bot.BotKey, bot.BotName));
+            Assert.Equal("Mini-Me", BotProfileJson.Deserialize(bot.BotProfileJson)!.Name);
+            Assert.Equal(GameErrorTypeEnum.InvalidSetup, ex.ErrorType);
+        }
+
+        [Fact]
         public async Task Create_WithUnknownBotKey_IsInvalid()
         {
             var ex = await Assert.ThrowsAsync<GameException>(() =>

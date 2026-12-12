@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
-import { ChartLine, House, LogOut } from 'lucide-react'
+import { Bot, ChartLine, House, LogOut } from 'lucide-react'
 import { logout } from '@/api/auth'
 import { useAuth } from '@/auth/AuthContext'
 import { AREAS, AREA_ORDER } from '@/components/game/areas'
@@ -11,6 +11,7 @@ import { UserMenu } from './UserMenu'
 const NAV = [
   { to: '/', label: 'Start', icon: House, end: true },
   ...AREA_ORDER.map((kind) => ({ to: AREAS[kind].path, label: AREAS[kind].label, icon: AREAS[kind].icon, end: false })),
+  { to: '/bots', label: 'Bots', icon: Bot, end: false },
   { to: '/statistics', label: 'Statistiken', icon: ChartLine, end: false },
 ]
 

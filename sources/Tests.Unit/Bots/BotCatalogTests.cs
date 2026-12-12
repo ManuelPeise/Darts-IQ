@@ -64,7 +64,7 @@ namespace Tests.Unit.Bots
         [Fact]
         public void BotLogic_ListsSystemBotsByStrength()
         {
-            var bots = new BotLogic(_catalog).GetSystemBots();
+            var bots = new BotLogic(_catalog, new Tests.Unit.TestHelpers.FakeUnitOfWork().UnitOfWork).GetSystemBots();
 
             Assert.Equal(_catalog.SystemBots.Count, bots.Count);
             Assert.Equal("rookie", bots[0].Key);

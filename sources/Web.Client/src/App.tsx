@@ -13,6 +13,7 @@ import { ProfilePage } from '@/pages/ProfilePage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { StatisticsPage } from '@/pages/StatisticsPage'
+import { BotsPage } from '@/pages/BotsPage'
 import { BoardPage } from '@/pages/board/BoardPage'
 import { BoardSetupPage } from '@/pages/board/BoardSetupPage'
 import { PairPage } from '@/pages/board/PairPage'
@@ -59,6 +60,7 @@ export function App() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/pair" element={<PairPage />} />
           <Route path="/statistics" element={<StatisticsPage />} />
+          <Route path="/bots" element={<BotsPage />} />
         </Route>
       </Route>
 

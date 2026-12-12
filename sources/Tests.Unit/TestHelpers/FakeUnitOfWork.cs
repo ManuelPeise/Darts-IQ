@@ -21,6 +21,7 @@ namespace Tests.Unit.TestHelpers
         public IOnlineMatchRepository OnlineMatches { get; } = Substitute.For<IOnlineMatchRepository>();
         public IGameInvitationRepository GameInvitations { get; } = Substitute.For<IGameInvitationRepository>();
         public IInputDeviceRepository InputDevices { get; } = Substitute.For<IInputDeviceRepository>();
+        public IBotRepository Bots { get; } = Substitute.For<IBotRepository>();
 
         public FakeUnitOfWork()
         {
@@ -36,6 +37,7 @@ namespace Tests.Unit.TestHelpers
             UnitOfWork.OnlineMatches.Returns(OnlineMatches);
             UnitOfWork.GameInvitations.Returns(GameInvitations);
             UnitOfWork.InputDevices.Returns(InputDevices);
+            UnitOfWork.Bots.Returns(Bots);
             InputDevices.GetActiveSessionsAsync(Arg.Any<long>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
                 .Returns(Array.Empty<Shared.Models.Entities.Device.InputDeviceSessionEntity>());
             UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(1);

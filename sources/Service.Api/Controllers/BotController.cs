@@ -6,7 +6,7 @@ using Shared.Models.External.Bot;
 
 namespace Service.Api.Controllers
 {
-    /// <summary>Bots: Auswahl beim Anlegen eines Spiels (Mitglieder und Eingabegeräte).</summary>
+    /// <summary>Bots: System-Bots, eigene Bots verwalten und Auswahl beim Anlegen eines Spiels.</summary>
     [Authorize]
     public class BotController : ApiControllerBase
     {
@@ -21,5 +21,40 @@ namespace Service.Api.Controllers
         [HttpGet]
         [ProducesResponseType<IReadOnlyList<BotDto>>(StatusCodes.Status200OK)]
         public IActionResult System() => Ok(_bots.GetSystemBots());
+
+        /// <summary>Auswahl für ein neues Spiel: eigene Bots (Mitglieder) und System-Bots. Auch für Eingabegeräte.</summary>
+        [HttpGet]
+        [ProducesResponseType<IReadOnlyList<BotDto>>(StatusCodes.Status200OK)]
+        public Task<IActionResult> Available(CancellationToken ct)
+            => Execute(async () => Ok(await _bots.GetAvailableAsync(CurrentUserId, ct)));
+
+        [HttpGet]
+        [ProducesResponseType<IReadOnlyList<BotDto>>(StatusCodes.Status200OK)]
+        public Task<IActionResult> Mine(CancellationToken ct)
+            => WithUser(async userId => Ok(await _bots.GetMineAsync(userId, ct)));
+
+        [HttpPost]
+        [ProducesResponseType<BotDto>(StatusCodes.Status201Created)]
+        public Task<IActionResult> Create(CreateBotRequest request, CancellationToken ct)
+            => WithUser(async userId => StatusCode(StatusCodes.Status201Created, await _bots.CreateAsync(userId, request, ct)));
+
+        [HttpPut("{botId:long}")]
+        [ProducesResponseType<BotDto>(StatusCodes.Status200OK)]
+        public Task<IActionResult> Update(long botId, UpdateBotRequest request, CancellationToken ct)
+            => WithUser(async userId => Ok(await _bots.UpdateAsync(userId, botId, request, ct)));
+
+        [HttpDelete("{botId:long}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public Task<IActionResult> Delete(long botId, CancellationToken ct)
+            => WithUser(async userId =>
+            {
+                await _bots.DeleteAsync(userId, botId, ct);
+                return NoContent();
+            });
+
+        private Task<IActionResult> WithUser(Func<long, Task<IActionResult>> action)
+            => Execute(() => CurrentUserId is { } userId
+                ? action(userId)
+                : Task.FromResult<IActionResult>(Unauthorized()));
     }
 }
