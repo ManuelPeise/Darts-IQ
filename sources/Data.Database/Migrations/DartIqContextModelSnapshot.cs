@@ -65,6 +65,53 @@ namespace Data.Database.Migrations
                     b.ToTable("bots", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.Bot.BotHistoryEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("BotId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ChangesJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("GameId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ProfileVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<bool>("Won")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BotId", "GameId")
+                        .IsUnique();
+
+                    b.ToTable("bot_history", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.Device.DevicePairingCodeEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -914,6 +961,17 @@ namespace Data.Database.Migrations
                         .IsRequired();
 
                     b.Navigation("OwnerUser");
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Bot.BotHistoryEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.Bot.BotEntity", "Bot")
+                        .WithMany()
+                        .HasForeignKey("BotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Bot");
                 });
 
             modelBuilder.Entity("Shared.Models.Entities.Device.DevicePairingCodeEntity", b =>
