@@ -19,6 +19,52 @@ namespace Data.Database.Migrations
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("Shared.Models.Entities.Bot.BotEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("BaseBotKey")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<long>("OwnerUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProfileJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("ProfileVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.ToTable("bots", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.Device.DevicePairingCodeEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -280,6 +326,9 @@ namespace Data.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("BotId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("BotKey")
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
@@ -324,6 +373,8 @@ namespace Data.Database.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BotId");
 
                     b.HasIndex("UserId");
 
@@ -854,6 +905,17 @@ namespace Data.Database.Migrations
                     b.ToTable("user_profile_pictures", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.Bot.BotEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.User.UserEntity", "OwnerUser")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("OwnerUser");
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.Device.DevicePairingCodeEntity", b =>
                 {
                     b.HasOne("Shared.Models.Entities.Device.InputDeviceEntity", "Device")
@@ -925,6 +987,11 @@ namespace Data.Database.Migrations
 
             modelBuilder.Entity("Shared.Models.Entities.Game.GameParticipantEntity", b =>
                 {
+                    b.HasOne("Shared.Models.Entities.Bot.BotEntity", "Bot")
+                        .WithMany()
+                        .HasForeignKey("BotId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Shared.Models.Entities.Game.GameEntity", "Game")
                         .WithMany("Participants")
                         .HasForeignKey("GameId")
@@ -935,6 +1002,8 @@ namespace Data.Database.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Bot");
 
                     b.Navigation("Game");
 

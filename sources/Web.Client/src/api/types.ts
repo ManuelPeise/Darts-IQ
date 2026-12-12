@@ -426,6 +426,14 @@ export interface BotPersonality {
   adaptability: number
 }
 
+export interface BotHistoryDto {
+  gameId: number
+  playedAt: string
+  won: boolean
+  profileVersion: number
+  changes: { key: string; label: string; from: number; to: number }[]
+}
+
 export interface BotDto {
   /** System-Bot (z. B. "professional") oder eigener Bot ("own-{id}") */
   key: string
@@ -433,6 +441,8 @@ export interface BotDto {
   id: number | null
   baseBotKey: string | null
   profileVersion: number
+  gamesPlayed: number
+  gamesWon: number
   name: string
   archetype: BotArchetype
   description: string

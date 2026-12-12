@@ -1,6 +1,6 @@
 # Intelligente Bots (#15) – Analyse und Architekturvorschlag
 
-Stand: 11.12.2026 · Status: **Phase 1, 2 und 4.1 umgesetzt**
+Stand: 11.12.2026 · Status: **Phase 1, 2, 3 und 4.1 umgesetzt**
 
 Grundlage ist das Feature-Proposal „Intelligent Bot System“ (aus der Konversation mit ChatGPT).
 Das Proposal geht von einer Flutter/Dart-App aus – Darts-IQ ist **.NET 10 (API) + React**. Die Bot-Logik gehört
@@ -239,6 +239,11 @@ Läuft **nach Spielende**, nicht während des Spiels: `GameLogic` meldet ein bee
 
 **System-Bots** entwickeln sich optional (Schalter im Katalog) innerhalb enger Grenzen – sonst würden sie für alle
 Spieler gleichzeitig stärker. Vorschlag: System-Bots standardmäßig **nicht** lernend, eigene Bots lernend.
+
+**Umsetzung (12.12.2026):** `Logic.Bots/Learning` – `GameEvidence` leitet Versuche aus dem Rest ab (Rest ≤ 40 gerade/50 → Double/Bull,
+Rest > 100 → T20), `LearningRules` sammelt Fortschritt je Merkmal (ganze Punkte werden sichtbar), Grenzen: Overall −5/+15,
+Teil-Skills −10/+20, Feldstärken ±15 je Vorlage. Persönlichkeit darf durch Lernen über das Erstellungs-Budget wachsen.
+Gelernt wird mit dem letzten Dart in derselben Transaktion; je Bot und Spiel nur einmal (`bot_history`, eindeutiger Index).
 
 **Balancing-Harness:** ein Test-/Konsolen-Werkzeug, das Bots headless gegeneinander spielen lässt
 (z. B. 1 000 Legs, fester Seed) und Average, Checkout-Quote, Siegquote ausgibt. Damit werden Formeln kalibriert

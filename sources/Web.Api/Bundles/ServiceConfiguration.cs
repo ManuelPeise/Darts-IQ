@@ -191,6 +191,7 @@ namespace Web.Api.Bundles
             services.AddSingleton<IBotCatalog, SystemBotCatalog>();
             services.AddSingleton<IBotBrain, BotBrain>();
             services.AddScoped<IBotLogic, BotLogic>();
+            services.AddScoped<IBotLearning, Logic.Bots.Learning.BotLearning>();
             services.AddSingleton<IGameStatsCalculator, X01StatsCalculator>();
             services.AddScoped<IGameLogic, GameLogic>();
             services.AddSingleton<IGameStateProvider, GameStateProvider>();

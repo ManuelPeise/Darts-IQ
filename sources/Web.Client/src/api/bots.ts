@@ -1,11 +1,12 @@
 import { api } from './client'
-import type { BotDto, BotPersonality } from './types'
+import type { BotDto, BotHistoryDto, BotPersonality } from './types'
 
 export const botKeys = {
   all: ['bots'] as const,
   system: ['bots', 'system'] as const,
   available: ['bots', 'available'] as const,
   mine: ['bots', 'mine'] as const,
+  history: (botId: number) => ['bots', 'history', botId] as const,
 }
 
 export const botApi = {
@@ -16,6 +17,7 @@ export const botApi = {
   create: (request: { name: string; baseBotKey: string; personality?: BotPersonality }) => api<BotDto>('POST', '/api/Bot/Create', request),
   update: (botId: number, request: { name: string; personality: BotPersonality }) => api<BotDto>('PUT', `/api/Bot/Update/${botId}`, request),
   remove: (botId: number) => api<void>('DELETE', `/api/Bot/Delete/${botId}`),
+  history: (botId: number) => api<BotHistoryDto[]>('GET', `/api/Bot/History/${botId}`),
 }
 
 /** Standard-Gegner im Formular (mittlere Stärke). */

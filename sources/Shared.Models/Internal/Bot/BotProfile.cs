@@ -25,5 +25,8 @@ namespace Shared.Models.Internal.Bot
 
         public BotSkill Skill { get; init; } = new();
         public BotPersonality Personality { get; init; } = new();
+
+        /// <summary>Lernstand (nur eigene Bots entwickeln sich weiter).</summary>
+        public BotLearningState Learning { get; init; } = new();
     }
 }

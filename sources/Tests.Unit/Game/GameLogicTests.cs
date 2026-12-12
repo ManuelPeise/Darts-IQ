@@ -36,7 +36,7 @@ namespace Tests.Unit.Game
 
         public GameLogicTests()
         {
-            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), _bot, _brain, new SystemBotCatalog(), new X01StatsCalculator(), Notifier, Presence, Time);
+            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), _bot, _brain, new SystemBotCatalog(), Substitute.For<IBotLearning>(), new X01StatsCalculator(), Notifier, Presence, Time);
 
             _uow.PlayerLegStats.GetByGameAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(_ => _storedStats.ToList());
             _uow.PlayerLegStats.When(r => r.AddAsync(Arg.Any<PlayerLegStatsEntity>(), Arg.Any<CancellationToken>()))

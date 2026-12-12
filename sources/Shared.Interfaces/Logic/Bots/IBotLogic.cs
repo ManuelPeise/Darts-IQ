@@ -17,5 +17,8 @@ namespace Shared.Interfaces.Logic.Bots
         Task<BotDto> UpdateAsync(long userId, long botId, UpdateBotRequest request, CancellationToken ct = default);
 
         Task DeleteAsync(long userId, long botId, CancellationToken ct = default);
+
+        /// <summary>Entwicklungsgeschichte eines eigenen Bots (neueste zuerst).</summary>
+        Task<IReadOnlyList<BotHistoryDto>> GetHistoryAsync(long userId, long botId, CancellationToken ct = default);
     }
 }

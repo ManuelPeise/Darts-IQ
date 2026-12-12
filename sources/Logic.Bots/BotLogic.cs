@@ -1,4 +1,5 @@
-﻿using Shared.Enums;
+﻿using System.Text.Json;
+using Shared.Enums;
 using Shared.Interfaces.Data;
 using Shared.Interfaces.Logic.Bots;
 using Shared.Models.Entities.Bot;
@@ -83,6 +84,24 @@ namespace Logic.Bots
             await _unitOfWork.SaveChangesAsync(ct);
         }
 
+        public async Task<IReadOnlyList<BotHistoryDto>> GetHistoryAsync(long userId, long botId, CancellationToken ct = default)
+        {
+            var bot = await LoadOwnAsync(userId, botId, ct);
+            var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+            return (await _unitOfWork.Bots.GetHistoryAsync(bot.Id, 30, ct))
+                .Select(h => new BotHistoryDto
+                {
+                    GameId = h.GameId,
+                    PlayedAt = h.CreatedAt,
+                    Won = h.Won,
+                    ProfileVersion = h.ProfileVersion,
+                    Changes = (JsonSerializer.Deserialize<List<BotChange>>(h.ChangesJson, json) ?? [])
+                        .Select(c => new BotChangeDto { Key = c.Key, Label = c.Label, From = c.From, To = c.To })
+                        .ToList()
+                })
+                .ToList();
+        }
+
         /// <summary>Profil eines eigenen Bots für ein neues Spiel (Schlüssel "own-{Id}", aktueller Name).</summary>
         public static BotProfile Profile(BotEntity entity)
             => (BotProfileJson.Deserialize(entity.ProfileJson) ?? new BotProfile()) with
@@ -153,6 +172,9 @@ namespace Logic.Bots
             dto.Id = entity.Id;
             dto.BaseBotKey = entity.BaseBotKey;
             dto.ProfileVersion = entity.ProfileVersion;
+            var learning = (BotProfileJson.Deserialize(entity.ProfileJson) ?? new BotProfile()).Learning;
+            dto.GamesPlayed = learning.GamesPlayed;
+            dto.GamesWon = learning.GamesWon;
             return dto;
         }
 

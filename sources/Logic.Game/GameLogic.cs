@@ -29,6 +29,7 @@ namespace Logic.Game
         private readonly IBotPlayer _bot;
         private readonly IBotBrain _brain;
         private readonly IBotCatalog _bots;
+        private readonly IBotLearning _learning;
         private readonly IGameStatsCalculator _stats;
         private readonly IGameNotifier _notifier;
         private readonly IPresenceTracker _presence;
@@ -43,6 +44,7 @@ namespace Logic.Game
             IBotPlayer bot,
             IBotBrain brain,
             IBotCatalog bots,
+            IBotLearning learning,
             IGameStatsCalculator stats,
             IGameNotifier notifier,
             IPresenceTracker presence,
@@ -53,6 +55,7 @@ namespace Logic.Game
             _bot = bot;
             _brain = brain;
             _bots = bots;
+            _learning = learning;
             _stats = stats;
             _notifier = notifier;
             _presence = presence;
@@ -493,6 +496,12 @@ namespace Logic.Game
             game.FinishedAt = result.State.IsFinished ? game.FinishedAt ?? DateTime.UtcNow : null;
 
             await SyncLegStatsAsync(game, result.State, ct);
+
+            // Eigene Bots lernen aus dem beendeten Spiel – in derselben Transaktion wie der letzte Dart.
+            if (result.State.IsFinished && game.Participants.Any(p => p.BotId != null))
+            {
+                await _learning.LearnFromGameAsync(game, result.State, ct);
+            }
 
             try
             {

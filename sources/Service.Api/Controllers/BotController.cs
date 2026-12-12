@@ -52,6 +52,12 @@ namespace Service.Api.Controllers
                 return NoContent();
             });
 
+        /// <summary>Entwicklungsgeschichte eines eigenen Bots.</summary>
+        [HttpGet("{botId:long}")]
+        [ProducesResponseType<IReadOnlyList<BotHistoryDto>>(StatusCodes.Status200OK)]
+        public Task<IActionResult> History(long botId, CancellationToken ct)
+            => WithUser(async userId => Ok(await _bots.GetHistoryAsync(userId, botId, ct)));
+
         private Task<IActionResult> WithUser(Func<long, Task<IActionResult>> action)
             => Execute(() => CurrentUserId is { } userId
                 ? action(userId)

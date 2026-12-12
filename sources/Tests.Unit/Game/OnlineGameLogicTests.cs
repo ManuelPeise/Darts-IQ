@@ -33,7 +33,7 @@ namespace Tests.Unit.Game
 
         public OnlineGameLogicTests()
         {
-            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), Substitute.For<IBotPlayer>(), Substitute.For<IBotBrain>(), new SystemBotCatalog(), new X01StatsCalculator(), Notifier, Presence, Time);
+            _sut = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), Substitute.For<IBotPlayer>(), Substitute.For<IBotBrain>(), new SystemBotCatalog(), Substitute.For<IBotLearning>(), new X01StatsCalculator(), Notifier, Presence, Time);
         }
 
         private GameEntity GivenGame(GameKindEnum kind = GameKindEnum.Match)

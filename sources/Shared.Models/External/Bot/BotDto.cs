@@ -15,6 +15,10 @@ namespace Shared.Models.External.Bot
         public string? BaseBotKey { get; set; }
 
         public int ProfileVersion { get; set; }
+
+        /// <summary>Gespielte und gewonnene Spiele (eigene Bots, seit Erstellung).</summary>
+        public int GamesPlayed { get; set; }
+        public int GamesWon { get; set; }
         public string Name { get; set; } = null!;
         public BotArchetypeEnum Archetype { get; set; }
         public string Description { get; set; } = "";

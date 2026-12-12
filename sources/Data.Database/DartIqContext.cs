@@ -29,6 +29,7 @@ namespace Data.Database
         public DbSet<GameInvitationEntity> GameInvitations => Set<GameInvitationEntity>();
         public DbSet<InputDeviceEntity> InputDevices => Set<InputDeviceEntity>();
         public DbSet<BotEntity> Bots => Set<BotEntity>();
+        public DbSet<BotHistoryEntity> BotHistory => Set<BotHistoryEntity>();
         public DbSet<InputDeviceSessionEntity> InputDeviceSessions => Set<InputDeviceSessionEntity>();
         public DbSet<DevicePairingCodeEntity> DevicePairingCodes => Set<DevicePairingCodeEntity>();
 
@@ -104,6 +105,16 @@ namespace Data.Database
                 entity.HasOne(b => b.OwnerUser)
                     .WithMany()
                     .HasForeignKey(b => b.OwnerUserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<BotHistoryEntity>(entity =>
+            {
+                entity.ToTable("bot_history");
+                entity.HasIndex(h => new { h.BotId, h.GameId }).IsUnique();
+                entity.HasOne(h => h.Bot)
+                    .WithMany()
+                    .HasForeignKey(h => h.BotId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 

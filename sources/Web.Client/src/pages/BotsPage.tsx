@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Bot, ChevronDown, Pencil, Plus, Trash2, TrendingDown, TrendingUp } from 'lucide-react'
 import { botApi, botKeys, PERSONALITY_TRAITS } from '@/api/bots'
 import { errorMessage } from '@/api/client'
 import type { BotDto } from '@/api/types'
@@ -118,7 +118,12 @@ function OwnBotCard({ bot, templates, onChanged }: { bot: BotDto; templates: Bot
         <div className="min-w-0 flex-1"><BotTitle bot={bot} /></div>
         <Button variant="ghost" size="icon" aria-label={`${bot.name} bearbeiten`} onClick={() => setEditing(true)}><Pencil /></Button>
       </div>
-      <p className="text-sm text-muted-foreground">{bot.description}</p>
+      <p className="text-sm text-muted-foreground">
+        {bot.description} · {bot.gamesPlayed} {bot.gamesPlayed === 1 ? 'Spiel' : 'Spiele'}, {bot.gamesWon} gewonnen · Version {bot.profileVersion}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Overall {bot.skill.overall} · Scoring {bot.skill.scoring} · Doubles {bot.skill.doubles} · Checkout {bot.skill.checkout}
+      </p>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5">
         {PERSONALITY_TRAITS.map((t) => (
           <div key={t.key} className="flex items-center gap-2">
@@ -129,6 +134,7 @@ function OwnBotCard({ bot, templates, onChanged }: { bot: BotDto; templates: Bot
           </div>
         ))}
       </dl>
+      <BotHistory botId={bot.id!} gamesPlayed={bot.gamesPlayed} />
       {remove.error && <p role="alert" className="text-sm text-destructive">{errorMessage(remove.error)}</p>}
       <div className="flex gap-2">
         {confirmDelete ? (
@@ -141,5 +147,45 @@ function OwnBotCard({ bot, templates, onChanged }: { bot: BotDto; templates: Bot
         )}
       </div>
     </Card>
+  )
+}
+
+/** Entwicklung: was sich nach den letzten Spielen geändert hat (Lernen eigener Bots). */
+function BotHistory({ botId, gamesPlayed }: { botId: number; gamesPlayed: number }) {
+  const [open, setOpen] = useState(false)
+  const history = useQuery({ queryKey: botKeys.history(botId), queryFn: () => botApi.history(botId), enabled: open })
+  if (gamesPlayed === 0) return <p className="text-xs text-subtle-foreground">Lernt aus jedem beendeten Spiel – langsam und in kleinen Schritten.</p>
+
+  const changed = history.data?.filter((h) => h.changes.length > 0) ?? []
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1.5 self-start text-sm font-semibold text-primary">
+        Entwicklung <ChevronDown className={open ? 'size-4 rotate-180 transition-transform' : 'size-4 transition-transform'} aria-hidden="true" />
+      </button>
+      {open && history.isLoading && <p className="text-sm text-muted-foreground">Lädt …</p>}
+      {open && history.data && changed.length === 0 && (
+        <p className="text-sm text-muted-foreground">Noch keine sichtbaren Änderungen – Fortschritte sammeln sich erst an.</p>
+      )}
+      {open && changed.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {changed.map((h) => (
+            <li key={h.gameId} className="rounded-md bg-surface-2 px-3 py-2 text-sm">
+              <span className="text-xs text-muted-foreground">
+                {new Date(h.playedAt).toLocaleDateString('de-DE')} · {h.won ? 'Sieg' : 'Niederlage'} · Version {h.profileVersion}
+              </span>
+              <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {h.changes.map((c) => (
+                  <span key={c.key} className={c.to > c.from ? 'flex items-center gap-1 text-success' : 'flex items-center gap-1 text-destructive'}>
+                    {c.to > c.from ? <TrendingUp className="size-3.5" aria-hidden="true" /> : <TrendingDown className="size-3.5" aria-hidden="true" />}
+                    {c.label} {c.from} → {c.to}
+                  </span>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
