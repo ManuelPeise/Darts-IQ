@@ -1,0 +1,87 @@
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { darts } from './support/game'
+import { createActivatedUser, signIn, type TestUser } from './support/users'
+
+/**
+ * Board-Modus (#26): Ein Mitglied richtet ein Eingabegerät ein, ein Spieler verbindet sich per Kopplungscode
+ * vom „Handy“ (eigener Browser-Kontext), am Board wird gespielt und alle Darts werden dort eingegeben.
+ * Danach meldet das Board den Spieler ab und der Besitzer sperrt das Gerät.
+ */
+
+async function otherDevice(browser: Browser, user: TestUser): Promise<Page> {
+  const { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId } = test.info().project.use
+  const context = await browser.newContext({ baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId })
+  const page = await context.newPage()
+  await signIn(page, user)
+  return page
+}
+
+/** Aktuellen Kopplungscode aus dem Link unter dem QR-Code lesen (Host egal – PUBLIC_URL kann gesetzt sein). */
+async function pairingCode(board: Page): Promise<string> {
+  const link = board.getByText(/\/pair\?code=/)
+  await expect(link).toBeVisible()
+  const url = new URL((await link.textContent())!.trim())
+  return url.searchParams.get('code')!
+}
+
+test('Board einrichten, Spieler per Code verbinden, am Board spielen, abmelden und Gerät sperren', async ({ page: board, request, browser }) => {
+  const owner = await createActivatedUser(request, 'bown')
+  const player = await createActivatedUser(request, 'bply')
+  const boardName = `Board ${owner.username}`.slice(0, 50)
+
+  // 1. Besitzer richtet dieses Gerät als Board ein (danach ist er hier abgemeldet).
+  await signIn(board, owner)
+  await board.goto('/board/setup')
+  await board.getByLabel('Name des Geräts').fill(boardName)
+  await board.getByRole('button', { name: 'Als Eingabegerät einrichten' }).click()
+  await expect(board).toHaveURL(/\/board$/)
+  await expect(board.getByText(boardName, { exact: true })).toBeVisible()
+  await expect(board.getByText('Noch niemand verbunden.', { exact: false })).toBeVisible()
+
+  // 2. Spieler verbindet sich vom Handy mit dem Code aus dem QR-Code.
+  const phone = await otherDevice(browser, player)
+  await phone.goto(`/pair?code=${encodeURIComponent(await pairingCode(board))}`)
+  await expect(phone.getByText(`Verbunden mit „${boardName}“`)).toBeVisible()
+
+  // Das Board sieht ihn live (DeviceChanged) in der Liste.
+  await expect(board.getByRole('button', { name: `${player.username} abmelden` })).toBeVisible({ timeout: 15_000 })
+
+  // 3. Spiel am Board: verbundener Spieler + Gast, 301 Straight Out.
+  await board.getByRole('button', { name: player.username, exact: true }).click()
+  await board.getByRole('button', { name: /^Gast$/ }).click()
+  await board.getByRole('textbox', { name: /Name Gast/ }).fill('Gast')
+  await board.getByRole('radiogroup', { name: 'Startpunkte' }).getByRole('radio', { name: '301', exact: true }).click()
+  await board.getByRole('radiogroup', { name: 'Check-out' }).getByRole('radio', { name: 'Straight Out', exact: true }).click()
+  await board.getByRole('button', { name: 'X01 starten' }).click()
+  await expect(board).toHaveURL(/\/game\/\d+$/)
+
+  // Das Board gibt die Darts beider Teilnehmer ein.
+  await darts(board, 'T20', 'T20', 'T20')
+  await expect(board.getByText(new RegExp(`Letzte Aufnahme: ${player.username} 180`))).toBeVisible()
+  await darts(board, 'Miss', 'Miss', 'Miss')
+  // Wieder der Spieler am Zug (Rest 121): statt „Letzte Aufnahme“ zeigt die Zeile jetzt den Checkout-Weg.
+  await expect(board.getByText('Checkout', { exact: true })).toBeVisible()
+
+  // 4. Zurück zum Board, Spieler abmelden.
+  await board.getByRole('link', { name: /Zurück/ }).click()
+  await expect(board).toHaveURL(/\/board$/)
+  await board.getByRole('button', { name: `${player.username} abmelden` }).click()
+  await expect(board.getByText('Noch niemand verbunden.', { exact: false })).toBeVisible()
+
+  // Der Spieler sieht im Profil keine Verbindung mehr.
+  await phone.goto('/profile')
+  await expect(phone.getByRole('heading', { name: 'Eingabegeräte' })).toBeVisible()
+  await expect(phone.getByText(`Verbunden mit ${boardName}`)).toHaveCount(0)
+  await phone.context().close()
+
+  // 5. Besitzer sperrt das Gerät im Profil – das Board meldet beim nächsten Laden „nicht mehr freigegeben“.
+  const ownerPhone = await otherDevice(browser, owner)
+  await ownerPhone.goto('/profile')
+  const row = ownerPhone.getByRole('listitem').filter({ hasText: boardName })
+  await row.getByRole('button', { name: 'Sperren', exact: true }).click()
+  await expect(row.getByText('gesperrt')).toBeVisible()
+  await ownerPhone.context().close()
+
+  await board.reload()
+  await expect(board.getByRole('heading', { name: 'Gerät nicht mehr freigegeben' })).toBeVisible()
+})
