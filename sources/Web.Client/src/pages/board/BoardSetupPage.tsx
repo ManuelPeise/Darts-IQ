@@ -41,7 +41,7 @@ export function BoardSetupPage() {
           <Input id="device-name" required minLength={2} maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <p className="text-sm text-muted-foreground">
-          Du wirst auf diesem Gerät abgemeldet. Verwalten (sperren, löschen) kannst du es später im Profil unter „Eingabegeräte“.
+          Du wirst auf diesem Gerät abgemeldet. Verwalten (sperren, löschen) kannst du es später in den Einstellungen unter „Eingabegeräte“.
         </p>
         {setup.error && <p role="alert" className="text-sm text-destructive">{errorMessage(setup.error)}</p>}
         <Button type="submit" size="lg" disabled={setup.isPending || name.trim().length < 2}>

@@ -38,7 +38,7 @@ namespace Logic.Bots.Learning
                 var current = BotProfileJson.Deserialize(bot.ProfileJson) ?? new BotProfile();
                 var template = _catalog.Find(bot.BaseBotKey)
                                ?? (current.BaseSkill is { } baseSkill ? current with { Skill = baseSkill } : current);
-                var evidence = GameEvidence.Analyse(state, participant.Id);
+                var evidence = GameEvidenceAnalyzer.Analyse(state, participant.Id);
                 var (next, changes) = LearningRules.Apply(current, template, evidence);
 
                 bot.ProfileJson = BotProfileJson.Serialize(next);

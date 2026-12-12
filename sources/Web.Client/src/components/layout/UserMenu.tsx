@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Download, LogOut, UserRound } from 'lucide-react'
+import { Download, LogOut, Settings, UserRound } from 'lucide-react'
 import { logout } from '@/api/auth'
 import { profileApi } from '@/api/profile'
 import type { UserDto } from '@/api/types'
@@ -45,6 +45,9 @@ export function UserMenu({ user }: { user: UserDto }) {
           </div>
           <Link role="menuitem" to="/profile" className={item} onClick={() => setOpen(false)}>
             <UserRound aria-hidden="true" /> Profil
+          </Link>
+          <Link role="menuitem" to="/settings" className={item} onClick={() => setOpen(false)}>
+            <Settings aria-hidden="true" /> Einstellungen
           </Link>
           {installPrompt.canInstall && (
             <button role="menuitem" type="button" className={`${item} w-full text-left`} onClick={() => { setOpen(false); void installPrompt.install() }}>

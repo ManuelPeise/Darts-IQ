@@ -12,6 +12,9 @@ test('Profil ändern, öffentlich schalten und ohne Anmeldung ansehen', async ({
   await page.getByRole('button', { name: 'Speichern', exact: true }).click()
   await expect(page.getByText('Gespeichert.', { exact: true })).toBeVisible()
 
+  // Sichtbarkeit und Freigaben liegen in den Einstellungen.
+  await page.getByRole('link', { name: 'Einstellungen' }).click()
+  await expect(page).toHaveURL(/\/settings$/)
   await page.getByRole('radio', { name: 'Öffentlich' }).click()
   await expect(page.getByText(/auch ohne Anmeldung/)).toBeVisible()
   await page.getByRole('switch', { name: 'Land' }).click()
@@ -32,7 +35,7 @@ test('Privates Profil ist für andere nicht sichtbar', async ({ page, request, b
   const owner = await createActivatedUser(request, 'priv')
   const other = await createActivatedUser(request, 'other')
   await signIn(page, owner)
-  await page.goto('/profile')
+  await page.goto('/settings')
   await page.getByRole('radio', { name: 'Privat' }).click()
   await expect(page.getByText('Nur du siehst dein Profil.')).toBeVisible()
   const path = await page.getByRole('link', { name: 'Öffentliche Ansicht' }).getAttribute('href')

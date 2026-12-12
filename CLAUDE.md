@@ -37,10 +37,12 @@ Darts-IQ/
 
 Regeln:
 - `Service.Api` und alle `Logic.*`-Projekte kennen **nur** `Shared.*` – niemals `Data.Database` oder andere `Logic.*`-Implementierungen.
+  **Einzige Ausnahme:** `Logic.Shared` (Querschnitt ohne Fachlogik: `SecureToken`, Mail, Bilder, Zufall) darf von allen `Logic.*` referenziert werden.
 - `Data.Database` ist die einzige Stelle mit EF Core / MySQL.
 - Nur `Web.Api` referenziert alles und registriert die Implementierungen per DI.
 - Neuer fachlicher Bereich = neues Projekt `Logic.<Bereich>` + Interfaces unter `Shared.Interfaces/Logic/<Bereich>/`.
 - **Ohne Ausnahme:** Alle Interfaces liegen in `Shared.Interfaces`, alle Modelle in `Shared.Models` (auch engine-interne wie `IThrowEngine`/`IGameMode` bzw. `Shared.Models/Internal/Game`). `Logic.*`-Projekte enthalten nur Implementierungen.
+  Dazu gehören auch Konfigurationsklassen (`*Settings` → `Shared.Models/Internal/<Bereich>/`) und SignalR-DTOs (`Shared.Models/External/<Bereich>/`). Erlaubt bleiben nur **private** verschachtelte Hilfstypen einer Implementierung (z. B. JSON-Formate im `GameSettingsSerializer`, Builder im `GameReplayer`).
 - Neue Projekte in `Darts-IQ.slnx` im passenden Ordner eintragen.
 
 ## Konventionen

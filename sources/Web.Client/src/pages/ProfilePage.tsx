@@ -1,26 +1,23 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, ImagePlus, Trash2 } from 'lucide-react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { ExternalLink, ImagePlus, Settings, Trash2 } from 'lucide-react'
 import { accountApi } from '@/api/account'
 import { errorMessage } from '@/api/client'
 import { profileApi } from '@/api/profile'
-import type { ProfileField, ProfileVisibility, UserProfileDto } from '@/api/types'
+import type { UserProfileDto } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
-import { DevicesSection } from '@/components/devices/DevicesSection'
 import { PageHeader } from '@/components/PageHeader'
+import { PROFILE_KEY, SectionTitle, useProfileUpdate } from '@/components/profile/profileShared'
 import { PasswordFields, passwordsValid } from '@/components/PasswordFields'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
-import { SwitchRow } from '@/components/ui/switch-row'
 import { Textarea } from '@/components/ui/textarea'
 import { COUNTRIES } from '@/lib/countries'
 
-const PROFILE_KEY = ['profile', 'me']
 const MAX_PICTURE_MB = 5
 
 export function ProfilePage() {
@@ -47,31 +44,17 @@ export function ProfilePage() {
             <DetailsSection profile={profile.data} />
           </div>
           <div className="flex flex-col gap-5">
-            <VisibilitySection profile={profile.data} />
-            <DevicesSection />
+            <Card className="flex items-center gap-3">
+              <Settings className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <p className="flex-1 text-sm text-muted-foreground">Sichtbarkeit deines Profils und Eingabegeräte findest du in den Einstellungen.</p>
+              <Button asChild variant="outline"><Link to="/settings">Einstellungen</Link></Button>
+            </Card>
             <PasswordSection />
           </div>
         </div>
       )}
     </main>
   )
-}
-
-function SectionTitle({ children, hint }: { children: string; hint?: string }) {
-  return (
-    <div>
-      <h2 className="heading text-xl">{children}</h2>
-      {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
-    </div>
-  )
-}
-
-function useProfileUpdate<T>(fn: (arg: T) => Promise<UserProfileDto>) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: (data) => queryClient.setQueryData(PROFILE_KEY, data),
-  })
 }
 
 function PictureSection({ profile }: { profile: UserProfileDto }) {
@@ -204,62 +187,6 @@ function DetailsSection({ profile }: { profile: UserProfileDto }) {
         {saved && <p role="status" className="text-sm text-success">Gespeichert.</p>}
         <Button type="submit" disabled={update.isPending}>{update.isPending ? 'Speichert …' : 'Speichern'}</Button>
       </form>
-    </Card>
-  )
-}
-
-const VISIBILITY_HINT: Record<ProfileVisibility, string> = {
-  Private: 'Nur du siehst dein Profil.',
-  Members: 'Angemeldete Spieler sehen deinen Anzeigenamen und die freigegebenen Angaben.',
-  Public: 'Alle sehen deinen Anzeigenamen und die freigegebenen Angaben – auch ohne Anmeldung.',
-}
-
-const FIELDS: { field: ProfileField; label: string }[] = [
-  { field: 'ProfilePicture', label: 'Profilbild' },
-  { field: 'RealName', label: 'Vor- und Nachname' },
-  { field: 'Country', label: 'Land' },
-  { field: 'Age', label: 'Alter' },
-  { field: 'DateOfBirth', label: 'Geburtsdatum' },
-  { field: 'Bio', label: 'Über mich' },
-  { field: 'Statistics', label: 'Statistiken' },
-]
-
-function VisibilitySection({ profile }: { profile: UserProfileDto }) {
-  const update = useProfileUpdate(profileApi.visibility)
-  const shared = new Set(profile.sharedFields)
-
-  const save = (visibility: ProfileVisibility, fields: Set<ProfileField>) =>
-    update.mutate({ visibility, sharedFields: [...fields] })
-
-  const toggle = (field: ProfileField, on: boolean) => {
-    const next = new Set(shared)
-    if (on) next.add(field)
-    else next.delete(field)
-    save(profile.visibility, next)
-  }
-
-  return (
-    <Card className="flex flex-col gap-4">
-      <SectionTitle hint="Änderungen werden sofort gespeichert.">Sichtbarkeit</SectionTitle>
-      <Segmented<ProfileVisibility>
-        label="Wer sieht dein Profil"
-        value={profile.visibility}
-        onChange={(v) => save(v, shared)}
-        className="bg-surface-2"
-        options={[
-          { value: 'Private', label: 'Privat' },
-          { value: 'Members', label: 'Mitglieder' },
-          { value: 'Public', label: 'Öffentlich' },
-        ]}
-      />
-      <p className="text-sm text-muted-foreground">{VISIBILITY_HINT[profile.visibility]}</p>
-      <div className="flex flex-col divide-y divide-border">
-        {FIELDS.map(({ field, label }) => (
-          <SwitchRow key={field} id={`share-${field}`} label={label} checked={shared.has(field)}
-            disabled={profile.visibility === 'Private' || update.isPending} onChange={(on) => toggle(field, on)} />
-        ))}
-      </div>
-      {update.error && <p role="alert" className="text-sm text-destructive">{errorMessage(update.error)}</p>}
     </Card>
   )
 }

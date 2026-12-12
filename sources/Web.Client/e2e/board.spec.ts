@@ -68,15 +68,15 @@ test('Board einrichten, Spieler per Code verbinden, am Board spielen, abmelden u
   await board.getByRole('button', { name: `${player.username} abmelden` }).click()
   await expect(board.getByText('Noch niemand verbunden.', { exact: false })).toBeVisible()
 
-  // Der Spieler sieht im Profil keine Verbindung mehr.
-  await phone.goto('/profile')
+  // Der Spieler sieht in den Einstellungen keine Verbindung mehr.
+  await phone.goto('/settings')
   await expect(phone.getByRole('heading', { name: 'Eingabegeräte' })).toBeVisible()
   await expect(phone.getByText(`Verbunden mit ${boardName}`)).toHaveCount(0)
   await phone.context().close()
 
-  // 5. Besitzer sperrt das Gerät im Profil – das Board meldet beim nächsten Laden „nicht mehr freigegeben“.
+  // 5. Besitzer sperrt das Gerät in den Einstellungen – das Board meldet beim nächsten Laden „nicht mehr freigegeben“.
   const ownerPhone = await otherDevice(browser, owner)
-  await ownerPhone.goto('/profile')
+  await ownerPhone.goto('/settings')
   const row = ownerPhone.getByRole('listitem').filter({ hasText: boardName })
   await row.getByRole('button', { name: 'Sperren', exact: true }).click()
   await expect(row.getByText('gesperrt')).toBeVisible()

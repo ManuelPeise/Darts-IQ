@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace Logic.Authentication
+namespace Shared.Models.Internal.Auth
 {
     public class JwtSettings
     {

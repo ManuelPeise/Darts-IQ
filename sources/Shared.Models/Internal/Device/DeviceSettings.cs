@@ -1,4 +1,4 @@
-﻿namespace Logic.Devices
+﻿namespace Shared.Models.Internal.Device
 {
     public class DeviceSettings
     {

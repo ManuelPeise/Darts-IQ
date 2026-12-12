@@ -52,7 +52,7 @@ export function DevicesSection() {
         <Button asChild variant="secondary" className="self-start">
           <Link to="/board/setup"><Plus aria-hidden="true" />Dieses Gerät als Board einrichten</Link>
         </Button>
-        <p className="text-xs text-muted-foreground">Öffne das auf dem Tablet am Board, angemeldet mit deinem Konto.</p>
+        <p className="text-xs text-muted-foreground">Öffne die Einstellungen auf dem Tablet am Board, angemeldet mit deinem Konto. Handys verbinden sich danach per QR-Code am Board.</p>
       </div>
     </Card>
   )

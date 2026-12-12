@@ -13,26 +13,10 @@ namespace Logic.Bots.Style
     /// </summary>
     public static class StyleProfiler
     {
-        public const int MinGames = 3;
-        public const int MinDarts = 90;
+        public const int MinGames = BotRules.StyleMinGames;
+        public const int MinDarts = BotRules.StyleMinDarts;
         public const int MinFieldAttempts = 6;
         public const int MinPressureAttempts = 4;
-
-        public sealed record PlayerStyle(
-            int Games,
-            int Darts,
-            double? ScoringAverage,
-            int TrebleAttempts,
-            int TrebleHits,
-            IReadOnlyDictionary<Dart, (int Attempts, int Hits)> Doubles,
-            int MatchDartAttempts,
-            int MatchDartHits,
-            double? TurnVariation)
-        {
-            public int DoubleAttempts => Doubles.Values.Sum(d => d.Attempts);
-            public int DoubleHits => Doubles.Values.Sum(d => d.Hits);
-            public bool Enough => Games >= MinGames && Darts >= MinDarts;
-        }
 
         public static PlayerStyle Aggregate(IReadOnlyList<GameEvidence> games)
         {

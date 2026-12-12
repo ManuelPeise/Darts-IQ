@@ -53,7 +53,7 @@ export function BoardPage() {
         <Card className="flex max-w-md flex-col gap-4 text-center">
           <h1 className="heading text-2xl">Gerät nicht mehr freigegeben</h1>
           <p className="text-muted-foreground">
-            „{device.name}“ wurde gesperrt oder gelöscht. Der Besitzer kann es im Profil wieder entsperren – oder du richtest das Gerät neu ein.
+            „{device.name}“ wurde gesperrt oder gelöscht. Der Besitzer kann es in den Einstellungen wieder entsperren – oder du richtest das Gerät neu ein.
           </p>
           <Button onClick={() => void deviceStore.getAccessToken()}>Erneut prüfen</Button>
           <Button variant="outline" onClick={() => deviceStore.clear()}>Board-Modus beenden</Button>

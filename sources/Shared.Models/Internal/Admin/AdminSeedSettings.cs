@@ -1,4 +1,4 @@
-﻿namespace Logic.Administration
+﻿namespace Shared.Models.Internal.Admin
 {
     /// <summary>
     /// Zugangsdaten für den ersten Administrator. Wird nur verwendet, wenn noch kein aktiver Admin existiert.

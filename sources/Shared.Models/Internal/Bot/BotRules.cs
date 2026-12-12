@@ -20,5 +20,9 @@
 
         /// <summary>So viele der letzten X01-Spiele fließen in die Spielstil-Analyse ein.</summary>
         public const int StyleGames = 50;
+
+        /// <summary>Mindestdaten für ein belastbares Spielstil-Profil.</summary>
+        public const int StyleMinGames = 3;
+        public const int StyleMinDarts = 90;
     }
 }

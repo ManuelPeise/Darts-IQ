@@ -33,6 +33,11 @@ using Shared.Models.Internal.Auth;
 using Web.Api.Auth;
 using Web.Api.OpenApi;
 using Service.Api.Hubs;
+using Shared.Models.Internal.Account;
+using Shared.Models.Internal.Admin;
+using Shared.Models.Internal.Profile;
+using Shared.Models.Internal.Mail;
+using Shared.Models.Internal.Device;
 
 namespace Web.Api.Bundles
 {

@@ -157,7 +157,7 @@ namespace Logic.Bots
 
             // Ein Bot kann in einem Duell auch zweimal antreten (gegen sich selbst) – jeder Teilnehmer zählt.
             var evidence = games
-                .SelectMany(g => g.Participants.Where(p => p.BotId == bot.Id).Select(p => GameEvidence.Analyse(_games.Replay(g), p.Id)))
+                .SelectMany(g => g.Participants.Where(p => p.BotId == bot.Id).Select(p => GameEvidenceAnalyzer.Analyse(_games.Replay(g), p.Id)))
                 .ToList();
             var darts = evidence.Sum(e => e.Darts);
             var doubleAttempts = evidence.Sum(e => e.DoubleAttempts);
@@ -175,13 +175,13 @@ namespace Logic.Bots
             };
         }
 
-        private async Task<StyleProfiler.PlayerStyle> LoadStyleAsync(long userId, CancellationToken ct)
+        private async Task<PlayerStyle> LoadStyleAsync(long userId, CancellationToken ct)
         {
             var games = await _unitOfWork.Games.GetFinishedX01WithDartsAsync(userId, BotRules.StyleGames, ct);
             var evidence = games
                 .Select(g => (game: g, participant: g.Participants.FirstOrDefault(p => p.UserId == userId)))
                 .Where(x => x.participant != null)
-                .Select(x => GameEvidence.Analyse(_games.Replay(x.game), x.participant!.Id))
+                .Select(x => GameEvidenceAnalyzer.Analyse(_games.Replay(x.game), x.participant!.Id))
                 .ToList();
             return StyleProfiler.Aggregate(evidence);
         }

@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace Logic.Administration
+namespace Shared.Models.Internal.Profile
 {
     public class ProfileSettings
     {

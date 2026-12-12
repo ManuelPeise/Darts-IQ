@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Shared.Enums;
 using Shared.Models.Entities.User;
 using Tests.Unit.TestHelpers;
+using Shared.Models.Internal.Admin;
 
 namespace Tests.Unit.Administration
 {

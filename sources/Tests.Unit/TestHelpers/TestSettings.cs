@@ -1,6 +1,9 @@
 ﻿using Logic.Administration;
 using Logic.Authentication;
 using Microsoft.Extensions.Options;
+using Shared.Models.Internal.Account;
+using Shared.Models.Internal.Profile;
+using Shared.Models.Internal.Auth;
 
 namespace Tests.Unit.TestHelpers
 {

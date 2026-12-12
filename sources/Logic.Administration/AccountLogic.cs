@@ -12,6 +12,7 @@ using Shared.Models.External.Account;
 using Shared.Models.External.Auth;
 using Shared.Models.Internal.Auth;
 using Shared.Models.Internal.Mail;
+using Shared.Models.Internal.Account;
 
 namespace Logic.Administration
 {

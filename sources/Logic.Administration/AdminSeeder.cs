@@ -5,6 +5,7 @@ using Shared.Enums;
 using Shared.Interfaces.Data;
 using Shared.Interfaces.Logic.Administration;
 using Shared.Models.Entities.User;
+using Shared.Models.Internal.Admin;
 
 namespace Logic.Administration
 {

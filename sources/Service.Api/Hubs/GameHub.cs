@@ -3,14 +3,12 @@ using Microsoft.AspNetCore.SignalR;
 using Shared.Interfaces.Logic.Game;
 using Shared.Interfaces.Services;
 using Shared.Models.External.Game;
+using Shared.Models.External.Online;
 using Shared.Models.Internal.Auth;
 using Shared.Models.Internal.Game;
 
 namespace Service.Api.Hubs
 {
-    /// <summary>Anwesenheit eines Spielers.</summary>
-    public sealed record PresenceDto(long UserId, bool IsOnline, DateTime? OfflineSince);
-
     /// <summary>
     /// Live-Verbindung für Spiele und den Online-Bereich (<c>/hubs/game</c>).
     /// Würfe laufen weiter per REST (idempotent); der Hub verteilt nur Änderungen:

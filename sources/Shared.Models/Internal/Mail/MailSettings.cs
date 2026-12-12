@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace Logic.Shared.Mail
+namespace Shared.Models.Internal.Mail
 {
     public class MailSettings
     {

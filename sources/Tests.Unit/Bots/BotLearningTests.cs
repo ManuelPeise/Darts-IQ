@@ -45,7 +45,7 @@ namespace Tests.Unit.Bots
         [Fact]
         public void Evidence_DerivesAttemptsFromRemaining()
         {
-            var evidence = GameEvidence.Analyse(LegWonOnD20(), BotParticipant);
+            var evidence = GameEvidenceAnalyzer.Analyse(LegWonOnD20(), BotParticipant);
 
             Assert.True(evidence.IsX01);
             Assert.Equal((4, 4), (evidence.TrebleAttempts, evidence.TrebleHits));
