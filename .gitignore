@@ -172,3 +172,18 @@ $RECYCLE.BIN/
 *~
 .directory
 .Trash-*
+
+# Android-App (Branch experimental/#01-throw_detection-app-android): Build- und Messdaten nie einchecken.
+# Stehen auch hier, weil sources/android/.gitignore nur auf dem Android-Branch existiert –
+# sonst tauchen die liegengebliebenen Ordner auf allen anderen Branches als neu auf.
+sources/android/.gradle/
+sources/android/**/build/
+sources/android/.idea/
+sources/android/.kotlin/
+sources/android/local.properties
+sources/android/**/*.iml
+sources/android/dataset/
+sources/android/dataset-*/
+sources/android/analysis/
+sources/android/**/*.jpg
+sources/android/**/*.jpeg
