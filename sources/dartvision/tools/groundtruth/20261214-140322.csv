@@ -1,0 +1,25 @@
+# Ground Truth Sitzung 20261214-140322 (Position B, kalibriert mit calib_0006), bestätigt vom Benutzer am 14.12.2026
+# image;reference;dart;field;note
+img_0007.jpg;;;empty;
+img_0008.jpg;img_0007.jpg;red;S14;
+img_0009.jpg;img_0008.jpg;red;S5;
+img_0010.jpg;img_0009.jpg;red;S3;
+img_0011.jpg;img_0007.jpg;red;DB;neue Runde ohne Leerbild davor
+img_0012.jpg;img_0011.jpg;red;T20;
+img_0013.jpg;img_0012.jpg;unknown;occluded;Dart verdeckt (bestätigt), Feld nur beim Ziehen auflösbar
+img_0014.jpg;;;empty;
+img_0015.jpg;img_0014.jpg;red;S8;
+img_0016.jpg;img_0015.jpg;red;S6;
+img_0017.jpg;img_0016.jpg;red;S5;
+img_0018.jpg;img_0014.jpg;red;S18;neue Runde ohne Leerbild davor
+img_0019.jpg;img_0018.jpg;red;S14;
+img_0020.jpg;img_0019.jpg;red;S12;
+img_0021.jpg;;;empty;
+img_0022.jpg;img_0021.jpg;silver-red;S12;Spitze knapp hinter dem Draht 5/12
+img_0023.jpg;img_0022.jpg;blue-yellow;S10;
+img_0024.jpg;img_0023.jpg;blue-yellow;S3;
+img_0025.jpg;;;empty;
+img_0026.jpg;img_0025.jpg;red;S1;
+img_0027.jpg;img_0026.jpg;red;S11;
+img_0028.jpg;img_0027.jpg;blue-yellow;D15;
+img_0029.jpg;;;empty;
