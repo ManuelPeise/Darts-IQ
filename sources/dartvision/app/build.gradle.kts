@@ -27,6 +27,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":geometry"))
+
     implementation(libs.coroutines.android)
 
     implementation(libs.camerax.core)
