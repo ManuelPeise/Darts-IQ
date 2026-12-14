@@ -1,0 +1,11 @@
+.gradle/
+build/
+.idea/
+*.iml
+local.properties
+.kotlin/
+# Kamerabilder nie einchecken (PNG bleibt erlaubt, z. B. für App-Icons)
+*.jpg
+*.jpeg
+# Von adb pull geholte Testaufnahmen (Bilder + JSON)
+DartVision/
