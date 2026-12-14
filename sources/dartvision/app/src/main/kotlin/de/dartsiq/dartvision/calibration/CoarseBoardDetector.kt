@@ -78,7 +78,7 @@ object CoarseBoardDetector {
                     if (best == null || d.major > best.first.major) best = d to t
                 }
             }
-            val double = best?.first ?: throw CalibrationException("Scheibe nicht gefunden: Triple- und Double-Ring nicht erkannt")
+            val double = best?.first ?: throw CalibrationException("Scheibe nicht gefunden – ist sie vollständig, nah genug und gut beleuchtet im Bild?")
             val bull = ellipses
                 .filter { it.major < 0.15 * double.major && it.major > 0.05 * double.major && it.distanceTo(double) < 0.2 * double.major }
                 .minByOrNull { it.distanceTo(double) }

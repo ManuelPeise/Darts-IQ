@@ -24,6 +24,19 @@ data class StoredCalibration(
     /** Analyse-Stream-Vorschau zum Zeitpunkt der Kalibrierung (null, wenn keine verfügbar war). */
     val reference: LumaThumbnail?,
 ) {
+    /** Für Prüfungen, die eine [BoardCalibration] erwarten (z. B. Sichtbarkeit). */
+    fun toBoardCalibration() = de.dartsiq.dartvision.vision.calibration.BoardCalibration(
+        boardFromImage = boardFromImage,
+        profile = profile,
+        rings = rings,
+        wires = wires,
+        colorAgreement = colorAgreement,
+        upAlignment = upAlignment,
+        bullImage = boardFromImage.inverse().map(de.dartsiq.dartvision.geometry.Point2.ORIGIN),
+        imageWidth = imageWidth,
+        imageHeight = imageHeight,
+    )
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("version", 1)
         put("boardFromImage", JSONArray(boardFromImage.m.toList()))

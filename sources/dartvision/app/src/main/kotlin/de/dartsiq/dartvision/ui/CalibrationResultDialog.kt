@@ -57,6 +57,18 @@ fun CalibrationResultDialog(state: CalibrationUiState, onDismiss: () -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(8.dp))
+                        state.visibility.warnings.forEach {
+                            Text("⚠ $it", color = Warning, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text(
+                            String.format(
+                                Locale.ROOT,
+                                "Auflösung %.1f–%.1f px/mm · Ansicht %.0f %% · Ringe %.0f %% / Drähte %.0f %% gefunden",
+                                state.visibility.minPxPerMm, state.visibility.maxPxPerMm, state.visibility.aspect * 100,
+                                state.visibility.ringCoverage * 100, state.visibility.wireCoverage * 100,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         Text(
                             String.format(
                                 Locale.ROOT,

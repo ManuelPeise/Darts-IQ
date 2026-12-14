@@ -115,13 +115,19 @@ private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, modi
         )
         val (calColor, calText) = when (calibration) {
             CalibrationStatus.None -> Warning to "Keine Kalibrierung"
-            is CalibrationStatus.Unchecked -> Color.LightGray to "Kalibrierung geladen – Prüfung, sobald das Bild ruhig ist"
-            is CalibrationStatus.Valid -> Accent to "Kalibrierung gültig (Ringe %.2f mm, Versatz %.1f px)".format(
-                Locale.ROOT, calibration.stored.rings.rmsMm, calibration.shiftPx,
-            )
-            is CalibrationStatus.Invalid -> Danger to calibration.reason
+            is CalibrationStatus.Waiting -> Color.LightGray to calibration.message
+            is CalibrationStatus.Calibrating -> Warning to calibration.message
+            is CalibrationStatus.Valid -> (if (calibration.warnings.isEmpty()) Accent else Warning) to
+                "Kalibrierung gültig (Ringe %.2f mm, Versatz %.1f px)".format(
+                    Locale.ROOT, calibration.stored.rings.rmsMm, calibration.shiftPx,
+                )
+            is CalibrationStatus.Uncertain -> Warning to calibration.message
+            is CalibrationStatus.Failed -> Danger to calibration.message
         }
         Text(calText, color = calColor, style = MaterialTheme.typography.bodySmall)
+        if (calibration is CalibrationStatus.Valid) {
+            calibration.warnings.forEach { Text("⚠ $it", color = Warning, style = MaterialTheme.typography.bodySmall) }
+        }
         Text(
             "Sitzung ${state.sessionName} · ${state.savedCount} Bilder" +
                 (state.lastSaved?.let { " · zuletzt $it" } ?: ""),
@@ -165,7 +171,8 @@ private fun ControlPanel(
             value = state.zoomRatio,
             onValueChange = onZoom,
             valueRange = state.minZoomRatio..maxOf(state.maxZoomRatio, state.minZoomRatio + 0.01f),
-            enabled = state.isReady && !state.isLocked,
+            // Zoomänderung löst automatisch eine neue Kalibrierung aus
+            enabled = state.isReady,
         )
 
         Row(
@@ -193,9 +200,9 @@ private fun ControlPanel(
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = onCalibrate,
-            enabled = state.isReady && state.isLocked && !state.isCapturing && !state.isSeriesRunning,
+            enabled = state.isReady && !state.isCapturing && !state.isSeriesRunning,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (state.isLocked) "Kalibrieren" else "Kalibrieren (erst sperren)") }
+        ) { Text("Jetzt neu kalibrieren") }
     }
 }
 

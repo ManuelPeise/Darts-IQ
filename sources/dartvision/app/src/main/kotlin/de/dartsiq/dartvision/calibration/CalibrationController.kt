@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.geometry.Point2
 import de.dartsiq.dartvision.vision.calibration.BoardCalibration
+import de.dartsiq.dartvision.vision.calibration.BoardVisibility
+import de.dartsiq.dartvision.vision.calibration.VisibilityReport
 import de.dartsiq.dartvision.vision.monitor.ImageShiftEstimator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,35 +18,53 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.util.Locale
 import kotlin.math.abs
 
-/** Ablauf einer Kalibrierung für die Oberfläche (Dialog). */
+/** Ablauf einer von Hand gestarteten Kalibrierung (Dialog). */
 sealed interface CalibrationUiState {
     data object Idle : CalibrationUiState
     data class Running(val step: String) : CalibrationUiState
-    data class Done(val calibration: BoardCalibration, val preview: Bitmap, val durationMs: Long, val shotName: String, val saved: Boolean) : CalibrationUiState
+    data class Done(
+        val calibration: BoardCalibration,
+        val visibility: VisibilityReport,
+        val preview: Bitmap,
+        val durationMs: Long,
+        val shotName: String,
+        val saved: Boolean,
+    ) : CalibrationUiState
     data class Failed(val message: String) : CalibrationUiState
 }
 
-/** Gültigkeit der aktiven Kalibrierung im laufenden Betrieb. */
+/** Zustand der automatischen Kalibrierung für die Statuszeile. */
 sealed interface CalibrationStatus {
     data object None : CalibrationStatus
-    /** Geladen, aber noch nicht gegen das Livebild geprüft (z. B. Bild unruhig). */
-    data class Unchecked(val stored: StoredCalibration) : CalibrationStatus
-    data class Valid(val stored: StoredCalibration, val shiftPx: Double) : CalibrationStatus
-    data class Invalid(val stored: StoredCalibration, val reason: String) : CalibrationStatus
+    /** Wartet auf ruhiges Bild bzw. Sperre, bevor kalibriert oder geprüft wird. */
+    data class Waiting(val message: String) : CalibrationStatus
+    data class Calibrating(val message: String) : CalibrationStatus
+    /** [warnings]: Hinweise zur Sicht auf die Scheibe (Abstand, Bildausschnitt, Winkel, Verdeckung). */
+    data class Valid(val stored: StoredCalibration, val shiftPx: Double, val warnings: List<String> = emptyList()) : CalibrationStatus
+    /** Kalibrierung vorhanden, aber aktuell nicht prüfbar (z. B. Bild verdeckt). */
+    data class Uncertain(val stored: StoredCalibration, val message: String) : CalibrationStatus
+    data class Failed(val message: String) : CalibrationStatus
 }
 
 /**
- * Startet Aufnahme und Kalibrierung, speichert gültige Ergebnisse und prüft laufend,
- * ob sich die Kamera seit der Kalibrierung bewegt hat.
+ * Automatische Sperre und Kalibrierung:
+ * - ohne gültige Kalibrierung: Automatik laufen lassen, nach 2 s ruhigem Bild sperren und kalibrieren
+ * - mit Kalibrierung: sperren, laufend auf Kamerabewegung prüfen; bei bestätigter Bewegung oder
+ *   Zoomänderung entsperren, auf Ruhe warten und neu kalibrieren
+ * Bewegung im Bild (Würfe, Ziehen) löst keine Kalibrierung aus – nur ein Versatz des ganzen Bildes.
  */
 class CalibrationController(context: Context, private val camera: CameraController) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val runner = CalibrationRunner()
     private val store = CalibrationStore(context)
+    private val calibrationMutex = Mutex()
 
     private val _state = MutableStateFlow<CalibrationUiState>(CalibrationUiState.Idle)
     val state: StateFlow<CalibrationUiState> = _state.asStateFlow()
@@ -52,59 +72,42 @@ class CalibrationController(context: Context, private val camera: CameraControll
     private val _status = MutableStateFlow<CalibrationStatus>(CalibrationStatus.None)
     val status: StateFlow<CalibrationStatus> = _status.asStateFlow()
 
+    private var active: StoredCalibration? = null
+    private var activeWarnings: List<String> = emptyList()
+
+    private fun setActive(stored: StoredCalibration?) {
+        active = stored
+        activeWarnings = stored?.let { BoardVisibility.assess(it.toBoardCalibration()).warnings } ?: emptyList()
+    }
+
+    private enum class Phase { NEED_CALIBRATION, MONITORING, BACKOFF }
+
     init {
         scope.launch {
-            val stored = withContext(Dispatchers.IO) { store.load() }
-            if (stored != null) _status.value = CalibrationStatus.Unchecked(stored)
-            monitor()
+            setActive(withContext(Dispatchers.IO) { store.load() })
+            autoLoop()
         }
     }
 
+    /** Kalibrierung von Hand (Knopf); zeigt das Ergebnis im Dialog. */
     fun start() {
         if (_state.value is CalibrationUiState.Running) return
         scope.launch {
-            _state.value = CalibrationUiState.Running("Foto wird aufgenommen …")
-            val reference = camera.latestThumbnail()
-            val zoom = camera.state.value.zoomRatio
-            val shot = camera.captureForCalibration()
-            if (shot == null) {
-                _state.value = CalibrationUiState.Failed("Foto konnte nicht aufgenommen werden.")
-                return@launch
-            }
-            val up = shot.upInImage
-            if (up == null) {
-                _state.value = CalibrationUiState.Failed("Lage des Handys unbekannt (liegt es flach?). Handy aufrecht ins Stativ setzen.")
-                return@launch
+            if (!camera.state.value.isLocked) {
+                camera.setLocked(true)
+                delay(LOCK_SETTLE_MS)
             }
             _state.value = CalibrationUiState.Running("Scheibe wird vermessen …")
-            _state.value = try {
-                val outcome = withContext(Dispatchers.Default) { runner.run(shot.jpeg, Point2(up.first, up.second)) }
-                val c = outcome.calibration
-                var saved = false
-                if (c.isAcceptable) {
-                    val stored = StoredCalibration(
-                        boardFromImage = c.boardFromImage,
-                        profile = c.profile,
-                        rings = c.rings,
-                        wires = c.wires,
-                        colorAgreement = c.colorAgreement,
-                        upAlignment = c.upAlignment,
-                        imageWidth = c.imageWidth,
-                        imageHeight = c.imageHeight,
-                        zoomRatio = zoom,
-                        createdAtUtc = Instant.now().toString(),
-                        shotName = shot.name,
-                        reference = reference,
-                    )
-                    withContext(Dispatchers.IO) { store.save(stored, outcome.preview) }
-                    _status.value = CalibrationStatus.Valid(stored, 0.0)
-                    saved = true
-                }
-                CalibrationUiState.Done(c, outcome.preview, outcome.durationMs, shot.name, saved)
-            } catch (e: Exception) {
-                CalibrationUiState.Failed("Kalibrierung fehlgeschlagen: ${e.message}")
-            } catch (e: OutOfMemoryError) {
-                CalibrationUiState.Failed("Zu wenig Speicher für die Kalibrierung.")
+            _state.value = when (val r = calibrate()) {
+                is Result.Ok -> CalibrationUiState.Done(
+                    r.outcome.calibration,
+                    BoardVisibility.assess(r.outcome.calibration),
+                    r.outcome.preview,
+                    r.outcome.durationMs,
+                    r.shotName,
+                    r.saved,
+                )
+                is Result.Error -> CalibrationUiState.Failed(r.message)
             }
         }
     }
@@ -113,34 +116,154 @@ class CalibrationController(context: Context, private val camera: CameraControll
         if (_state.value !is CalibrationUiState.Running) _state.value = CalibrationUiState.Idle
     }
 
-    /** Vergleicht alle 2 s das ruhige Livebild mit der Referenz der Kalibrierung. */
-    private suspend fun monitor() {
-        while (scope.isActive) {
-            delay(CHECK_INTERVAL_MS)
-            val stored = when (val s = _status.value) {
-                is CalibrationStatus.Unchecked -> s.stored
-                is CalibrationStatus.Valid -> s.stored
-                is CalibrationStatus.Invalid -> s.stored
-                CalibrationStatus.None -> null
-            } ?: continue
-            if (_state.value is CalibrationUiState.Running) continue
-            val cam = camera.state.value
-            if (!cam.isReady || !cam.isStill) continue
+    private sealed interface Result {
+        data class Ok(val outcome: CalibrationOutcome, val shotName: String, val saved: Boolean) : Result
+        data class Error(val message: String) : Result
+    }
 
-            if (abs(cam.zoomRatio - stored.zoomRatio) > 0.01f) {
-                _status.value = CalibrationStatus.Invalid(stored, "Zoom geändert (%.2f× statt %.2f×)".format(cam.zoomRatio, stored.zoomRatio))
-                continue
+    /** Foto aufnehmen, kalibrieren und bei Erfolg speichern. */
+    private suspend fun calibrate(): Result = calibrationMutex.withLock {
+        val reference = camera.latestThumbnail()
+        val zoom = camera.state.value.zoomRatio
+        val shot = camera.captureForCalibration() ?: return@withLock Result.Error("Foto konnte nicht aufgenommen werden.")
+        val up = shot.upInImage
+            ?: return@withLock Result.Error("Lage des Handys unbekannt (liegt es flach?). Handy aufrecht ins Stativ setzen.")
+        try {
+            val outcome = withContext(Dispatchers.Default) { runner.run(shot.jpeg, Point2(up.first, up.second)) }
+            val c = outcome.calibration
+            if (!c.isAcceptable) {
+                return@withLock Result.Ok(outcome, shot.name, saved = false)
             }
-            val reference = stored.reference
-            val current = camera.latestThumbnail()
-            if (reference == null || current == null) continue
+            val stored = StoredCalibration(
+                boardFromImage = c.boardFromImage,
+                profile = c.profile,
+                rings = c.rings,
+                wires = c.wires,
+                colorAgreement = c.colorAgreement,
+                upAlignment = c.upAlignment,
+                imageWidth = c.imageWidth,
+                imageHeight = c.imageHeight,
+                zoomRatio = zoom,
+                createdAtUtc = Instant.now().toString(),
+                shotName = shot.name,
+                reference = reference,
+            )
+            withContext(Dispatchers.IO) { store.save(stored, outcome.preview) }
+            setActive(stored)
+            _status.value = CalibrationStatus.Valid(stored, 0.0, activeWarnings)
+            Result.Ok(outcome, shot.name, saved = true)
+        } catch (e: Exception) {
+            Result.Error("Kalibrierung fehlgeschlagen: ${e.message}")
+        } catch (e: OutOfMemoryError) {
+            Result.Error("Zu wenig Speicher für die Kalibrierung.")
+        }
+    }
 
-            val shift = withContext(Dispatchers.Default) { ImageShiftEstimator.estimate(reference, current) }
-            val shiftPx = shift.length * stored.imageWidth / reference.width
-            _status.value = if (shiftPx > MAX_SHIFT_PX || shift.correlation < MIN_CORRELATION) {
-                CalibrationStatus.Invalid(stored, "Kamera bewegt (%.0f px) – bitte neu kalibrieren".format(shiftPx))
-            } else {
-                CalibrationStatus.Valid(stored, shiftPx)
+    private suspend fun autoLoop() {
+        var phase = if (active != null) Phase.MONITORING else Phase.NEED_CALIBRATION
+        var stillMs = 0L
+        var sinceCheckMs = 0L
+        var movedCount = 0
+        var backoffMs = 0L
+
+        while (scope.isActive) {
+            delay(TICK_MS)
+            val cam = camera.state.value
+            if (!cam.isReady || _state.value is CalibrationUiState.Running || cam.isSeriesRunning) continue
+            stillMs = if (cam.isStill) stillMs + TICK_MS else 0L
+
+            when (phase) {
+                Phase.NEED_CALIBRATION -> {
+                    if (cam.isLocked && stillMs == 0L) {
+                        // Automatik freigeben, damit sich Belichtung/Fokus an die neue Lage anpassen
+                        camera.setLocked(false)
+                    }
+                    if (stillMs < STILL_BEFORE_CALIBRATION_MS) {
+                        _status.value = CalibrationStatus.Waiting("Warte auf ruhiges Bild für die Kalibrierung …")
+                        continue
+                    }
+                    _status.value = CalibrationStatus.Calibrating("Kalibriere …")
+                    if (!cam.isLocked) {
+                        camera.setLocked(true)
+                        delay(LOCK_SETTLE_MS)
+                    }
+                    when (val r = calibrate()) {
+                        is Result.Ok -> if (r.saved) {
+                            phase = Phase.MONITORING
+                            movedCount = 0
+                            sinceCheckMs = 0
+                        } else {
+                            _status.value = CalibrationStatus.Failed(
+                                "Kalibrierung ungenau (Ringe %.2f mm) – neuer Versuch in %d s".format(
+                                    Locale.ROOT, r.outcome.calibration.rings.rmsMm, BACKOFF_MS / 1000,
+                                ),
+                            )
+                            phase = Phase.BACKOFF
+                            backoffMs = 0
+                        }
+                        is Result.Error -> {
+                            _status.value = CalibrationStatus.Failed("${r.message} – neuer Versuch in ${BACKOFF_MS / 1000} s")
+                            phase = Phase.BACKOFF
+                            backoffMs = 0
+                        }
+                    }
+                    stillMs = 0
+                }
+
+                Phase.BACKOFF -> {
+                    backoffMs += TICK_MS
+                    if (backoffMs >= BACKOFF_MS) phase = Phase.NEED_CALIBRATION
+                }
+
+                Phase.MONITORING -> {
+                    val stored = active ?: run { phase = Phase.NEED_CALIBRATION; null } ?: continue
+                    if (!cam.isLocked) {
+                        if (stillMs >= STILL_BEFORE_LOCK_MS) camera.setLocked(true)
+                        else _status.value = CalibrationStatus.Waiting("Warte auf ruhiges Bild …")
+                        continue
+                    }
+                    if (abs(cam.zoomRatio - stored.zoomRatio) > 0.01f) {
+                        _status.value = CalibrationStatus.Calibrating("Zoom geändert – kalibriere neu …")
+                        phase = Phase.NEED_CALIBRATION
+                        stillMs = 0
+                        continue
+                    }
+                    sinceCheckMs += TICK_MS
+                    if (sinceCheckMs < CHECK_INTERVAL_MS || !cam.isStill) continue
+                    sinceCheckMs = 0
+
+                    val reference = stored.reference
+                    val current = camera.latestThumbnail()
+                    if (reference == null || current == null) {
+                        if (_status.value !is CalibrationStatus.Valid) _status.value = CalibrationStatus.Valid(stored, 0.0, activeWarnings)
+                        continue
+                    }
+                    val shift = withContext(Dispatchers.Default) { ImageShiftEstimator.estimate(reference, current) }
+                    val shiftPx = shift.length * stored.imageWidth / reference.width
+                    when {
+                        shiftPx > MAX_SHIFT_PX && shift.correlation >= MIN_CORRELATION_FOR_SHIFT -> {
+                            movedCount++
+                            if (movedCount >= MOVED_CONFIRMATIONS) {
+                                _status.value = CalibrationStatus.Calibrating(
+                                    "Kamera bewegt (%.0f px) – kalibriere neu …".format(Locale.ROOT, shiftPx),
+                                )
+                                phase = Phase.NEED_CALIBRATION
+                                stillMs = 0
+                                movedCount = 0
+                            } else {
+                                _status.value = CalibrationStatus.Uncertain(stored, "Möglicher Versatz %.0f px – prüfe …".format(Locale.ROOT, shiftPx))
+                            }
+                        }
+                        shift.correlation < MIN_CORRELATION -> {
+                            movedCount = 0
+                            _status.value = CalibrationStatus.Uncertain(stored, "Bild verdeckt oder stark verändert – Prüfung ausgesetzt")
+                        }
+                        else -> {
+                            movedCount = 0
+                            _status.value = CalibrationStatus.Valid(stored, shiftPx, activeWarnings)
+                        }
+                    }
+                }
             }
         }
     }
@@ -148,9 +271,21 @@ class CalibrationController(context: Context, private val camera: CameraControll
     fun release() = scope.cancel()
 
     private companion object {
+        const val TICK_MS = 250L
+        const val STILL_BEFORE_CALIBRATION_MS = 2000L
+        const val STILL_BEFORE_LOCK_MS = 1000L
+        const val LOCK_SETTLE_MS = 700L
         const val CHECK_INTERVAL_MS = 2000L
+        const val BACKOFF_MS = 10_000L
+        const val MOVED_CONFIRMATIONS = 2
+
         /** ca. 1 mm auf der Scheibe bei ~3,4 px/mm; vorläufige Grenze. */
         const val MAX_SHIFT_PX = 3.0
+
+        /** Unter dieser Korrelation ist das Bild für eine Aussage zu stark verändert (verdeckt). */
         const val MIN_CORRELATION = 0.6
+
+        /** Bei echter Kamerabewegung sinkt die Korrelation (gemessen ~0,3), das Maximum bleibt aber eindeutig. */
+        const val MIN_CORRELATION_FOR_SHIFT = 0.15
     }
 }
