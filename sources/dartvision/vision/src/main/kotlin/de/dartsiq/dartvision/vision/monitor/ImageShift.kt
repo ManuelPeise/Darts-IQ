@@ -1,0 +1,123 @@
+package de.dartsiq.dartvision.vision.monitor
+
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * Kleines Graustufen-Vorschaubild (Sensor-Ausrichtung) für die Prüfung, ob sich die Kamera
+ * seit der Kalibrierung bewegt hat.
+ */
+class LumaThumbnail(val width: Int, val height: Int, val data: ByteArray) {
+    init {
+        require(data.size == width * height) { "Größe passt nicht" }
+    }
+
+    companion object {
+        const val WIDTH = 320
+        const val HEIGHT = 240
+
+        /** Verkleinert eine Y-Ebene (mit Zeilenabstand) durch Blockmittelung auf [WIDTH]×[HEIGHT]. */
+        fun fromLuma(luma: ByteArray, width: Int, height: Int, rowStride: Int, target: ByteArray? = null): LumaThumbnail {
+            require(width >= WIDTH && height >= HEIGHT) { "Bild kleiner als Vorschau" }
+            val out = target ?: ByteArray(WIDTH * HEIGHT)
+            for (ty in 0 until HEIGHT) {
+                val y0 = ty * height / HEIGHT
+                val y1 = (ty + 1) * height / HEIGHT
+                for (tx in 0 until WIDTH) {
+                    val x0 = tx * width / WIDTH
+                    val x1 = (tx + 1) * width / WIDTH
+                    var sum = 0
+                    var n = 0
+                    for (y in y0 until y1) {
+                        val row = y * rowStride
+                        for (x in x0 until x1) {
+                            sum += luma[row + x].toInt() and 0xFF
+                            n++
+                        }
+                    }
+                    out[ty * WIDTH + tx] = (sum / n).toByte()
+                }
+            }
+            return LumaThumbnail(WIDTH, HEIGHT, out)
+        }
+    }
+}
+
+/** Verschiebung des aktuellen Bildes gegenüber der Referenz in Vorschau-Pixeln. */
+data class ImageShift(val dx: Double, val dy: Double, val correlation: Double) {
+    val length: Double get() = sqrt(dx * dx + dy * dy)
+}
+
+/**
+ * Schätzt die Verschiebung zwischen zwei Vorschaubildern über die normierte Korrelation der
+ * Kantenstärke (unempfindlich gegen Helligkeitsänderungen, z. B. Leuchte an/aus).
+ * Darts in der Scheibe verändern nur einen kleinen Teil des Bildes und stören kaum.
+ */
+object ImageShiftEstimator {
+
+    fun estimate(reference: LumaThumbnail, current: LumaThumbnail, maxShift: Int = 8): ImageShift {
+        require(reference.width == current.width && reference.height == current.height) { "Vorschaugrößen verschieden" }
+        val w = reference.width
+        val h = reference.height
+        val a = edges(reference)
+        val b = edges(current)
+
+        val size = 2 * maxShift + 1
+        val scores = Array(size) { DoubleArray(size) }
+        var bestX = 0
+        var bestY = 0
+        var best = Double.NEGATIVE_INFINITY
+        for (sy in -maxShift..maxShift) for (sx in -maxShift..maxShift) {
+            var s = 0.0
+            var n = 0
+            // Rand von maxShift + 1 auslassen (Gradient am Rand und Überlappung)
+            for (y in maxShift + 1 until h - maxShift - 1) {
+                val ra = y * w
+                val rb = (y + sy) * w + sx
+                for (x in maxShift + 1 until w - maxShift - 1) {
+                    s += a[ra + x] * b[rb + x]
+                    n++
+                }
+            }
+            val v = s / n
+            scores[sy + maxShift][sx + maxShift] = v
+            if (v > best) {
+                best = v
+                bestX = sx
+                bestY = sy
+            }
+        }
+        val cx = bestX + maxShift
+        val cy = bestY + maxShift
+        val fx = if (cx in 1 until size - 1) parabola(scores[cy][cx - 1], scores[cy][cx], scores[cy][cx + 1]) else 0.0
+        val fy = if (cy in 1 until size - 1) parabola(scores[cy - 1][cx], scores[cy][cx], scores[cy + 1][cx]) else 0.0
+        return ImageShift(bestX + fx, bestY + fy, best)
+    }
+
+    /** Kantenstärke, auf Mittelwert 0 und Standardabweichung 1 normiert. */
+    private fun edges(t: LumaThumbnail): DoubleArray {
+        val w = t.width
+        val h = t.height
+        val g = DoubleArray(w * h)
+        fun v(x: Int, y: Int) = (t.data[y * w + x].toInt() and 0xFF).toDouble()
+        for (y in 1 until h - 1) for (x in 1 until w - 1) {
+            val gx = v(x + 1, y) - v(x - 1, y)
+            val gy = v(x, y + 1) - v(x, y - 1)
+            g[y * w + x] = sqrt(gx * gx + gy * gy)
+        }
+        val mean = g.average()
+        var sq = 0.0
+        for (i in g.indices) {
+            g[i] -= mean
+            sq += g[i] * g[i]
+        }
+        val std = sqrt(sq / g.size)
+        if (std > 1e-9) for (i in g.indices) g[i] /= std
+        return g
+    }
+
+    private fun parabola(l: Double, c: Double, r: Double): Double {
+        val den = l - 2 * c + r
+        return if (abs(den) < 1e-12) 0.0 else (0.5 * (l - r) / den).coerceIn(-0.5, 0.5)
+    }
+}

@@ -47,7 +47,7 @@ fun CalibrationResultDialog(state: CalibrationUiState, onDismiss: () -> Unit) {
             AlertDialog(
                 onDismissRequest = onDismiss,
                 confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
-                title = { Text(if (c.isAcceptable) "Kalibrierung gültig" else "Kalibrierung ungenau") },
+                title = { Text(if (c.isAcceptable) "Kalibrierung gültig" else "Kalibrierung ungenau – nicht gespeichert") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         Image(
@@ -62,12 +62,12 @@ fun CalibrationResultDialog(state: CalibrationUiState, onDismiss: () -> Unit) {
                                 Locale.ROOT,
                                 "Ringe: %.2f mm (max %.2f, n=%d)\nDrähte: %.2f mm (max %.2f, n=%d)\n" +
                                     "Farben: %d/20 · Ausrichtung %.2f\nTriple-Mitte %.2f mm · Breite T %.1f / D %.1f mm\n" +
-                                    "Dauer %d ms · %s",
+                                    "Dauer %d ms · %s%s",
                                 c.rings.rmsMm, c.rings.maxMm, c.rings.count,
                                 c.wires.rmsMm, c.wires.maxMm, c.wires.count,
                                 c.colorAgreement, c.upAlignment,
                                 c.profile.tripleCenterMm, c.profile.tripleWidthMm, c.profile.doubleWidthMm,
-                                state.durationMs, state.shotName,
+                                state.durationMs, state.shotName, if (state.saved) " · gespeichert" else "",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                         )

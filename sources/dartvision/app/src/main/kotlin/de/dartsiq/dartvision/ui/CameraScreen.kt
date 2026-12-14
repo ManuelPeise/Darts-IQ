@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import de.dartsiq.dartvision.calibration.CalibrationController
+import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.CameraState
 import java.util.Locale
@@ -43,6 +44,7 @@ import java.util.Locale
 fun CameraScreen(controller: CameraController, calibration: CalibrationController, lifecycleOwner: LifecycleOwner) {
     val state by controller.state.collectAsState()
     val calibrationState by calibration.state.collectAsState()
+    val calibrationStatus by calibration.status.collectAsState()
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -56,7 +58,7 @@ fun CameraScreen(controller: CameraController, calibration: CalibrationControlle
             },
         )
 
-        StatusPanel(state, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp))
+        StatusPanel(state, calibrationStatus, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp))
 
         ControlPanel(
             state = state,
@@ -74,7 +76,7 @@ fun CameraScreen(controller: CameraController, calibration: CalibrationControlle
 }
 
 @Composable
-private fun StatusPanel(state: CameraState, modifier: Modifier = Modifier) {
+private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
@@ -111,6 +113,15 @@ private fun StatusPanel(state: CameraState, modifier: Modifier = Modifier) {
             color = Color.LightGray,
             style = MaterialTheme.typography.bodySmall,
         )
+        val (calColor, calText) = when (calibration) {
+            CalibrationStatus.None -> Warning to "Keine Kalibrierung"
+            is CalibrationStatus.Unchecked -> Color.LightGray to "Kalibrierung geladen – Prüfung, sobald das Bild ruhig ist"
+            is CalibrationStatus.Valid -> Accent to "Kalibrierung gültig (Ringe %.2f mm, Versatz %.1f px)".format(
+                Locale.ROOT, calibration.stored.rings.rmsMm, calibration.shiftPx,
+            )
+            is CalibrationStatus.Invalid -> Danger to calibration.reason
+        }
+        Text(calText, color = calColor, style = MaterialTheme.typography.bodySmall)
         Text(
             "Sitzung ${state.sessionName} · ${state.savedCount} Bilder" +
                 (state.lastSaved?.let { " · zuletzt $it" } ?: ""),

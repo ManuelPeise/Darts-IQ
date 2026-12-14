@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
         }
 
         controller = CameraController(applicationContext, SettingsStore(applicationContext))
-        calibration = CalibrationController(controller)
+        calibration = CalibrationController(applicationContext, controller)
 
         setContent {
             DartVisionTheme {

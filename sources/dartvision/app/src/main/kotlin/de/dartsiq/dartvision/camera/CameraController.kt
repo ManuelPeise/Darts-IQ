@@ -74,6 +74,13 @@ class CameraController(
     private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
     private var lumaBuffer = ByteArray(0)
+    private var frameCounter = 0
+
+    @Volatile
+    private var thumbnail: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
+
+    /** Letzte Vorschau des Analyse-Streams (für die Bewegungsprüfung der Kalibrierung). */
+    fun latestThumbnail() = thumbnail
 
     @Volatile
     private var lastResult: TotalCaptureResult? = null
@@ -172,6 +179,14 @@ class CameraController(
             if (lumaBuffer.size != size) lumaBuffer = ByteArray(size)
             buffer.get(lumaBuffer)
             val result = metrics.update(lumaBuffer, image.width, image.height, plane.rowStride)
+            if (frameCounter++ % THUMBNAIL_EVERY_FRAMES == 0 &&
+                image.width >= de.dartsiq.dartvision.vision.monitor.LumaThumbnail.WIDTH &&
+                image.height >= de.dartsiq.dartvision.vision.monitor.LumaThumbnail.HEIGHT
+            ) {
+                thumbnail = de.dartsiq.dartvision.vision.monitor.LumaThumbnail.fromLuma(
+                    lumaBuffer, image.width, image.height, plane.rowStride,
+                )
+            }
             val capture = lastResult
             _state.update {
                 it.copy(
@@ -407,6 +422,7 @@ class CameraController(
         const val MODE_SINGLE = "single"
         const val MODE_SERIES = "series"
         const val MODE_CALIBRATION = "calibration"
+        const val THUMBNAIL_EVERY_FRAMES = 10
         const val SERIES_INTERVAL_MS = 700L
 
         /** Zoom-Grenzen: 1× Hauptkamera; mehr als leichter Zoom ist reiner Bildausschnitt bzw. Linsenwechsel. */
