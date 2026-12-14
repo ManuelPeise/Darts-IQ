@@ -1,0 +1,416 @@
+package de.dartsiq.dartvision.camera
+
+import android.content.Context
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
+import android.os.Build
+import android.util.Size
+import android.view.Surface
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.CaptureRequestOptions
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.time.Instant
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * Kapselt CameraX: Vorschau, Analyse-Stream (Helligkeit/Bewegung) und Aufnahme in voller Auflösung.
+ *
+ * Belichtung, Weißabgleich und Fokus lassen sich über Camera2-Interop sperren, damit sich das Bild
+ * zwischen Referenz- und Folgeaufnahmen nicht durch die Automatik verändert.
+ */
+@OptIn(ExperimentalCamera2Interop::class)
+class CameraController(
+    private val context: Context,
+    private val settings: SettingsStore,
+) {
+    private val store = CaptureStore(context)
+    private val gravitySensor = GravitySensor(context)
+    private var sensorRotationDegrees = 90
+    private val metrics = FrameMetrics()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val captureExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val captureMutex = Mutex()
+
+    private val _state = MutableStateFlow(
+        CameraState(zoomRatio = settings.zoomRatio, sessionName = store.sessionName),
+    )
+    val state: StateFlow<CameraState> = _state.asStateFlow()
+
+    private var camera: Camera? = null
+    private var imageCapture: ImageCapture? = null
+    private var lumaBuffer = ByteArray(0)
+
+    @Volatile
+    private var lastResult: TotalCaptureResult? = null
+
+    @Volatile
+    private var seriesActive = false
+
+    private val captureCallback = object : CameraCaptureSession.CaptureCallback() {
+        override fun onCaptureCompleted(
+            session: CameraCaptureSession,
+            request: CaptureRequest,
+            result: TotalCaptureResult,
+        ) {
+            lastResult = result
+        }
+    }
+
+    fun bind(owner: LifecycleOwner, previewView: PreviewView) {
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener({
+            try {
+                val provider = future.get()
+
+                val previewBuilder = Preview.Builder()
+                Camera2Interop.Extender(previewBuilder)
+                    .setSessionCaptureCallback(captureCallback)
+                    .setCaptureRequestOption(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF,
+                    )
+                val preview = previewBuilder.build()
+                preview.setSurfaceProvider(previewView.surfaceProvider)
+
+                val highest = ResolutionSelector.Builder()
+                    .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                    .build()
+                val capture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                    .setResolutionSelector(highest)
+                    .setTargetRotation(Surface.ROTATION_0)
+                    .build()
+
+                val small = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(640, 480),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                        ),
+                    )
+                    .build()
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setResolutionSelector(small)
+                    .build()
+                analysis.setAnalyzer(analysisExecutor, ::analyze)
+
+                provider.unbindAll()
+                val cam = provider.bindToLifecycle(
+                    owner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    capture,
+                    analysis,
+                )
+                camera = cam
+                imageCapture = capture
+                sensorRotationDegrees = cam.cameraInfo.sensorRotationDegrees
+                gravitySensor.start()
+
+                val zoom = cam.cameraInfo.zoomState.value
+                // Nur Hauptkamera: nicht unter 1× (Ultraweitwinkel), höchstens leichter Zoom
+                val min = maxOf(zoom?.minZoomRatio ?: 1f, MIN_ZOOM)
+                val max = minOf(zoom?.maxZoomRatio ?: 1f, MAX_ZOOM).coerceAtLeast(min)
+                val target = settings.zoomRatio.coerceIn(min, max)
+                cam.cameraControl.setZoomRatio(target)
+                _state.update {
+                    it.copy(
+                        isReady = true,
+                        zoomRatio = target,
+                        minZoomRatio = min,
+                        maxZoomRatio = max,
+                        isLocked = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(error = "Kamera konnte nicht gestartet werden: ${e.message}") }
+            }
+        }, context.mainExecutor)
+    }
+
+    private fun analyze(image: ImageProxy) {
+        try {
+            val plane = image.planes[0]
+            val buffer = plane.buffer
+            val size = buffer.remaining()
+            if (lumaBuffer.size != size) lumaBuffer = ByteArray(size)
+            buffer.get(lumaBuffer)
+            val result = metrics.update(lumaBuffer, image.width, image.height, plane.rowStride)
+            val capture = lastResult
+            _state.update {
+                it.copy(
+                    brightness = result.brightness,
+                    motion = result.motion,
+                    exposureTimeNs = capture?.get(CaptureResult.SENSOR_EXPOSURE_TIME),
+                    iso = capture?.get(CaptureResult.SENSOR_SENSITIVITY),
+                    focusDistanceDiopter = capture?.get(CaptureResult.LENS_FOCUS_DISTANCE),
+                )
+            }
+        } finally {
+            image.close()
+        }
+    }
+
+    fun setZoom(ratio: Float) {
+        val cam = camera ?: return
+        val value = ratio.coerceIn(_state.value.minZoomRatio, _state.value.maxZoomRatio)
+        cam.cameraControl.setZoomRatio(value)
+        settings.zoomRatio = value
+        _state.update { it.copy(zoomRatio = value) }
+    }
+
+    /** Sperrt Belichtung, Weißabgleich und Fokus auf die aktuellen Werte (bzw. hebt die Sperre auf). */
+    fun setLocked(locked: Boolean) {
+        val cam = camera ?: return
+        val control = Camera2CameraControl.from(cam.cameraControl)
+        if (locked) {
+            val builder = CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+                .setCaptureRequestOption(
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF,
+                )
+            val focus = lastResult?.get(CaptureResult.LENS_FOCUS_DISTANCE)
+            if (focus != null) {
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, focus)
+            }
+            control.setCaptureRequestOptions(builder.build())
+        } else {
+            control.clearCaptureRequestOptions()
+        }
+        _state.update { it.copy(isLocked = locked) }
+    }
+
+    fun captureSingle() {
+        scope.launch { captureOne(MODE_SINGLE) }
+    }
+
+    /** Startet bzw. stoppt die Serienaufnahme (z. B. für Bildfolgen beim Ziehen der Darts). */
+    fun toggleSeries(intervalMs: Long = SERIES_INTERVAL_MS) {
+        if (seriesActive) {
+            seriesActive = false
+            return
+        }
+        seriesActive = true
+        scope.launch {
+            _state.update { it.copy(isSeriesRunning = true) }
+            while (seriesActive) {
+                val start = System.currentTimeMillis()
+                if (!captureOne(MODE_SERIES)) break
+                val wait = intervalMs - (System.currentTimeMillis() - start)
+                if (wait > 0) delay(wait)
+            }
+            seriesActive = false
+            _state.update { it.copy(isSeriesRunning = false) }
+        }
+    }
+
+    /** Foto für die Kalibrierung: wird gespeichert und als JPEG-Bytes mit der Richtung „oben“ zurückgegeben. */
+    data class CalibrationShot(val jpeg: ByteArray, val upInImage: Pair<Double, Double>?, val name: String)
+
+    suspend fun captureForCalibration(): CalibrationShot? = captureMutex.withLock {
+        val capture = imageCapture ?: return@withLock null
+        val index = _state.value.savedCount + 1
+        val name = "calib_%04d".format(index)
+        val before = snapshot()
+        _state.update { it.copy(isCapturing = true) }
+        try {
+            val bytes = suspendCancellableCoroutine<ByteArray> { cont ->
+                capture.takePicture(
+                    captureExecutor,
+                    object : ImageCapture.OnImageCapturedCallback() {
+                        override fun onCaptureSuccess(image: ImageProxy) {
+                            try {
+                                val buffer = image.planes[0].buffer
+                                val data = ByteArray(buffer.remaining())
+                                buffer.get(data)
+                                cont.resume(data)
+                            } catch (e: Exception) {
+                                cont.resumeWithException(e)
+                            } finally {
+                                image.close()
+                            }
+                        }
+
+                        override fun onError(exception: ImageCaptureException) {
+                            cont.resumeWithException(exception)
+                        }
+                    },
+                )
+            }
+            val up = gravitySensor.gravity?.let { GravitySensor.upInImage(it, sensorRotationDegrees) }
+            withContext(Dispatchers.IO) {
+                val uri = store.create("$name.jpg", "image/jpeg")
+                store.openOutput(uri).use { it.write(bytes) }
+                store.writeText("$name.json", "application/json", metadata(name, index, MODE_CALIBRATION, before, snapshot()).toString(2))
+            }
+            _state.update { it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg") }
+            CalibrationShot(bytes, up, name)
+        } catch (e: Exception) {
+            _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
+            null
+        }
+    }
+
+    fun clearError() {
+        _state.update { it.copy(error = null) }
+    }
+
+    private suspend fun captureOne(mode: String): Boolean = captureMutex.withLock {
+        val capture = imageCapture ?: return@withLock false
+        val index = _state.value.savedCount + 1
+        val name = "img_%04d".format(index)
+        val before = snapshot()
+        _state.update { it.copy(isCapturing = true) }
+        try {
+            val uri = withContext(Dispatchers.IO) { store.create("$name.jpg", "image/jpeg") }
+            try {
+                withContext(Dispatchers.IO) { store.openOutput(uri) }.use { stream ->
+                    suspendCancellableCoroutine<Unit> { cont ->
+                        capture.takePicture(
+                            ImageCapture.OutputFileOptions.Builder(stream).build(),
+                            captureExecutor,
+                            object : ImageCapture.OnImageSavedCallback {
+                                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                    cont.resume(Unit)
+                                }
+
+                                override fun onError(exception: ImageCaptureException) {
+                                    cont.resumeWithException(exception)
+                                }
+                            },
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.IO) { store.delete(uri) }
+                throw e
+            }
+            val meta = metadata(name, index, mode, before, snapshot())
+            withContext(Dispatchers.IO) { store.writeText("$name.json", "application/json", meta.toString(2)) }
+            _state.update {
+                it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg")
+            }
+            true
+        } catch (e: Exception) {
+            _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
+            false
+        }
+    }
+
+    private data class Snapshot(
+        val exposureTimeNs: Long?,
+        val iso: Int?,
+        val focusDistanceDiopter: Float?,
+        val aeState: Int?,
+        val afState: Int?,
+        val awbState: Int?,
+    )
+
+    private fun snapshot(): Snapshot {
+        val r = lastResult
+        return Snapshot(
+            exposureTimeNs = r?.get(CaptureResult.SENSOR_EXPOSURE_TIME),
+            iso = r?.get(CaptureResult.SENSOR_SENSITIVITY),
+            focusDistanceDiopter = r?.get(CaptureResult.LENS_FOCUS_DISTANCE),
+            aeState = r?.get(CaptureResult.CONTROL_AE_STATE),
+            afState = r?.get(CaptureResult.CONTROL_AF_STATE),
+            awbState = r?.get(CaptureResult.CONTROL_AWB_STATE),
+        )
+    }
+
+    private fun Snapshot.toJson() = JSONObject().apply {
+        put("exposureTimeNs", exposureTimeNs ?: JSONObject.NULL)
+        put("iso", iso ?: JSONObject.NULL)
+        put("focusDistanceDiopter", focusDistanceDiopter?.toDouble() ?: JSONObject.NULL)
+        put("aeState", aeState ?: JSONObject.NULL)
+        put("afState", afState ?: JSONObject.NULL)
+        put("awbState", awbState ?: JSONObject.NULL)
+    }
+
+    private fun metadata(name: String, index: Int, mode: String, before: Snapshot, after: Snapshot): JSONObject {
+        val s = _state.value
+        return JSONObject().apply {
+            put("file", "$name.jpg")
+            put("session", store.sessionName)
+            put("index", index)
+            put("mode", mode)
+            put("timestampUtc", Instant.now().toString())
+            put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
+            put("zoomRatio", s.zoomRatio.toDouble())
+            put("locked", s.isLocked)
+            put("brightness", s.brightness.toDouble())
+            put("motion", s.motion.toDouble())
+            // Werte aus dem Vorschau-Stream unmittelbar vor bzw. nach der Aufnahme (nicht aus dem Foto selbst)
+            put("streamBefore", before.toJson())
+            put("streamAfter", after.toJson())
+            val g = gravitySensor.gravity
+            if (g != null) {
+                put("gravity", org.json.JSONArray(listOf(g[0].toDouble(), g[1].toDouble(), g[2].toDouble())))
+                GravitySensor.upInImage(g, sensorRotationDegrees)?.let { (x, y) ->
+                    // Richtung „oben“ (Lage der 20) im Rohbild, x rechts, y unten
+                    put("upInImage", org.json.JSONArray(listOf(x, y)))
+                }
+            }
+            put("sensorRotationDegrees", sensorRotationDegrees)
+            put("note", "Orientierung im EXIF-Tag ist fest (Hochformat) und nicht verlässlich; Lage über upInImage.")
+        }
+    }
+
+    fun release() {
+        seriesActive = false
+        gravitySensor.stop()
+        scope.cancel()
+        analysisExecutor.shutdown()
+        captureExecutor.shutdown()
+    }
+
+    private companion object {
+        const val MODE_SINGLE = "single"
+        const val MODE_SERIES = "series"
+        const val MODE_CALIBRATION = "calibration"
+        const val SERIES_INTERVAL_MS = 700L
+
+        /** Zoom-Grenzen: 1× Hauptkamera; mehr als leichter Zoom ist reiner Bildausschnitt bzw. Linsenwechsel. */
+        const val MIN_ZOOM = 1.0f
+        const val MAX_ZOOM = 1.3f
+    }
+}

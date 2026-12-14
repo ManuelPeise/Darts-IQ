@@ -17,4 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "dartvision"
 
 include(":geometry")
+include(":vision")
 include(":app")

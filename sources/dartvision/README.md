@@ -12,7 +12,15 @@ Der Vorgänger-Prototyp ist unter dem Tag `archive/throw-detection-v10` archivie
 - Einzel- und Serienaufnahme (alle 700 ms) mit Metadaten als JSON neben dem Bild
 - Ablage: `Documents/DartVision/<Sitzung>/img_0001.jpg` + `img_0001.json`
 
-Noch nicht enthalten: Kalibrierung, Erkennung, Scoring (Phasen 2–4).
+## Stand: Phase 2 – Kalibrierung (in Arbeit)
+
+- Module: `:geometry` (Maße, Homographie, robuste Anpassung), `:vision` (Kalibrierung in reinem Kotlin), App (Grobsuche mit OpenCV, Knopf „Kalibrieren“)
+- Ablauf: Grobsuche der Ringe → Bandmitten Triple/Double, Outer Bull und Drähte messen → robuste Anpassung →
+  Triple-Lage der Scheibe mitmessen (Maßstab = Double-Bandmitte 166 mm) → Lage der 20 über Farbreihenfolge und Lagesensor (`upInImage`)
+- Python-Referenz: `tools/calibrate_reference.py <bild.jpg> --out <ordner>` (zeichnet das Ergebnis ein); Kotlin stimmt auf echten Bildern auf < 0,1 mm überein
+- Testen auf dem Gerät: Scheibe ins Bild, **Sperren**, **Kalibrieren** → Vorschau mit eingezeichneten Ringen/Drähten und Fehlerwerten; Foto + JSON als `calib_xxxx`
+
+Noch nicht enthalten: Speichern/Laden der Kalibrierung, Erkennung, Scoring (Phasen 2–4).
 
 ## Voraussetzungen
 
@@ -34,7 +42,7 @@ Kommandozeile (aus `sources/dartvision`):
 ```powershell
 .\gradlew.bat assembleDebug          # APK bauen
 .\gradlew.bat installDebug           # auf das verbundene Gerät installieren
-.\gradlew.bat testDebugUnitTest      # Unit-Tests (FrameMetrics)
+.\gradlew.bat testDebugUnitTest :geometry:test :vision:test   # Unit-Tests
 ```
 
 ## Testen

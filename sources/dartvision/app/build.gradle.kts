@@ -27,7 +27,8 @@ android {
 }
 
 dependencies {
-    implementation(project(":geometry"))
+    implementation(project(":vision"))
+    implementation(libs.opencv.android)
 
     implementation(libs.coroutines.android)
 

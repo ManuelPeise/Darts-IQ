@@ -1,0 +1,29 @@
+package de.dartsiq.dartvision.camera
+
+/** Zustand der Kamera für die Oberfläche. */
+data class CameraState(
+    val isReady: Boolean = false,
+    val zoomRatio: Float = 1f,
+    val minZoomRatio: Float = 1f,
+    val maxZoomRatio: Float = 1f,
+    val isLocked: Boolean = false,
+    val brightness: Float = 0f,
+    val motion: Float = 0f,
+    val exposureTimeNs: Long? = null,
+    val iso: Int? = null,
+    /** Fokusdistanz in Dioptrien (1 / Meter), 0 = unendlich. */
+    val focusDistanceDiopter: Float? = null,
+    val isCapturing: Boolean = false,
+    val isSeriesRunning: Boolean = false,
+    val sessionName: String = "",
+    val savedCount: Int = 0,
+    val lastSaved: String? = null,
+    val error: String? = null,
+) {
+    /** Grobe Schwelle für ein ruhiges Bild; wird in Phase 3 anhand von Testdaten festgelegt. */
+    val isStill: Boolean get() = motion < STILL_THRESHOLD
+
+    companion object {
+        const val STILL_THRESHOLD = 1.5f
+    }
+}

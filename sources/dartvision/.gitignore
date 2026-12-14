@@ -8,4 +8,6 @@ local.properties
 *.jpg
 *.jpeg
 # Von adb pull geholte Testaufnahmen (Bilder + JSON)
-DartVision/
+/DartVision/
+# Vorschaubilder der Kalibrier-Referenz
+/prev/

@@ -1,0 +1,195 @@
+package de.dartsiq.dartvision.ui
+
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.LifecycleOwner
+import de.dartsiq.dartvision.calibration.CalibrationController
+import de.dartsiq.dartvision.camera.CameraController
+import de.dartsiq.dartvision.camera.CameraState
+import java.util.Locale
+
+@Composable
+fun CameraScreen(controller: CameraController, calibration: CalibrationController, lifecycleOwner: LifecycleOwner) {
+    val state by controller.state.collectAsState()
+    val calibrationState by calibration.state.collectAsState()
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                PreviewView(ctx).apply {
+                    // Ganzes Sensorbild zeigen, damit sichtbar ist, was gespeichert wird
+                    scaleType = PreviewView.ScaleType.FIT_CENTER
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                }.also { controller.bind(lifecycleOwner, it) }
+            },
+        )
+
+        StatusPanel(state, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp))
+
+        ControlPanel(
+            state = state,
+            onZoom = controller::setZoom,
+            onLock = controller::setLocked,
+            onCapture = controller::captureSingle,
+            onSeries = { controller.toggleSeries() },
+            onCalibrate = calibration::start,
+            onDismissError = controller::clearError,
+            modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
+        )
+
+        CalibrationResultDialog(calibrationState, onDismiss = calibration::dismiss)
+    }
+}
+
+@Composable
+private fun StatusPanel(state: CameraState, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Panel)
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val (color, text) = when {
+                !state.isReady -> Color.Gray to "Kamera startet …"
+                state.isStill -> Accent to "Bild ruhig"
+                else -> Warning to "Bewegung"
+            }
+            Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(8.dp))
+            Text(text, color = Color.White, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (state.isLocked) "Gesperrt" else "Automatik",
+                color = if (state.isLocked) Accent else Warning,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Bewegung %.2f · Helligkeit %.0f · %s · ISO %s · Fokus %s".format(
+                Locale.ROOT,
+                state.motion,
+                state.brightness,
+                formatExposure(state.exposureTimeNs),
+                state.iso?.toString() ?: "–",
+                state.focusDistanceDiopter?.let { "%.2f dpt".format(Locale.ROOT, it) } ?: "–",
+            ),
+            color = Color.LightGray,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            "Sitzung ${state.sessionName} · ${state.savedCount} Bilder" +
+                (state.lastSaved?.let { " · zuletzt $it" } ?: ""),
+            color = Color.LightGray,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun ControlPanel(
+    state: CameraState,
+    onZoom: (Float) -> Unit,
+    onLock: (Boolean) -> Unit,
+    onCapture: () -> Unit,
+    onSeries: () -> Unit,
+    onCalibrate: () -> Unit,
+    onDismissError: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Panel)
+            .padding(12.dp),
+    ) {
+        state.error?.let { message ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(message, color = Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismissError) { Text("OK") }
+            }
+        }
+
+        Text(
+            "Zoom %.2f×".format(Locale.ROOT, state.zoomRatio),
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Slider(
+            value = state.zoomRatio,
+            onValueChange = onZoom,
+            valueRange = state.minZoomRatio..maxOf(state.maxZoomRatio, state.minZoomRatio + 0.01f),
+            enabled = state.isReady && !state.isLocked,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = state.isLocked,
+                onClick = { onLock(!state.isLocked) },
+                enabled = state.isReady,
+                label = { Text(if (state.isLocked) "Entsperren" else "Sperren") },
+            )
+            Button(
+                onClick = onCapture,
+                enabled = state.isReady && !state.isCapturing && !state.isSeriesRunning,
+                shape = CircleShape,
+                modifier = Modifier.size(72.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+            ) { Text("Foto") }
+            OutlinedButton(onClick = onSeries, enabled = state.isReady) {
+                Text(if (state.isSeriesRunning) "Serie stoppen" else "Serie starten")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onCalibrate,
+            enabled = state.isReady && state.isLocked && !state.isCapturing && !state.isSeriesRunning,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (state.isLocked) "Kalibrieren" else "Kalibrieren (erst sperren)") }
+    }
+}
+
+private fun formatExposure(ns: Long?): String {
+    if (ns == null || ns <= 0) return "–"
+    val seconds = ns / 1_000_000_000.0
+    return if (seconds >= 0.5) "%.1f s".format(Locale.ROOT, seconds) else "1/%d s".format(Locale.ROOT, (1 / seconds).toInt())
+}
