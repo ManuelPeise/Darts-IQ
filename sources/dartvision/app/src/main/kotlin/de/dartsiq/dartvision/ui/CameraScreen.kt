@@ -67,6 +67,7 @@ fun CameraScreen(controller: CameraController, calibration: CalibrationControlle
             onCapture = controller::captureSingle,
             onSeries = { controller.toggleSeries() },
             onCalibrate = calibration::start,
+            onAutoCapture = controller::setAutoCapture,
             onDismissError = controller::clearError,
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
         )
@@ -145,6 +146,7 @@ private fun ControlPanel(
     onCapture: () -> Unit,
     onSeries: () -> Unit,
     onCalibrate: () -> Unit,
+    onAutoCapture: (Boolean) -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -198,6 +200,21 @@ private fun ControlPanel(
             }
         }
         Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(
+                selected = state.isAutoCaptureOn,
+                onClick = { onAutoCapture(!state.isAutoCaptureOn) },
+                enabled = state.isReady,
+                label = { Text(if (state.isAutoCaptureOn) "Auto-Foto an" else "Auto-Foto aus") },
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Foto nach jedem Wurf, sobald das Bild ruhig ist",
+                color = Color.LightGray,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
         OutlinedButton(
             onClick = onCalibrate,
             enabled = state.isReady && !state.isCapturing && !state.isSeriesRunning,

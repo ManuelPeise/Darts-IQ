@@ -77,6 +77,8 @@ class CalibrationController(context: Context, private val camera: CameraControll
 
     private fun setActive(stored: StoredCalibration?) {
         active = stored
+        // Die Kalibrierung zeigt die leere Scheibe: erste Referenz für die Leerbild-Erkennung
+        camera.setEmptyReference(stored?.reference)
         activeWarnings = stored?.let { BoardVisibility.assess(it.toBoardCalibration()).warnings } ?: emptyList()
     }
 

@@ -26,7 +26,17 @@ import calibrate_reference as cal
 DIFF_THRESHOLD = 25        # Graustufen, Erkennung des Dartkörpers
 MIN_AREA = 400             # px, kleinste Teilfläche
 AXIS_CORRIDOR = 60         # px, Breite des Korridors um die Achse
-MAX_TIP_EXT = 45           # px, Höchstlänge der Feinsuche ab Barrel-Ende
+OLD_DART_MARGIN = 6        # px: Sicherheitsrand um alte Darts
+LOCAL_AXIS_LEN = 120       # px: Länge des Endstücks, aus dem die Dartrichtung bestimmt wird
+MAX_AXIS_DEVIATION = 35.0  # Grad: größte erlaubte Abweichung von der senkrechten Richtung
+MAX_TIP_MM = 40.0          # mm, Höchstlänge der Spitze (senkrecht zur Scheibe), in Pixel über die Kameralage
+POINT_LENGTH_MM = float(os.environ.get('POINT_LENGTH_MM', '25'))  # sichtbare Spitzenlänge (Dart-Profil), senkrecht zur Scheibe gerechnet
+EXTRAPOLATE = os.environ.get('EXTRAPOLATE', '0') == '1'
+BARREL_MIN_WIDTH_PX = 12   # px: Ende des Bereichs mindestens so breit -> Barrel-Ende
+TRACK_MIN_FRAC = 0.6       # Verfolgung kürzer als dieser Anteil der Profillänge -> Spitze über das Profil ergänzen
+UNC_EXTRAPOLATED = 3.0     # mm, Unsicherheit einer über das Profil ergänzten Spitze
+MIN_TIP_PX = 4             # px: kürzer gefundene Spitze gilt als nicht sichtbar …
+TIP_RIDGE_END = 8.0        # … außer das Ende des Bereichs ist selbst schon eine schmale Linie (Spitze im Bereich)
 RIDGE_MIN = 4.0            # Mindeststärke der Linie im Differenzbild
 RIDGE_REL = 0.2            # relativ zur Stärke am Barrel-Ende
 RIDGE_GAP = 6              # px, erlaubte Lücke (z. B. beim Kreuzen eines Drahts)
@@ -115,10 +125,21 @@ def load(path):
     return cv2.imread(path, cv2.IMREAD_IGNORE_ORIENTATION | cv2.IMREAD_COLOR)
 
 
-def detect_dart(board, before, after, mask):
-    """Neuer Dart zwischen zwei Bildern. Rückgabe dict oder None."""
-    d = cv2.absdiff(cv2.GaussianBlur(before, (5, 5), 0), cv2.GaussianBlur(after, (5, 5), 0)).max(axis=2)
+def detect_dart(board, before, after, mask, empty=None):
+    """Neuer Dart zwischen zwei Bildern. Rückgabe dict oder None.
+
+    [empty]: Leerbild der Runde (optional). Damit werden alte Darts ausgeblendet: alles, was schon im Bild
+    vorher gegenüber dem Leerbild anders war, gehört zu bereits steckenden Darts – auch wenn der neue Dart
+    sie angestoßen hat."""
+    bb_, ba_ = cv2.GaussianBlur(before, (5, 5), 0), cv2.GaussianBlur(after, (5, 5), 0)
+    d = cv2.absdiff(bb_, ba_).max(axis=2)
     m = ((d > DIFF_THRESHOLD) & (mask > 0)).astype(np.uint8)
+    if empty is not None:
+        be_ = cv2.GaussianBlur(empty, (5, 5), 0)
+        old = (cv2.absdiff(bb_, be_).max(axis=2) > DIFF_THRESHOLD).astype(np.uint8)
+        old = cv2.dilate(old, np.ones((OLD_DART_MARGIN * 2 + 1, OLD_DART_MARGIN * 2 + 1), np.uint8))
+        new = (cv2.absdiff(ba_, be_).max(axis=2) > DIFF_THRESHOLD) & (old == 0)
+        m = (m & new).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     n, lab, st, cen = cv2.connectedComponentsWithStats(m)
     keep = [i for i in range(1, n) if st[i, 4] > MIN_AREA]
@@ -133,8 +154,23 @@ def detect_dart(board, before, after, mask):
     P = P[np.abs((P - anchor) @ perp) < AXIS_CORRIDOR]
     tt = (P - anchor) @ u
     lo = np.percentile(tt, 0.3)
+    # Tatsächliche Dartrichtung aus dem schlanken Ende des Bereichs (Darts stecken schräg); die Kameralage
+    # bestimmt nur, welches Ende die Spitze ist
+    near = P[tt < lo + LOCAL_AXIS_LEN]
+    if len(near) > 50:
+        mu = near.mean(0)
+        _, sv, vt = np.linalg.svd(near - mu, full_matrices=False)
+        d_loc = vt[0] if vt[0] @ u > 0 else -vt[0]
+        if sv[0] > 2.5 * sv[1] and math.degrees(math.acos(min(1.0, float(d_loc @ u)))) < MAX_AXIS_DEVIATION:
+            u = d_loc
+            perp = np.array([-u[1], u[0]])
+            tt = (P - anchor) @ u
+            lo = np.percentile(tt, 0.3)
     low = P[tt < lo + 60]
     barrel = anchor + u * lo + perp * np.median((low - anchor) @ perp)
+    # Breite am Ende des Bereichs: breit = Barrel (Spitze fehlt im Bereich), schmal = Spitze schon enthalten
+    end_pts = P[(tt >= lo) & (tt < lo + 8)]
+    end_width = float(np.ptp((end_pts - anchor) @ perp)) if len(end_pts) > 3 else 0.0
 
     dg = d.astype(np.float32)
     h, w = dg.shape
@@ -151,27 +187,45 @@ def detect_dart(board, before, after, mask):
 
     def ridge(p, k_prev):
         best = (0.0, k_prev)
-        for k in range(k_prev - 2, k_prev + 3):
-            if abs(k) <= 4:
-                v = ridge_at(p, k)
-                if v > best[0]:
-                    best = (v, k)
+        for k in range(k_prev - 1, k_prev + 2):
+            v = ridge_at(p, k)
+            if v > best[0]:
+                best = (v, k)
         return best
 
     ref = np.median([ridge(barrel + u * k, 0)[0] for k in range(2, 12)])
-    last, k_cur, lateral = 0, 0, 0
-    for s in range(1, MAX_TIP_EXT + 1):
-        p = barrel - u * s
+    # Höchstlänge: Bildlänge einer MAX_TIP_MM langen, senkrecht stehenden Spitze an dieser Stelle
+    bb = board.to_board(barrel)
+    max_ext = int(np.ceil(np.linalg.norm(board.project(np.array([bb[0], bb[1], 0.0]))
+                                         - board.project(np.array([bb[0], bb[1], board.up_sign * MAX_TIP_MM])))))
+    # Spur Schritt für Schritt nachführen (seitliche Lage folgt der Spitze)
+    center = barrel.copy()
+    last_pt = barrel.copy()
+    last, miss = 0, 0
+    for s in range(1, max_ext + 1):
+        p = center - u
         vals = [at(p, k) for k in range(-4, 5)]
         ring = [at(p, k) for k in (-12, -10, 10, 12)]
         changed = max(vals) > 10 and max(vals) > 2.0 * max(np.median(ring), 3)
-        rv, k_new = ridge(p, k_cur)
+        rv, k_new = ridge(p, 0)
         if changed and rv > max(RIDGE_MIN, RIDGE_REL * ref):
-            last, k_cur, lateral = s, k_new, k_new
-        elif s - last > RIDGE_GAP:
-            break
-    tip = barrel + perp * lateral - u * last
-    return dict(barrel=barrel, tip=tip, axis=u, extension=last, mask=m)
+            center = p + perp * k_new
+            last, last_pt, miss = s, center.copy(), 0
+        else:
+            center = p
+            miss += 1
+            if miss > RIDGE_GAP:
+                break
+    tip = last_pt
+    # Dart-Profil: bricht die Verfolgung deutlich vor der bekannten Spitzenlänge ab, Spitze ab Barrel-Ende ergänzen
+    px_per_mm = max_ext / MAX_TIP_MM
+    expected = POINT_LENGTH_MM * px_per_mm
+    # Versuchsweise (Ergebnis 15.12.: verschlechtert, daher standardmäßig aus): Ergänzung über das Dart-Profil
+    extrapolated = EXTRAPOLATE and last < TRACK_MIN_FRAC * expected and end_width >= BARREL_MIN_WIDTH_PX
+    if extrapolated:
+        tip = barrel - u * expected
+    return dict(barrel=barrel, tip=tip, axis=u, extension=last, max_extension=max_ext, end_ridge=float(ref),
+                extrapolated=bool(extrapolated), expected_px=float(expected), end_width=end_width, mask=m)
 
 
 def wire_offset(board, gray_before, kind, val, tip_b, half_len=8.0, half_w=2.5, step=0.05):
@@ -212,7 +266,7 @@ def wire_offset(board, gray_before, kind, val, tip_b, half_len=8.0, half_w=2.5, 
     return (float(np.median(offs)), len(offs)) if len(offs) >= 4 else (None, len(offs))
 
 
-def classify(board, tip, axis, gray_before):
+def classify(board, tip, axis, gray_before, extension=None, max_extension=None, end_ridge=None, extrapolated=False):
     """Feld, Abstand zur nächsten (gemessenen) Grenze, Status, Auswahl und Notizen."""
     b = board.to_board(tip)
     corrected = b.copy()
@@ -232,17 +286,65 @@ def classify(board, tip, axis, gray_before):
         notes.append(f'{kind} {off:+.2f} mm -> {dist - off:+.2f} mm')
     field = board.field(corrected)
     status = 'BESTÄTIGT' if min_d >= UNC_MEASURED else 'GESCHÄTZT'
+    if extrapolated:
+        # Spitze über das Dart-Profil ergänzt: größere Unsicherheit; bestätigt nur mit genug Abstand zur Grenze
+        raw_d = min([abs(dd) for _, _, dd in board.nearby_boundaries(b, maxd=UNC_EXTRAPOLATED + 1)] + [99.0])
+        notes.append('Spitze über Profil ergänzt')
+        spread = max(spread, UNC_EXTRAPOLATED)
+        if raw_d < UNC_EXTRAPOLATED:
+            status = 'GESCHÄTZT'
+    # Ohne sichtbare Stahlspitze (verdeckt, Gruppe, Flight davor) ist der Eintrittspunkt nicht gesichert
+    if not extrapolated and extension is not None and extension < MIN_TIP_PX and (end_ridge is None or end_ridge < TIP_RIDGE_END):
+        status = 'GESCHÄTZT'; notes.append('Spitze nicht sichtbar'); spread = max(spread, UNC_CALIB)
+    if extension is not None and max_extension is not None and extension >= max_extension:
+        status = 'GESCHÄTZT'; notes.append('Spitze an Höchstlänge'); spread = max(spread, UNC_CALIB)
     choices = sorted({board.field(corrected + np.array([dx, dy]))
                       for dx in (-spread, 0, spread) for dy in (-spread, 0, spread)})
     return dict(field=field, board_mm=[float(x) for x in corrected], boundary_mm=float(min_d),
                 status=status, choices=choices if status == 'GESCHÄTZT' else [field], notes=notes)
 
 
+AGREE_PX = 15              # px: beide Verfahren gelten als einig, wenn die Spitzen so nah beieinander liegen
+
+
+def detect_and_classify(board, before, after, mask, empty, gray_before):
+    """Erkennt den neuen Dart mit zwei Verfahren (größte Veränderung / nur Neues gegenüber dem Leerbild) und
+    bewertet. Sind sie sich nicht einig oder findet nur eines etwas, ist der Wurf nicht eindeutig (GESCHÄTZT,
+    Auswahl aus beiden)."""
+    plain = detect_dart(board, before, after, mask)
+    fresh = detect_dart(board, before, after, mask, empty) if empty is not None else None
+    def cls(det):
+        return classify(board, det['tip'], det['axis'], gray_before, det['extension'], det['max_extension'], det['end_ridge'], det['extrapolated'])
+    if empty is None:
+        return (plain, cls(plain)) if plain is not None else (None, None)
+    if plain is None and fresh is None:
+        return None, None
+    if plain is not None and fresh is not None and np.linalg.norm(plain['tip'] - fresh['tip']) <= AGREE_PX:
+        return fresh, cls(fresh)
+    # uneinig oder nur ein Verfahren: Vorrang für "nur Neues", aber nicht bestätigen
+    primary = fresh if fresh is not None else plain
+    c = cls(primary)
+    choices = list(c['choices'])
+    other = plain if primary is fresh else None
+    if other is not None:
+        for f in cls(other)['choices']:
+            if f not in choices:
+                choices.append(f)
+    c['status'] = 'GESCHÄTZT'
+    c['choices'] = sorted(set(choices) | {c['field']})
+    c['notes'].append('Verfahren uneinig (angestoßener oder verdeckter Dart?)' if other is not None else 'nur ein Verfahren findet den Dart')
+    return primary, c
+
+
 def read_ground_truth(path):
     rows = []
     with open(path, encoding='utf-8') as f:
         for r in csv.reader((l for l in f if l.strip() and not l.startswith('#')), delimiter=';'):
-            rows.append(dict(image=r[0], reference=r[1], dart=r[2], field=r[3], note=r[4] if len(r) > 4 else ''))
+            row = dict(image=r[0], reference=r[1], dart=r[2], field=r[3], note=r[4] if len(r) > 4 else '')
+            if len(r) >= 10 and r[5]:
+                # Prüfdatei aus CVAT-Markierungen: Lage der Spitze (Rohbild-Pixel, Scheiben-mm) und Sichtbarkeit
+                row.update(tip_px=(float(r[5]), float(r[6])), tip_mm=(float(r[7]), float(r[8])), visibility=r[9])
+            rows.append(row)
     return rows
 
 
@@ -275,6 +377,13 @@ def main():
 
     results = []
     stats = dict(total=0, correct=0, confirmed=0, confirmed_wrong=0, estimated=0, in_choices=0, skipped=0)
+    all_rows = read_ground_truth(a.gt) if a.gt else []
+    last_empty = {}
+    cur = None
+    for r in all_rows:
+        if r['field'] == 'empty':
+            cur = r['image']
+        last_empty[r['image']] = cur
     for t in throws:
         if t['field'] in ('occluded', 'unknown'):
             stats['skipped'] += 1
@@ -282,18 +391,27 @@ def main():
             continue
         before = load(os.path.join(a.session, t['reference']))
         after = load(os.path.join(a.session, t['image']))
-        det = detect_dart(board, before, after, mask)
+        empty_name = last_empty.get(t['image'])
+        empty_img = load(os.path.join(a.session, empty_name)) if empty_name and empty_name != t['reference'] else None
+        gray = cv2.cvtColor(before, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        det, c = detect_and_classify(board, before, after, mask, empty_img, gray)
         if det is None:
             res = dict(image=t['image'], detected=False, expected=t['field'])
             print(f"{t['image']}: kein Dart gefunden (soll {t['field']})")
             results.append(res)
             stats['total'] += 1
             continue
-        gray = cv2.cvtColor(before, cv2.COLOR_BGR2GRAY).astype(np.float32)
-        c = classify(board, det['tip'], det['axis'], gray)
         res = dict(image=t['image'], detected=True, expected=t['field'], tip_px=[float(x) for x in det['tip']],
-                   extension_px=int(det['extension']), **c)
+                   extension_px=int(det['extension']), max_extension_px=int(det['max_extension']), **c)
         results.append(res)
+        if 'tip_mm' in t:
+            # Fehler der erkannten Spitze gegenüber der Markierung (mm auf der Scheibe), zerlegt in radial/quer
+            gt = np.array(t['tip_mm'])
+            det_mm = np.array(board.to_board(det['tip']))
+            err = det_mm - gt
+            radial = gt / max(np.linalg.norm(gt), 1e-9)
+            res.update(error_mm=float(np.linalg.norm(err)), error_px=float(np.linalg.norm(det['tip'] - np.array(t['tip_px']))),
+                       error_radial_mm=float(err @ radial), visibility=t.get('visibility', ''), dart=t['dart'])
         verdict = ''
         if t['field']:
             stats['total'] += 1
@@ -306,7 +424,8 @@ def main():
                 stats['estimated'] += 1
                 stats['in_choices'] += t['field'] in c['choices']
             verdict = f"soll {t['field']:4s} {'OK    ' if ok else 'FALSCH'}"
-        print(f"{t['image']}: {c['field']:4s} {verdict} | {c['status']:9s} Grenze {c['boundary_mm']:5.2f} mm"
+        err_txt = f" | Fehler {res['error_mm']:4.1f} mm ({res['error_px']:4.0f} px)" if 'error_mm' in res else ''
+        print(f"{t['image']}: {c['field']:4s} {verdict}{err_txt} | {c['status']:9s} Grenze {c['boundary_mm']:5.2f} mm | Spitze {det['extension']}/{det['max_extension']} px Ende {det['end_ridge']:.0f} Breite {det['end_width']:.0f}{' ERG' if det['extrapolated'] else ''}"
               + (f" | Auswahl {'/'.join(c['choices'])}" if c['status'] == 'GESCHÄTZT' else '')
               + (f" | {'; '.join(c['notes'])}" if c['notes'] else ''))
 
@@ -324,6 +443,19 @@ def main():
     if a.gt and stats['total']:
         print(f"\nRichtig {stats['correct']}/{stats['total']} | BESTÄTIGT {stats['confirmed']} (davon falsch {stats['confirmed_wrong']}) | "
               f"GESCHÄTZT {stats['estimated']} (richtiges Feld in Auswahl {stats['in_choices']}) | übersprungen {stats['skipped']}")
+    errs = [r for r in results if r.get('detected') and 'error_mm' in r]
+    if errs:
+        e = np.array([r['error_mm'] for r in errs])
+        print(f"Fehler der Spitze (n={len(e)}): Median {np.median(e):.1f} mm, 80 % unter {np.percentile(e, 80):.1f} mm, "
+              f"Maximum {e.max():.1f} mm")
+        for key in ('dart', 'visibility'):
+            groups = {}
+            for r in errs:
+                groups.setdefault(r.get(key) or '-', []).append(r['error_mm'])
+            print(f"  nach {key}: " + ', '.join(f"{k} {np.median(v):.1f} mm (n={len(v)})" for k, v in sorted(groups.items())))
+        conf = [r['error_mm'] for r in errs if r.get('status') == 'BESTÄTIGT']
+        if conf:
+            print(f"  nur BESTÄTIGT: Median {np.median(conf):.1f} mm, Maximum {max(conf):.1f} mm (n={len(conf)})")
     json.dump(dict(stats=stats, results=results), open(os.path.join(a.out, 'detections.json'), 'w'), indent=2, ensure_ascii=False)
 
 

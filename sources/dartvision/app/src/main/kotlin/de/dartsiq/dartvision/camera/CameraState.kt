@@ -15,6 +15,8 @@ data class CameraState(
     val focusDistanceDiopter: Float? = null,
     val isCapturing: Boolean = false,
     val isSeriesRunning: Boolean = false,
+    /** Automatisches Foto nach jeder Bewegung, sobald das Bild wieder ruhig ist. */
+    val isAutoCaptureOn: Boolean = false,
     val sessionName: String = "",
     val savedCount: Int = 0,
     val lastSaved: String? = null,

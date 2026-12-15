@@ -69,3 +69,29 @@ class ImageShiftEstimatorTest {
         assertEquals(100, t.data[1234].toInt() and 0xFF)
     }
 }
+
+class EmptyBoardCheckTest {
+    private fun thumb(fill: (Int, Int) -> Int): LumaThumbnail {
+        val w = LumaThumbnail.WIDTH
+        val h = LumaThumbnail.HEIGHT
+        return LumaThumbnail(w, h, ByteArray(w * h) { fill(it % w, it / w).coerceIn(0, 255).toByte() })
+    }
+
+    private val board = thumb { x, y -> 80 + ((x / 7 + y / 5) % 2) * 100 }
+
+    @org.junit.jupiter.api.Test
+    fun sameImageIsEmpty() {
+        val noisy = thumb { x, y -> 80 + ((x / 7 + y / 5) % 2) * 100 + ((x * 31 + y * 17) % 9 - 4) }
+        org.junit.jupiter.api.Assertions.assertTrue(EmptyBoardCheck.isEmpty(board, noisy))
+    }
+
+    @org.junit.jupiter.api.Test
+    fun dartIsNotEmpty() {
+        // Dart: schmaler Streifen 4×60 px mit deutlich anderer Helligkeit
+        val withDart = thumb { x, y ->
+            if (x in 150..153 && y in 60..119) 20 else 80 + ((x / 7 + y / 5) % 2) * 100
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(EmptyBoardCheck.changedPixels(board, withDart) > EmptyBoardCheck.MAX_CHANGED_PIXELS)
+        org.junit.jupiter.api.Assertions.assertTrue(!EmptyBoardCheck.isEmpty(board, withDart))
+    }
+}

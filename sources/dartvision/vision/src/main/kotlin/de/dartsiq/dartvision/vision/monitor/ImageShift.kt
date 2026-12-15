@@ -43,6 +43,46 @@ class LumaThumbnail(val width: Int, val height: Int, val data: ByteArray) {
     }
 }
 
+/**
+ * Prüft, ob die Scheibe leer ist: Vergleich mit einer Vorschau der leeren Scheibe (z. B. von der Kalibrierung).
+ * Ein steckender Dart verändert in der 320×240-Vorschau typischerweise einige hundert Pixel deutlich.
+ */
+object EmptyBoardCheck {
+    /** Graustufen-Abstand, ab dem ein Pixel als verändert gilt. */
+    const val PIXEL_THRESHOLD = 30
+
+    /**
+     * Höchstens so viele veränderte Pixel gelten noch als leer. Gemessen (Sitzung 20261214-140322, Vergleich mit dem
+     * letzten Leerbild): leer 0–1, ein Dart 52–90.
+     */
+    const val MAX_CHANGED_PIXELS = 20
+
+    /**
+     * Zählt Pixel, die von ALLEN Referenzpixeln der 3×3-Nachbarschaft um mehr als [threshold] abweichen.
+     * Dadurch zählen leicht gewanderte Kanten (minimale Kamerabewegung) nicht als Veränderung.
+     */
+    fun changedPixels(reference: LumaThumbnail, current: LumaThumbnail, threshold: Int = PIXEL_THRESHOLD): Int {
+        require(reference.width == current.width && reference.height == current.height) { "Vorschaugrößen verschieden" }
+        val w = reference.width
+        val h = reference.height
+        var n = 0
+        for (y in 1 until h - 1) for (x in 1 until w - 1) {
+            val c = current.data[y * w + x].toInt() and 0xFF
+            var minDiff = Int.MAX_VALUE
+            for (dy in -1..1) for (dx in -1..1) {
+                val r = reference.data[(y + dy) * w + x + dx].toInt() and 0xFF
+                val d = if (c > r) c - r else r - c
+                if (d < minDiff) minDiff = d
+            }
+            if (minDiff > threshold) n++
+        }
+        return n
+    }
+
+    fun isEmpty(reference: LumaThumbnail, current: LumaThumbnail): Boolean =
+        changedPixels(reference, current) <= MAX_CHANGED_PIXELS
+}
+
 /** Verschiebung des aktuellen Bildes gegenüber der Referenz in Vorschau-Pixeln. */
 data class ImageShift(val dx: Double, val dy: Double, val correlation: Double) {
     val length: Double get() = sqrt(dx * dx + dy * dy)

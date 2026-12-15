@@ -82,6 +82,16 @@ class CameraController(
     /** Letzte Vorschau des Analyse-Streams (für die Bewegungsprüfung der Kalibrierung). */
     fun latestThumbnail() = thumbnail
 
+    private val beeper = Beeper()
+
+    /** Vorschau der zuletzt als leer erkannten Scheibe (anfangs von der Kalibrierung). */
+    @Volatile
+    private var emptyReference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
+
+    fun setEmptyReference(reference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail?) {
+        emptyReference = reference
+    }
+
     @Volatile
     private var lastResult: TotalCaptureResult? = null
 
@@ -305,11 +315,81 @@ class CameraController(
         }
     }
 
+    private var autoJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Auto-Foto: ein Foto, sobald sich das Bild gegenüber dem letzten Foto dauerhaft verändert hat
+     * (neuer Dart, Darts gezogen) und [AUTO_STILL_MS] stabil ist. Vergleich verschiebungstolerant auf der
+     * Vorschau des Analyse-Streams – reagiert auch auf einen einzelnen Dart, der im Bildmittel kaum Bewegung erzeugt.
+     */
+    fun setAutoCapture(on: Boolean) {
+        _state.update { it.copy(isAutoCaptureOn = on) }
+        autoJob?.cancel()
+        autoJob = null
+        if (!on) return
+        autoJob = scope.launch {
+            var lastCaptured = emptyReference ?: thumbnail
+            var previous: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
+            var stableMs = 0L
+            while (true) {
+                delay(AUTO_TICK_MS)
+                val s = _state.value
+                val current = thumbnail ?: continue
+                if (!s.isReady || s.isSeriesRunning || s.isCapturing) continue
+                if (lastCaptured == null) {
+                    lastCaptured = current
+                    continue
+                }
+                if (current === previous) {
+                    // Noch keine neue Vorschau – Stabilität fortschreiben
+                    if (stableMs > 0) stableMs += AUTO_TICK_MS
+                } else {
+                    val prev = previous
+                    previous = current
+                    val moving = prev == null || withContext(Dispatchers.Default) {
+                        de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(prev, current)
+                    } > AUTO_STABLE_MAX_CHANGED
+                    stableMs = if (moving || !s.isStill) 0L else stableMs + AUTO_TICK_MS
+                }
+                if (stableMs < AUTO_STILL_MS) continue
+
+                val reference = lastCaptured ?: continue
+                val changedSinceLast = withContext(Dispatchers.Default) {
+                    de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(reference, current)
+                }
+                if (changedSinceLast <= de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.MAX_CHANGED_PIXELS) continue
+
+                // Leere Scheibe? Vergleich mit dem letzten Leerbild (verschiebungstolerant)
+                val emptyRef = emptyReference
+                val changedVsEmpty = emptyRef?.let {
+                    withContext(Dispatchers.Default) { de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(it, current) }
+                }
+                val empty = changedVsEmpty != null &&
+                    changedVsEmpty <= de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.MAX_CHANGED_PIXELS
+                val extra = buildMap<String, Any> {
+                    put("boardEmpty", empty)
+                    put("changedPixelsVsLastCapture", changedSinceLast)
+                    if (changedVsEmpty != null) put("changedPixelsVsEmpty", changedVsEmpty)
+                }
+                if (captureOne(MODE_AUTO, extra)) {
+                    lastCaptured = current
+                    if (empty) {
+                        beeper.double()
+                        emptyReference = current
+                    } else {
+                        beeper.single()
+                    }
+                }
+                stableMs = 0
+            }
+        }
+    }
+
     fun clearError() {
         _state.update { it.copy(error = null) }
     }
 
-    private suspend fun captureOne(mode: String): Boolean = captureMutex.withLock {
+    private suspend fun captureOne(mode: String, extra: Map<String, Any> = emptyMap()): Boolean = captureMutex.withLock {
         val capture = imageCapture ?: return@withLock false
         val index = _state.value.savedCount + 1
         val name = "img_%04d".format(index)
@@ -339,7 +419,7 @@ class CameraController(
                 withContext(Dispatchers.IO) { store.delete(uri) }
                 throw e
             }
-            val meta = metadata(name, index, mode, before, snapshot())
+            val meta = metadata(name, index, mode, before, snapshot()).apply { extra.forEach { (k, v) -> put(k, v) } }
             withContext(Dispatchers.IO) { store.writeText("$name.json", "application/json", meta.toString(2)) }
             _state.update {
                 it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg")
@@ -411,6 +491,8 @@ class CameraController(
     }
 
     fun release() {
+        autoJob?.cancel()
+        beeper.release()
         seriesActive = false
         gravitySensor.stop()
         scope.cancel()
@@ -422,6 +504,12 @@ class CameraController(
         const val MODE_SINGLE = "single"
         const val MODE_SERIES = "series"
         const val MODE_CALIBRATION = "calibration"
+        const val MODE_AUTO = "auto"
+        const val AUTO_TICK_MS = 100L
+        const val AUTO_STILL_MS = 1200L
+
+        /** Zwei aufeinanderfolgende Vorschauen gelten als stabil, wenn höchstens so viele Pixel abweichen. */
+        const val AUTO_STABLE_MAX_CHANGED = 5
         const val THUMBNAIL_EVERY_FRAMES = 10
         const val SERIES_INTERVAL_MS = 700L
 

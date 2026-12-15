@@ -1,0 +1,25 @@
+# Ground Truth aus CVAT-Markierungen (Lage der neuen Spitze in Rohbild-Pixeln und Scheiben-mm)
+# image;reference;dart;field;note;tip_x;tip_y;board_x;board_y;visibility
+img_0007.jpg;;;empty;
+img_0008.jpg;img_0007.jpg;rot;S14;;2058.2;1493.9;-47.98;16.77;sichtbar
+img_0009.jpg;img_0008.jpg;rot;S5;;1795.3;1425.7;-27.17;78.52;sichtbar
+img_0010.jpg;img_0009.jpg;rot;S3;;2732.7;1350.4;-9.65;-144.43;sichtbar
+img_0011.jpg;img_0007.jpg;rot;DB;;2121.0;1339.7;-3.24;0.89;sichtbar
+img_0012.jpg;img_0011.jpg;rot;T20;;1720.2;1383.6;-14.34;96.92;sichtbar
+img_0013.jpg;img_0012.jpg;;occluded;kein neuer Punkt markiert (verdeckt?)
+img_0014.jpg;;;empty;
+img_0015.jpg;img_0014.jpg;rot;S8;;2282.3;1893.6;-151.52;-28.70;sichtbar
+img_0016.jpg;img_0015.jpg;rot;S6;;2097.9;999.4;109.55;3.54;sichtbar
+img_0017.jpg;img_0016.jpg;rot;S5;;1816.1;1437.2;-30.63;73.50;sichtbar
+img_0018.jpg;img_0014.jpg;rot;S18;;1655.2;1125.5;68.35;117.56;sichtbar
+img_0019.jpg;img_0018.jpg;rot;S14;;2073.2;1595.2;-75.90;13.89;sichtbar
+img_0020.jpg;img_0019.jpg;rot;S12;;1715.4;1584.8;-71.60;95.25;sichtbar
+img_0021.jpg;;;empty;
+img_0022.jpg;img_0021.jpg;blau-gelb;S12;;1782.0;1493.3;-46.56;80.97;sichtbar
+img_0023.jpg;img_0022.jpg;blau-gelb;S10;;2190.4;1075.5;82.00;-19.49;sichtbar
+img_0024.jpg;img_0023.jpg;blau-gelb;S3;;2697.8;1358.8;-11.95;-135.84;sichtbar
+img_0025.jpg;;;empty;
+img_0026.jpg;img_0025.jpg;blau-gelb;S1;;1871.5;1287.5;14.19;61.26;sichtbar
+img_0027.jpg;img_0026.jpg;blau-gelb;S11;;2080.9;1852.7;-141.21;13.59;sichtbar
+img_0028.jpg;img_0027.jpg;blau-gelb;D15;;2502.6;939.8;128.38;-104.24;sichtbar
+img_0029.jpg;;;empty;
