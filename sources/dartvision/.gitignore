@@ -11,3 +11,7 @@ local.properties
 /DartVision/
 # Vorschaubilder der Kalibrier-Referenz
 /prev/
+# Trainingsumgebung, Datensätze und Modelle (groß, lokal erzeugt)
+/tools/ml/.venv/
+/tools/ml/data/
+/tools/ml/models/

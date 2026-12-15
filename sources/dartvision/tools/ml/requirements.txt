@@ -1,0 +1,6 @@
+numpy
+opencv-python
+pillow
+onnx
+onnxscript
+# torch wird von train.ps1 passend (CPU oder CUDA) installiert

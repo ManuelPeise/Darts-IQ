@@ -1,9 +1,9 @@
 """Spitzen-Modell: findet in einem Ausschnitt (Dart zeigt nach oben) das Ende der Stahlspitze.
 Eingabe 96x192 RGB, Anker (vermutetes Barrel-/Spitzenende der klassischen Erkennung) bei (48,48).
 Ausgabe: Wärmekarte -> Soft-Argmax -> Koordinate. Verlust: L1 in Pixeln."""
-import sys, math, time, json
+import argparse, os, sys, math, time, json
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F, cv2
-torch.set_num_threads(2)
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 W, H, AX, AY = 96, 192, 48, 48
 
 def sample_crop(patch, rng, train=True, s=None, jx=0.0, rot=0.0):
@@ -44,22 +44,22 @@ class Net(nn.Module):
         d1 = self.d1(torch.cat([F.interpolate(d2, size=e1.shape[2:]), e1], 1))
         hm = self.out(d1)[:, 0]                       # (B,H,W)
         p = F.softmax(hm.flatten(1), 1).view_as(hm)
-        ys = torch.arange(H, dtype=torch.float32); xs = torch.arange(W, dtype=torch.float32)
+        ys = torch.arange(H, dtype=torch.float32, device=x.device); xs = torch.arange(W, dtype=torch.float32, device=x.device)
         y = (p.sum(2) * ys).sum(1); x = (p.sum(1) * xs).sum(1)
         conf = p.flatten(1).max(1).values
         return torch.stack([x, y], 1), conf
 
-def to_tensor(b): return torch.from_numpy(np.stack(b)).permute(0, 3, 1, 2)
+def to_tensor(b): return torch.from_numpy(np.stack(b)).permute(0, 3, 1, 2).to(DEVICE)
 
-def train(patches, steps, seed=0, log=True):
+def train(patches, steps, seed=0, log=True, batch=16):
     rng = np.random.default_rng(seed); torch.manual_seed(seed)
-    net = Net(); opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
+    net = Net().to(DEVICE); opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=steps)
     t0 = time.time()
     for it in range(steps):
-        idx = rng.integers(0, len(patches), 16)
+        idx = rng.integers(0, len(patches), batch)
         xs, ys = zip(*[sample_crop(patches[i], rng) for i in idx])
-        pred, _ = net(to_tensor(xs)); loss = F.smooth_l1_loss(pred, torch.from_numpy(np.stack(ys)), beta=2.0)
+        pred, _ = net(to_tensor(xs)); loss = F.smooth_l1_loss(pred, torch.from_numpy(np.stack(ys)).to(DEVICE), beta=2.0)
         opt.zero_grad(); loss.backward(); opt.step(); sched.step()
         if log and (it % 200 == 0 or it == steps - 1):
             print(f'  Schritt {it:5d} Verlust {loss.item():6.2f} px  ({time.time()-t0:.0f} s)', flush=True)
@@ -71,21 +71,53 @@ def evaluate(net, patches, s_values=(0, 20, 40, 60, 80, 100, 120)):
     for s in s_values:
         xs, ys = zip(*[sample_crop(p, None, train=False, s=s) for p in patches])
         pred, _ = net(to_tensor([x for x in xs]))
-        e = (pred.numpy() - np.stack(ys)); errs[s] = np.hypot(e[:, 0], e[:, 1])
+        e = (pred.cpu().numpy() - np.stack(ys)); errs[s] = np.hypot(e[:, 0], e[:, 1])
     return errs
 
+def export_onnx(net, path):
+    """Export für die App (Eingabe 1x3x192x96, Werte 0..1, RGB; Ausgabe Koordinate (x, y) und Eindeutigkeit)."""
+    net = net.cpu().eval()
+    torch.onnx.export(net, torch.zeros(1, 3, H, W), path, input_names=['crop'], output_names=['tip_xy', 'confidence'],
+                      opset_version=17, dynamic_axes={'crop': {0: 'n'}, 'tip_xy': {0: 'n'}, 'confidence': {0: 'n'}})
+
+
+def load(paths):
+    parts = [np.load(p) for p in paths]
+    return {k: np.concatenate([d[k] for d in parts]) for k in ('patches', 'dart_set', 'visibility', 'session')}
+
+
 if __name__ == '__main__':
-    d1 = np.load('s172133.npz'); d2 = np.load('s140322.npz')
-    steps = int(sys.argv[1]) if len(sys.argv) > 1 else 1500
-    print('Training auf Sitzung 172133 (199 Spitzen), Test auf Sitzung 140322 (35 Spitzen, andere Runde/Darts)')
-    net = train(d1['patches'], steps)
-    torch.save(net.state_dict(), 'tip_net_172133.pt')
-    errs = evaluate(net, d2['patches'])
-    PXMM = 3.3
-    allerr = np.concatenate(list(errs.values()))
-    for s, e in errs.items():
-        print(f'  Anker {s:3d} px vor der Spitze: Median {np.median(e):4.1f} px ({np.median(e)/PXMM:.1f} mm), 90 % {np.percentile(e,90):5.1f} px')
-    print(f'Gesamt: Median {np.median(allerr):.1f} px (~{np.median(allerr)/PXMM:.1f} mm), 90 % {np.percentile(allerr,90):.1f} px (~{np.percentile(allerr,90)/PXMM:.1f} mm)')
-    ds = d2['dart_set']
-    for k in sorted(set(ds)):
-        e = np.concatenate([errs[s][ds == k] for s in errs]); print(f'  {k}: Median {np.median(e)/PXMM:.1f} mm, 90 % {np.percentile(e,90)/PXMM:.1f} mm (n={int((ds==k).sum())})')
+    ap = argparse.ArgumentParser(description='Spitzen-Modell trainieren und testen')
+    ap.add_argument('--train', nargs='+', required=True, help='Datensätze (npz) zum Trainieren')
+    ap.add_argument('--test', nargs='*', default=[], help='Datensätze (npz) zum Testen (nicht im Training!)')
+    ap.add_argument('--steps', type=int, default=3000)
+    ap.add_argument('--batch', type=int, default=16)
+    ap.add_argument('--out', default='tip_net.pt')
+    ap.add_argument('--onnx', help='zusätzlich als ONNX exportieren')
+    ap.add_argument('--px-per-mm', type=float, default=3.3, help='nur für die grobe mm-Angabe')
+    ap.add_argument('--threads', type=int, default=0, help='CPU-Threads (0 = automatisch)')
+    a = ap.parse_args()
+    if a.threads:
+        torch.set_num_threads(a.threads)
+    tr = load(a.train)
+    print(f'Gerät: {DEVICE} | Training: {len(tr["patches"])} Spitzen aus {", ".join(sorted(set(tr["session"])))} | '
+          f'Dart-Sätze: {dict(zip(*np.unique(tr["dart_set"], return_counts=True)))}')
+    net = train(tr['patches'], a.steps, batch=a.batch)
+    torch.save(net.state_dict(), a.out)
+    print(f'Modell gespeichert: {a.out}')
+    if a.onnx:
+        export_onnx(net, a.onnx)
+        print(f'ONNX gespeichert: {a.onnx}')
+    if a.test:
+        te = load(a.test)
+        errs = evaluate(net.to(DEVICE), te['patches'])
+        allerr = np.concatenate(list(errs.values())) / a.px_per_mm
+        print(f'Test: {len(te["patches"])} Spitzen aus {", ".join(sorted(set(te["session"])))}')
+        for s_, e in errs.items():
+            e = e / a.px_per_mm
+            print(f'  Start {s_:3d} px vor der Spitze: Median {np.median(e):.1f} mm, 90 % unter {np.percentile(e, 90):.1f} mm')
+        print(f'Gesamt: Median {np.median(allerr):.1f} mm, 90 % unter {np.percentile(allerr, 90):.1f} mm (grob, {a.px_per_mm} px/mm)')
+        for k in sorted(set(te['dart_set'])):
+            m = te['dart_set'] == k
+            e = np.concatenate([errs[s_][m] for s_ in errs]) / a.px_per_mm
+            print(f'  {k}: Median {np.median(e):.1f} mm, 90 % unter {np.percentile(e, 90):.1f} mm (n={int(m.sum())})')
