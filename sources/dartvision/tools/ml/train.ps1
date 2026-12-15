@@ -26,6 +26,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Umlaute aus Python korrekt anzeigen
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$env:PYTHONIOENCODING = "utf-8"
+$env:PYTHONUTF8 = "1"
 $ml = $PSScriptRoot
 $tools = Split-Path $ml -Parent
 $root = Split-Path $tools -Parent
@@ -90,8 +94,13 @@ $log = Join-Path $models "$name.log"
 $trainArgs = @((Join-Path $ml "train_tip.py"), "--train") + $train + @("--steps", $Steps, "--batch", $Batch, "--out", $pt, "--onnx", $onnx)
 if ($test) { $trainArgs += @("--test") + $test }
 Write-Host "Training: $Steps Schritte (Protokoll: $log)"
-& $py @trainArgs 2>&1 | Tee-Object -FilePath $log
-if ($LASTEXITCODE -ne 0) { throw "Training fehlgeschlagen." }
+# Warnungen von Python (Fehlerkanal) nicht als Abbruch werten - entscheidend ist der Rückgabewert
+$previous = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& $py @trainArgs 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
+$exit = $LASTEXITCODE
+$ErrorActionPreference = $previous
+if ($exit -ne 0) { throw "Training fehlgeschlagen (Rückgabewert $exit), siehe $log" }
 Write-Host ""
 Write-Host "Fertig: $pt"
 Write-Host "        $onnx"

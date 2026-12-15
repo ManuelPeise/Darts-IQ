@@ -1,7 +1,7 @@
 """Spitzen-Modell: findet in einem Ausschnitt (Dart zeigt nach oben) das Ende der Stahlspitze.
 Eingabe 96x192 RGB, Anker (vermutetes Barrel-/Spitzenende der klassischen Erkennung) bei (48,48).
 Ausgabe: Wärmekarte -> Soft-Argmax -> Koordinate. Verlust: L1 in Pixeln."""
-import argparse, os, sys, math, time, json
+import argparse, os, sys, math, time, json, warnings
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F, cv2
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 W, H, AX, AY = 96, 192, 48, 48
@@ -77,8 +77,19 @@ def evaluate(net, patches, s_values=(0, 20, 40, 60, 80, 100, 120)):
 def export_onnx(net, path):
     """Export für die App (Eingabe 1x3x192x96, Werte 0..1, RGB; Ausgabe Koordinate (x, y) und Eindeutigkeit)."""
     net = net.cpu().eval()
+    warnings.filterwarnings('ignore', message='.*dynamic_axes.*')
     torch.onnx.export(net, torch.zeros(1, 3, H, W), path, input_names=['crop'], output_names=['tip_xy', 'confidence'],
                       opset_version=17, dynamic_axes={'crop': {0: 'n'}, 'tip_xy': {0: 'n'}, 'confidence': {0: 'n'}})
+    # Gewichte in dieselbe Datei schreiben (eine Datei für die App statt .onnx + .onnx.data)
+    import onnx
+    model = onnx.load(path)
+    onnx.save_model(model, path, save_as_external_data=False)
+    data = path + '.data'
+    if os.path.exists(data):
+        try:
+            os.remove(data)
+        except OSError:
+            pass
 
 
 def load(paths):

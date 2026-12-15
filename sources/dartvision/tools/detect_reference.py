@@ -307,14 +307,68 @@ def classify(board, tip, axis, gray_before, extension=None, max_extension=None, 
 AGREE_PX = 15              # px: beide Verfahren gelten als einig, wenn die Spitzen so nah beieinander liegen
 
 
+# --- Spitzen-Modell (optional, ONNX) ---
+TIP_MODEL = None           # onnxruntime-Sitzung, gesetzt über --model
+CROP_W, CROP_H, CROP_AX, CROP_AY = 96, 192, 48, 48   # wie tools/ml/train_tip.py
+MODEL_CONF_MIN = 0.12      # darunter ist die Wärmekarte des Modells nicht eindeutig genug
+MODEL_MAX_LATERAL_PX = 12  # Modell-Spitze höchstens so weit seitlich der Dartachse
+MODEL_MAX_ALONG_MM = 45.0  # … und höchstens so weit (Spitzenlänge, senkrecht gerechnet) vor dem Barrel-Ende
+
+
+def model_tip(after, anchor, up):
+    """Spitze per Modell: Ausschnitt so gedreht, dass der Dart nach oben zeigt, Anker (Barrel-Ende) bei (48, 48)."""
+    rot = math.degrees(math.atan2(up[1], up[0])) + 90.0
+    M = cv2.getRotationMatrix2D((float(anchor[0]), float(anchor[1])), rot, 1.0)
+    M[0, 2] += CROP_AX - anchor[0]
+    M[1, 2] += CROP_AY - anchor[1]
+    crop = cv2.warpAffine(after, M, (CROP_W, CROP_H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+    x = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB).astype(np.float32).transpose(2, 0, 1)[None] / 255.0
+    xy, conf = TIP_MODEL.run(None, {'crop': x})
+    Minv = cv2.invertAffineTransform(M)
+    tip = Minv @ np.array([xy[0][0], xy[0][1], 1.0])
+    return tip, float(conf[0])
+
+
+def apply_model(det, after):
+    if TIP_MODEL is None or det is None:
+        return det
+    tip, conf = model_tip(after, det['barrel'], det['axis'])
+    # Gegenprüfung mit der klassischen Geometrie: Spitze muss auf der Achse und vor dem Barrel-Ende liegen
+    u = det['axis']
+    perp = np.array([-u[1], u[0]])
+    v = tip - det['barrel']
+    along = float(v @ (-u))
+    lateral = float(abs(v @ perp))
+    px_per_mm = det['max_extension'] / MAX_TIP_MM if det.get('max_extension') else 2.6
+    problems = []
+    if conf < MODEL_CONF_MIN:
+        problems.append(f'Modell unsicher ({conf:.2f})')
+    if lateral > MODEL_MAX_LATERAL_PX:
+        problems.append(f'Modell-Spitze {lateral:.0f} px neben der Achse')
+    if along < -10 or along > MODEL_MAX_ALONG_MM * px_per_mm:
+        problems.append(f'Modell-Spitze {along:.0f} px entlang der Achse')
+    det = dict(det)
+    det.update(classic_tip=det['tip'], tip=tip, model_conf=conf, model_problems=problems, extension=None,
+               max_extension=None, end_ridge=None, extrapolated=False)
+    return det
+
+
 def detect_and_classify(board, before, after, mask, empty, gray_before):
     """Erkennt den neuen Dart mit zwei Verfahren (größte Veränderung / nur Neues gegenüber dem Leerbild) und
     bewertet. Sind sie sich nicht einig oder findet nur eines etwas, ist der Wurf nicht eindeutig (GESCHÄTZT,
     Auswahl aus beiden)."""
-    plain = detect_dart(board, before, after, mask)
-    fresh = detect_dart(board, before, after, mask, empty) if empty is not None else None
+    plain = apply_model(detect_dart(board, before, after, mask), after)
+    fresh = apply_model(detect_dart(board, before, after, mask, empty), after) if empty is not None else None
     def cls(det):
-        return classify(board, det['tip'], det['axis'], gray_before, det['extension'], det['max_extension'], det['end_ridge'], det['extrapolated'])
+        c = classify(board, det['tip'], det['axis'], gray_before, det['extension'], det['max_extension'], det['end_ridge'], det['extrapolated'])
+        if det.get('model_problems'):
+            # Modell und klassische Geometrie passen nicht zusammen: nicht bestätigen, Auswahl großzügig
+            c['status'] = 'GESCHÄTZT'
+            c['notes'] += det['model_problems']
+            b = np.array(c['board_mm'])
+            c['choices'] = sorted({c['field']} | {board.field(b + np.array([dx, dy]))
+                                                  for dx in (-UNC_CALIB, 0, UNC_CALIB) for dy in (-UNC_CALIB, 0, UNC_CALIB)})
+        return c
     if empty is None:
         return (plain, cls(plain)) if plain is not None else (None, None)
     if plain is None and fresh is None:
@@ -354,8 +408,15 @@ def main():
     ap.add_argument('--gt', help='Ground-Truth-CSV (image;reference;dart;field;note)')
     ap.add_argument('--calib', help='Kalibrierbild (Standard: letztes calib_*.jpg der Sitzung)')
     ap.add_argument('--out', default='detect_out')
+    ap.add_argument('--model', help='Spitzen-Modell (ONNX) statt klassischer Spitzenverfolgung')
+    ap.add_argument('--first', help='erst ab diesem Bild auswerten (z. B. img_0010.jpg)')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    if a.model:
+        import onnxruntime as ort
+        global TIP_MODEL
+        TIP_MODEL = ort.InferenceSession(a.model, providers=['CPUExecutionProvider'])
+        print(f'Spitzen-Modell: {a.model}')
 
     calib_path = os.path.join(a.session, a.calib) if a.calib else sorted(glob.glob(os.path.join(a.session, 'calib_*.jpg')))[-1]
     _, _, _, _, _, cres = cal.calibrate(calib_path)
@@ -369,7 +430,7 @@ def main():
           f'Kamera {np.round(board.camera)} mm (Abstand {np.linalg.norm(board.camera):.0f} mm)')
 
     if a.gt:
-        throws = [r for r in read_ground_truth(a.gt) if r['reference']]
+        throws = [r for r in read_ground_truth(a.gt) if r['reference'] and (not a.first or r['image'] >= a.first)]
     else:
         imgs = sorted(glob.glob(os.path.join(a.session, 'img_*.jpg')))
         throws = [dict(image=os.path.basename(imgs[i]), reference=os.path.basename(imgs[i - 1]), dart='', field='', note='')
@@ -402,7 +463,7 @@ def main():
             stats['total'] += 1
             continue
         res = dict(image=t['image'], detected=True, expected=t['field'], tip_px=[float(x) for x in det['tip']],
-                   extension_px=int(det['extension']), max_extension_px=int(det['max_extension']), **c)
+                   extension_px=det['extension'], max_extension_px=det['max_extension'], **c)
         results.append(res)
         if 'tip_mm' in t:
             # Fehler der erkannten Spitze gegenüber der Markierung (mm auf der Scheibe), zerlegt in radial/quer
@@ -425,7 +486,11 @@ def main():
                 stats['in_choices'] += t['field'] in c['choices']
             verdict = f"soll {t['field']:4s} {'OK    ' if ok else 'FALSCH'}"
         err_txt = f" | Fehler {res['error_mm']:4.1f} mm ({res['error_px']:4.0f} px)" if 'error_mm' in res else ''
-        print(f"{t['image']}: {c['field']:4s} {verdict}{err_txt} | {c['status']:9s} Grenze {c['boundary_mm']:5.2f} mm | Spitze {det['extension']}/{det['max_extension']} px Ende {det['end_ridge']:.0f} Breite {det['end_width']:.0f}{' ERG' if det['extrapolated'] else ''}"
+        if 'model_conf' in det:
+            res['model_conf'] = det['model_conf']
+            err_txt += f" | Modell {det['model_conf']:.2f}"
+        ext_txt = '' if det['extension'] is None else f" | Spitze {det['extension']}/{det['max_extension']} px"
+        print(f"{t['image']}: {c['field']:4s} {verdict}{err_txt} | {c['status']:9s} Grenze {c['boundary_mm']:5.2f} mm {ext_txt}"
               + (f" | Auswahl {'/'.join(c['choices'])}" if c['status'] == 'GESCHÄTZT' else '')
               + (f" | {'; '.join(c['notes'])}" if c['notes'] else ''))
 
