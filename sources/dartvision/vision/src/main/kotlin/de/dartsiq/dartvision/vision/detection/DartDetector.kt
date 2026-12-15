@@ -4,92 +4,170 @@ import de.dartsiq.dartvision.geometry.Homography
 import de.dartsiq.dartvision.geometry.Point2
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
-/** Ergebnis der Dart-Suche im Bild (Pixel, Sensor-Ausrichtung). */
+/** Ergebnis der Dart-Suche im Bild (Pixel des ganzen Bildes, Sensor-Ausrichtung). */
 data class DartDetection(
     /** Ende des Dartkörpers zur Scheibe hin (aus dem Differenzbild). */
     val barrel: Point2,
-    /** Ende der Stahlspitze = geschätzter Eintrittspunkt. */
+    /** Geschätzter Eintrittspunkt (klassisch oder vom Modell, siehe [classicTip]). */
     val tip: Point2,
     /** Einheitsvektor: Richtung, in die der Dart im Bild von der Scheibe absteht. */
     val axis: Point2,
-    /** Länge der Feinsuche ab Barrel-Ende (px). */
-    val extensionPx: Int,
+    /** Länge der klassischen Spitzenverfolgung ab Barrel-Ende (px), null wenn die Spitze vom Modell stammt. */
+    val extensionPx: Int?,
+    /** Höchstlänge der Verfolgung (px), null wenn die Spitze vom Modell stammt. */
+    val maxExtensionPx: Int?,
+    /** Stärke der Linie im Differenzbild am Barrel-Ende, null wenn die Spitze vom Modell stammt. */
+    val endRidge: Double?,
     /** Anzahl veränderter Pixel des Darts. */
     val areaPx: Int,
+    /** Px pro mm senkrecht zur Scheibe an dieser Stelle. */
+    val pxPerMm: Double,
+    /** Spitze der klassischen Verfolgung (gleich [tip], wenn kein Modell verwendet wurde). */
+    val classicTip: Point2 = tip,
+    val modelConfidence: Double? = null,
+    /** Widersprüche zwischen Modell und klassischer Geometrie (leer = passt). */
+    val modelProblems: List<String> = emptyList(),
 )
 
 /**
- * Findet den neu hinzugekommenen Dart zwischen zwei Bildern (Umsetzung von detect_dart in
- * tools/detect_reference.py): Differenzbild, Achse aus der Kameralage, Feinsuche der Stahlspitze.
+ * Findet den neu hinzugekommenen Dart (Umsetzung von detect_dart in tools/detect_reference.py):
+ * Differenzbild, Achse aus der Kameralage und dem schlanken Ende des Bereichs, Verfolgung der Stahlspitze.
+ *
+ * Zwei Verfahren: „größte Veränderung“ (vorher → nachher) und – mit Leerbild der Runde – „nur Neues“: alles,
+ * was schon im Bild vorher gegenüber dem Leerbild anders war, gehört zu bereits steckenden Darts.
  */
 class DartDetector(
     private val boardFromImage: Homography,
     private val pose: CameraPose,
+    /** mm: Radius der Suchmaske (Python: äußerer Doppelring + 30 mm). */
     private val boardRadiusMm: Double,
     private val params: DetectionParams = DetectionParams(),
 ) {
     private class Roi(val x0: Int, val y0: Int, val w: Int, val h: Int)
 
-    fun detect(before: RgbFrame, after: RgbFrame): DartDetection? {
-        require(before.width == after.width && before.height == after.height) { "Bildgrößen verschieden" }
-        val roi = boardRoi(before.width, before.height)
-        val diff = blurredDiff(before, after, roi)
+    /** Geglättete Farbkanäle eines Bildes im ROI (je 8 Bit). */
+    private class Blurred(val r: ByteArray, val g: ByteArray, val b: ByteArray)
+
+    /** Ergebnis beider Verfahren: [plain] = größte Veränderung, [fresh] = nur Neues (null ohne Leerbild). */
+    data class Pair2(val plain: DartDetection?, val fresh: DartDetection?)
+
+    fun detect(before: RgbFrame, after: RgbFrame, empty: RgbFrame? = null): Pair2 {
+        val roi = boardRoi(after)
+        val bb = blur(before, roi)
+        val ba = blur(after, roi)
+        val diff = maxDiff(bb, ba, roi)
         val mask = boardMask(roi)
-
-        // Schwelle, auf die Scheibe begrenzt, dann Öffnen 3×3
         val n = roi.w * roi.h
-        var bin = ByteArray(n) { if ((diff[it].toInt() and 0xFF) > params.diffThreshold && mask[it]) 1 else 0 }
-        bin = dilate(erode(bin, roi.w, roi.h), roi.w, roi.h)
+        val base = ByteArray(n) { if ((diff[it].toInt() and 0xFF) > params.diffThreshold && mask[it]) 1 else 0 }
+        val plain = locate(open(base.copyOf(), roi), diff, roi)
+        if (empty == null) return Pair2(plain, null)
 
+        val be = blur(empty, roi)
+        val dOld = maxDiff(bb, be, roi)
+        val dNew = maxDiff(ba, be, roi)
+        var old = ByteArray(n) { if ((dOld[it].toInt() and 0xFF) > params.diffThreshold) 1 else 0 }
+        old = dilateSquare(old, roi.w, roi.h, params.oldDartMarginPx)
+        val m = ByteArray(n) {
+            if (base[it].toInt() != 0 && (dNew[it].toInt() and 0xFF) > params.diffThreshold && old[it].toInt() == 0) 1 else 0
+        }
+        val fresh = locate(open(m, roi), diff, roi)
+        return Pair2(plain, fresh)
+    }
+
+    private fun open(bin: ByteArray, roi: Roi) = dilate(erode(bin, roi.w, roi.h), roi.w, roi.h)
+
+    private fun locate(bin: ByteArray, diff: ByteArray, roi: Roi): DartDetection? {
+        val n = roi.w * roi.h
         val labels = IntArray(n)
         val comps = components(bin, roi.w, roi.h, labels)
         val keep = comps.filter { it.area > params.minArea }
         if (keep.isEmpty()) return null
         val big = keep.maxBy { it.area }
         val anchor = Point2(big.sumX / big.area + roi.x0, big.sumY / big.area + roi.y0)
-        val u = pose.dartDirection(anchor)
-        val perp = Point2(-u.y, u.x)
+        var u = pose.dartDirection(anchor)
+        var perp = Point2(-u.y, u.x)
 
-        // Alle Pixel der behaltenen Teile im Korridor um die Achse
-        val keepIds = keep.map { it.id }.toHashSet()
-        val tt = ArrayList<Double>()
-        val pp = ArrayList<Double>()
+        // Pixel der behaltenen Teile im Korridor um die Achse (Korridor mit der Richtung aus der Kameralage)
+        val keepIds = BooleanArray(comps.size + 1)
+        for (c in keep) keepIds[c.id] = true
+        val px = ArrayList<Double>()
+        val py = ArrayList<Double>()
         for (y in 0 until roi.h) for (x in 0 until roi.w) {
             val l = labels[y * roi.w + x]
-            if (l == 0 || l !in keepIds) continue
+            if (l == 0 || !keepIds[l]) continue
             val dx = x + roi.x0 - anchor.x
             val dy = y + roi.y0 - anchor.y
-            val q = dx * perp.x + dy * perp.y
-            if (abs(q) < params.axisCorridorPx) {
-                tt += dx * u.x + dy * u.y
-                pp += q
+            if (abs(dx * perp.x + dy * perp.y) < params.axisCorridorPx) {
+                px += dx
+                py += dy
             }
         }
-        if (tt.isEmpty()) return null
-        val lo = percentile(tt, 0.3)
-        val lowPerp = tt.indices.filter { tt[it] < lo + 60 }.map { pp[it] }
+        if (px.isEmpty()) return null
+        var tt = px.indices.map { px[it] * u.x + py[it] * u.y }
+        var lo = percentile(tt, 0.3)
+
+        // Tatsächliche Dartrichtung aus dem schlanken Ende (Darts stecken schräg); die Kameralage bestimmt nur das Ende
+        val near = tt.indices.filter { tt[it] < lo + params.localAxisLengthPx }
+        if (near.size > 50) {
+            var mx = 0.0; var my = 0.0
+            for (i in near) { mx += px[i]; my += py[i] }
+            mx /= near.size; my /= near.size
+            var sxx = 0.0; var sxy = 0.0; var syy = 0.0
+            for (i in near) {
+                val a = px[i] - mx; val b = py[i] - my
+                sxx += a * a; sxy += a * b; syy += b * b
+            }
+            // Eigenwerte/-vektor der 2×2-Kovarianz (entspricht SVD der zentrierten Punkte)
+            val tr = sxx + syy
+            val det = sxx * syy - sxy * sxy
+            val disc = sqrt(max(0.0, tr * tr / 4 - det))
+            val l1 = tr / 2 + disc
+            val l2 = tr / 2 - disc
+            var ex: Double; var ey: Double
+            if (abs(sxy) > 1e-12) { ex = l1 - syy; ey = sxy } else if (sxx >= syy) { ex = 1.0; ey = 0.0 } else { ex = 0.0; ey = 1.0 }
+            val len = hypot(ex, ey)
+            ex /= len; ey /= len
+            if (ex * u.x + ey * u.y < 0) { ex = -ex; ey = -ey }
+            val dot = min(1.0, ex * u.x + ey * u.y)
+            val ratioOk = l1 > 2.5 * 2.5 * max(l2, 0.0) && l1 > 0
+            if (ratioOk && Math.toDegrees(acos(dot)) < params.maxAxisDeviationDeg) {
+                u = Point2(ex, ey)
+                perp = Point2(-u.y, u.x)
+                tt = px.indices.map { px[it] * u.x + py[it] * u.y }
+                lo = percentile(tt, 0.3)
+            }
+        }
+        val lowPerp = tt.indices.filter { tt[it] < lo + 60 }.map { px[it] * perp.x + py[it] * perp.y }
         val barrel = anchor + u * lo + perp * median(lowPerp)
 
-        val tip = refineTip(diff, roi, barrel, u, perp)
-        return DartDetection(barrel, tip.first, u, tip.second, keep.sumOf { it.area })
+        // Höchstlänge: Bildlänge einer maxTipMm langen, senkrecht stehenden Spitze an dieser Stelle
+        val maxExt = ceil(pose.perpendicularLengthPx(barrel, params.maxTipMm)).toInt()
+        val pxPerMm = maxExt / params.maxTipMm
+        val track = trackTip(diff, roi, barrel, u, perp, maxExt)
+        return DartDetection(
+            barrel = barrel, tip = track.tip, axis = u, extensionPx = track.extension, maxExtensionPx = maxExt,
+            endRidge = track.endRidge, areaPx = keep.sumOf { it.area }, pxPerMm = pxPerMm,
+        )
     }
 
-    /** Feinsuche: schmale Linie im Differenzbild entlang der Achse, quer nachgeführt; Schatten werden nicht verfolgt. */
-    private fun refineTip(diff: ByteArray, roi: Roi, barrel: Point2, u: Point2, perp: Point2): Pair<Point2, Int> {
+    private class Track(val tip: Point2, val extension: Int, val endRidge: Double)
+
+    /** Schmale Linie (Stahlspitze) im Differenzbild Schritt für Schritt verfolgen, seitliche Lage folgt der Spitze. */
+    private fun trackTip(diff: ByteArray, roi: Roi, barrel: Point2, u: Point2, perp: Point2, maxExt: Int): Track {
         fun at(p: Point2, k: Int): Double {
             val x = pyRound(p.x + perp.x * k) - roi.x0
             val y = pyRound(p.y + perp.y * k) - roi.y0
-            val cx = x.coerceIn(0, roi.w - 1)
-            val cy = y.coerceIn(0, roi.h - 1)
-            return (diff[cy * roi.w + cx].toInt() and 0xFF).toDouble()
+            return (diff[y.coerceIn(0, roi.h - 1) * roi.w + x.coerceIn(0, roi.w - 1)].toInt() and 0xFF).toDouble()
         }
 
         fun ridgeAt(p: Point2, k0: Int): Double {
@@ -99,39 +177,43 @@ class DartDetector(
             return if ((cen - l) * (cen - r) > 0) min(abs(cen - l), abs(cen - r)) else 0.0
         }
 
-        fun ridge(p: Point2, kPrev: Int): Pair<Double, Int> {
-            var best = 0.0 to kPrev
-            for (k in kPrev - 2..kPrev + 2) {
-                if (abs(k) > 4) continue
+        fun ridge(p: Point2): Pair<Double, Int> {
+            var best = 0.0 to 0
+            for (k in -1..1) {
                 val v = ridgeAt(p, k)
                 if (v > best.first) best = v to k
             }
             return best
         }
 
-        val ref = median((2 until 12).map { ridge(barrel + u * it.toDouble(), 0).first })
+        val ref = median((2 until 12).map { ridge(barrel + u * it.toDouble()).first })
+        var center = barrel
+        var lastPt = barrel
         var last = 0
-        var kCur = 0
-        var lateral = 0
-        for (s in 1..params.maxTipExtensionPx) {
-            val p = barrel - u * s.toDouble()
+        var miss = 0
+        for (s in 1..maxExt) {
+            val p = center - u
             var maxV = 0.0
             for (k in -4..4) maxV = max(maxV, at(p, k))
             val ring = listOf(at(p, -12), at(p, -10), at(p, 10), at(p, 12))
             val changed = maxV > 10 && maxV > 2.0 * max(median(ring), 3.0)
-            val (rv, kNew) = ridge(p, kCur)
+            val (rv, kNew) = ridge(p)
             if (changed && rv > max(params.ridgeMin, params.ridgeRel * ref)) {
+                center = p + perp * kNew.toDouble()
                 last = s
-                kCur = kNew
-                lateral = kNew
-            } else if (s - last > params.ridgeGapPx) {
-                break
+                lastPt = center
+                miss = 0
+            } else {
+                center = p
+                miss++
+                if (miss > params.ridgeGapPx) break
             }
         }
-        return (barrel + perp * lateral.toDouble() - u * last.toDouble()) to last
+        return Track(lastPt, last, ref)
     }
 
-    private fun boardRoi(width: Int, height: Int): Roi {
+    /** Rechteck um die Suchmaske, auf den vorhandenen Bildausschnitt begrenzt. */
+    private fun boardRoi(f: RgbFrame): Roi {
         val imageFromBoard = boardFromImage.inverse()
         var minX = Double.MAX_VALUE; var minY = Double.MAX_VALUE
         var maxX = -Double.MAX_VALUE; var maxY = -Double.MAX_VALUE
@@ -141,48 +223,51 @@ class DartDetector(
             minX = min(minX, p.x); minY = min(minY, p.y); maxX = max(maxX, p.x); maxY = max(maxY, p.y)
         }
         val m = 20
-        val x0 = (floor(minX).toInt() - m).coerceIn(0, width - 1)
-        val y0 = (floor(minY).toInt() - m).coerceIn(0, height - 1)
-        val x1 = (maxX.toInt() + m).coerceIn(x0 + 1, width)
-        val y1 = (maxY.toInt() + m).coerceIn(y0 + 1, height)
+        val x0 = (floor(minX).toInt() - m).coerceIn(f.x0, f.x0 + f.width - 1)
+        val y0 = (floor(minY).toInt() - m).coerceIn(f.y0, f.y0 + f.height - 1)
+        val x1 = (maxX.toInt() + m).coerceIn(x0 + 1, f.x0 + f.width)
+        val y1 = (maxY.toInt() + m).coerceIn(y0 + 1, f.y0 + f.height)
         return Roi(x0, y0, x1 - x0, y1 - y0)
     }
 
     private fun boardMask(roi: Roi): BooleanArray {
         val out = BooleanArray(roi.w * roi.h)
         for (y in 0 until roi.h) for (x in 0 until roi.w) {
-            val b = boardFromImage.map(Point2((x + roi.x0).toDouble(), (y + roi.y0).toDouble()))
+            val b = boardFromImage.mapOrNull(Point2((x + roi.x0).toDouble(), (y + roi.y0).toDouble())) ?: continue
             out[y * roi.w + x] = hypot(b.x, b.y) < boardRadiusMm
         }
         return out
     }
 
-    /** max über die Farbkanäle von |Gauß5×5(vorher) − Gauß5×5(nachher)| im ROI, 8 Bit. */
-    private fun blurredDiff(a: RgbFrame, b: RgbFrame, roi: Roi): ByteArray {
+    private fun blur(f: RgbFrame, roi: Roi): Blurred {
         val n = roi.w * roi.h
-        val out = ByteArray(n)
-        val ca = IntArray(n)
-        val cb = IntArray(n)
         val tmp = IntArray(n)
-        for (shift in intArrayOf(16, 8, 0)) {
-            channel(a, roi, shift, ca, tmp)
-            channel(b, roi, shift, cb, tmp)
-            for (i in 0 until n) {
-                val d = abs(ca[i] - cb[i])
-                if (d > (out[i].toInt() and 0xFF)) out[i] = d.toByte()
-            }
+        return Blurred(
+            ByteArray(n).also { channel(f, roi, 16, it, tmp) },
+            ByteArray(n).also { channel(f, roi, 8, it, tmp) },
+            ByteArray(n).also { channel(f, roi, 0, it, tmp) },
+        )
+    }
+
+    /** max über die Farbkanäle von |a − b|, 8 Bit. */
+    private fun maxDiff(a: Blurred, b: Blurred, roi: Roi): ByteArray {
+        val n = roi.w * roi.h
+        return ByteArray(n) {
+            val dr = abs((a.r[it].toInt() and 0xFF) - (b.r[it].toInt() and 0xFF))
+            val dg = abs((a.g[it].toInt() and 0xFF) - (b.g[it].toInt() and 0xFF))
+            val db = abs((a.b[it].toInt() and 0xFF) - (b.b[it].toInt() and 0xFF))
+            max(dr, max(dg, db)).toByte()
         }
-        return out
     }
 
     /** Ein Farbkanal, 5×5-Gauß ([1,4,6,4,1]/16, Rand gespiegelt wie BORDER_REFLECT_101), gerundet auf 8 Bit. */
-    private fun channel(f: RgbFrame, roi: Roi, shift: Int, out: IntArray, tmp: IntArray) {
+    private fun channel(f: RgbFrame, roi: Roi, shift: Int, out: ByteArray, tmp: IntArray) {
         val w = roi.w
         val h = roi.h
         val k = intArrayOf(1, 4, 6, 4, 1)
         fun px(x: Int, y: Int): Int {
-            val xx = reflect(x + roi.x0, f.width)
-            val yy = reflect(y + roi.y0, f.height)
+            val xx = reflect(x + roi.x0 - f.x0, f.width)
+            val yy = reflect(y + roi.y0 - f.y0, f.height)
             return (f.pixels[yy * f.width + xx] shr shift) and 0xFF
         }
         for (y in 0 until h) for (x in 0 until w) {
@@ -195,13 +280,12 @@ class DartDetector(
             for (j in 0..4) {
                 val yy = y + j - 2
                 s += k[j] * if (yy in 0 until h) tmp[yy * w + x] else {
-                    // Zeile außerhalb des ROI direkt aus dem Bild (horizontal geglättet)
                     var t = 0
                     for (i in 0..4) t += k[i] * px(x + i - 2, yy)
                     t
                 }
             }
-            out[y * w + x] = (s + 128) shr 8
+            out[y * w + x] = ((s + 128) shr 8).toByte()
         }
     }
 
@@ -231,6 +315,38 @@ class DartDetector(
                 if (!erode && s != 0) { v = 1; break@loop }
             }
             out[y * w + x] = v.toByte()
+        }
+        return out
+    }
+
+    /** Dilatation mit Quadrat (2r+1)², getrennt in Zeilen und Spalten. */
+    private fun dilateSquare(src: ByteArray, w: Int, h: Int, r: Int): ByteArray {
+        val tmp = ByteArray(w * h)
+        for (y in 0 until h) {
+            var lastOn = -1_000_000
+            // Abstand zum nächsten gesetzten Pixel links/rechts über zwei Durchläufe
+            for (x in 0 until w) {
+                if (src[y * w + x].toInt() != 0) lastOn = x
+                if (x - lastOn <= r) tmp[y * w + x] = 1
+            }
+            lastOn = 1_000_000
+            for (x in w - 1 downTo 0) {
+                if (src[y * w + x].toInt() != 0) lastOn = x
+                if (lastOn - x <= r) tmp[y * w + x] = 1
+            }
+        }
+        val out = ByteArray(w * h)
+        for (x in 0 until w) {
+            var lastOn = -1_000_000
+            for (y in 0 until h) {
+                if (tmp[y * w + x].toInt() != 0) lastOn = y
+                if (y - lastOn <= r) out[y * w + x] = 1
+            }
+            lastOn = 1_000_000
+            for (y in h - 1 downTo 0) {
+                if (tmp[y * w + x].toInt() != 0) lastOn = y
+                if (lastOn - y <= r) out[y * w + x] = 1
+            }
         }
         return out
     }

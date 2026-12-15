@@ -20,7 +20,34 @@ Der Vorgänger-Prototyp ist unter dem Tag `archive/throw-detection-v10` archivie
 - Python-Referenz: `tools/calibrate_reference.py <bild.jpg> --out <ordner>` (zeichnet das Ergebnis ein); Kotlin stimmt auf echten Bildern auf < 0,1 mm überein
 - Testen auf dem Gerät: Scheibe ins Bild, **Sperren**, **Kalibrieren** → Vorschau mit eingezeichneten Ringen/Drähten und Fehlerwerten; Foto + JSON als `calib_xxxx`
 
-Noch nicht enthalten: Speichern/Laden der Kalibrierung, Erkennung, Scoring (Phasen 2–4).
+Kalibrierung läuft inzwischen automatisch (Sperren, Kalibrieren, bei Kameraversatz neu) und wird gespeichert.
+
+## Stand: Phase 3 – Wurferkennung in der App
+
+- Nach jedem **Auto-Foto** wertet die App den Wurf aus (`ThrowController`): Bild vorher → nachher, dazu das Leerbild der Runde
+  (Kalibrierfoto bzw. letztes als leer erkanntes Foto).
+- Kette in `:vision` (`ThrowEvaluator`, Umsetzung von `tools/detect_reference.py`): Dart mit zwei Verfahren suchen
+  („größte Veränderung“ und „nur Neues gegenüber dem Leerbild“), Achse aus Kameralage + schlankem Ende (PCA),
+  Spitze per **Modell** (`assets/tip_net.onnx`, ONNX Runtime) und Gegenprüfung mit der klassischen Spitzenverfolgung,
+  Drähte im Bild vorher messen, Feld und Status. **BESTÄTIGT** nur, wenn alles zusammenpasst, sonst **GESCHÄTZT** mit Auswahl.
+- Anzeige oben: Würfe der Runde, Feld groß. GESCHÄTZT → richtiges Feld antippen. Jedes Feld lässt sich über
+  „Anderes Feld …“ (oder Tippen auf das große Feld) korrigieren. Darunter das verwendete Dart-Set wählen.
+- Alles landet in `Documents/DartVision/<Sitzung>/throws.csv` (erkanntes Feld, Status, Auswahl, Korrektur, Spitze, Achse).
+- Kotlin und Python stimmen überein (Vergleich `tools/parity/`, Stand 15.12.2026): 111/111 Würfe mit gleichem Feld,
+  Status und Auswahl; Spitzen im Median 0,01 px gleich (Ausnahme: 6 Würfe mit unsicherem Modell, dort ohnehin GESCHÄTZT).
+
+Nach einer Sitzung (Bilder mit `adb pull` holen):
+
+```powershell
+python tools\import_app_session.py DartVision\<Sitzung>
+# -> tools\groundtruth\<Sitzung>.csv (Prüfdatei) und tools\groundtruth\cvat\<Sitzung>_vorlage.zip
+```
+
+Die Vorlage in CVAT beim neuen Task über **Actions → Upload annotations → CVAT 1.1** einspielen: Spitzen und Achsen sind
+vorgesetzt, nur Fehler verschieben, verdeckte Darts markieren und exportieren wie gewohnt.
+
+Neues Modell in die App übernehmen: `tools\ml\.venv\Scripts\python.exe tools\ml\export_app_model.py` (neuestes Modell),
+danach App neu bauen.
 
 ## Voraussetzungen
 
@@ -62,7 +89,8 @@ Zu prüfen und zurückzumelden:
 
 ## Bekannte Einschränkungen
 
-- Code wurde nicht in dieser Umgebung kompiliert oder auf dem Gerät getestet.
+- Die App wurde nicht in dieser Umgebung gebaut; `:geometry` und `:vision` sind mit kotlinc übersetzt und gegen Python geprüft.
+- Auswertung je Wurf auf dem PC ca. 1 s (ganzes Bild); auf dem S24 noch zu messen (Anzeige in Sekunden je Wurf).
 - Die Metadaten (Belichtung, ISO, Fokus) stammen aus dem Vorschau-Stream direkt vor und nach der Aufnahme, nicht aus dem Foto selbst.
 - Ob die Camera2-Sperre auch für die Fotoaufnahme greift, hängt von CameraX und dem Gerät ab – mit Schritt 4 prüfen.
 - Zoom ist auf 1×–1,3× begrenzt: unter 1× wäre Ultraweitwinkel, ab 2×/3× Sensor-Ausschnitt bzw. Telekamera (andere Optik, eigene Kalibrierung).

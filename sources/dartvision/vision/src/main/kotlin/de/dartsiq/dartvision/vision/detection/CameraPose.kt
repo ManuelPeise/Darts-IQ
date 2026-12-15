@@ -58,6 +58,12 @@ class CameraPose(boardFromImage: Homography, width: Int, height: Int, focal35mm:
         return Point2(f * cxx / czz + cx, f * cyy / czz + cy)
     }
 
+    /** Bildlänge (px) einer [mm] langen, senkrecht auf der Scheibe stehenden Strecke am Bildpunkt [image]. */
+    fun perpendicularLengthPx(image: Point2, mm: Double): Double {
+        val b = boardFromImage.map(image)
+        return project(b.x, b.y, 0.0).distanceTo(project(b.x, b.y, upSign * mm))
+    }
+
     /** Einheitsvektor im Bild: Richtung, in die ein senkrecht steckender Dart am Bildpunkt absteht. */
     fun dartDirection(image: Point2): Point2 {
         val b = boardFromImage.map(image)

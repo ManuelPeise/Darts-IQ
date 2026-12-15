@@ -26,8 +26,15 @@ $py = Join-Path $ml ".venv\Scripts\python.exe"
 if (-not (Test-Path $py)) { throw "Python-Umgebung fehlt. Zuerst .\train.ps1 ausführen." }
 
 # onnxruntime nachinstallieren, falls die Umgebung älter ist
-& $py -c "import onnxruntime" 2>$null
-if ($LASTEXITCODE -ne 0) { & $py -m pip install onnxruntime | Out-Null }
+$ErrorActionPreference = "Continue"
+& $py -c "import onnxruntime" *> $null
+$hasOrt = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = "Stop"
+if (-not $hasOrt) {
+    Write-Host "Installiere onnxruntime (einmalig) ..."
+    & $py -m pip install onnxruntime
+    if ($LASTEXITCODE -ne 0) { throw "onnxruntime konnte nicht installiert werden." }
+}
 
 if (-not $Classic -and -not $Model) {
     $latest = Get-ChildItem (Join-Path $ml "models") -Filter "*.onnx" | Sort-Object LastWriteTime -Descending | Select-Object -First 1

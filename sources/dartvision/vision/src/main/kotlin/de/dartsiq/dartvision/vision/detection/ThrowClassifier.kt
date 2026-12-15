@@ -19,7 +19,7 @@ enum class HitStatus {
     /** Mindestens die Messunsicherheit von jeder Feldgrenze entfernt. */
     CONFIRMED,
 
-    /** Nahe einer Feldgrenze – Auswahl anbieten. */
+    /** Nahe einer Feldgrenze oder Spitze nicht gesichert – Auswahl anbieten. */
     ESTIMATED,
 }
 
@@ -31,7 +31,7 @@ data class ThrowResult(
     /** Abstand zur nächsten Feldgrenze (mm). */
     val boundaryMm: Double,
     val status: HitStatus,
-    /** Infrage kommende Felder (bei CONFIRMED nur das erkannte). */
+    /** Infrage kommende Felder (bei CONFIRMED nur das erkannte), nach Bezeichnung sortiert. */
     val choices: List<BoardField>,
     val notes: List<String>,
 )
@@ -59,8 +59,22 @@ class ThrowClassifier(
         data class Radial(val angle: Double, override val distance: Double) : Boundary
     }
 
-    /** [grayBefore]: Graustufen des Bildes vor dem Wurf (Sensor-Ausrichtung). */
-    fun classify(tip: Point2, grayBefore: ByteArray, width: Int, height: Int): ThrowResult {
+    fun fieldAt(boardMm: Point2): BoardField = BoardField.at(boardMm, profile)
+
+    /** Felder rund um [boardMm] im Abstand ±[spread] mm (3×3-Raster), nach Bezeichnung sortiert. */
+    fun fieldsAround(boardMm: Point2, spread: Double): List<BoardField> {
+        val set = HashSet<BoardField>()
+        for (dx in doubleArrayOf(-spread, 0.0, spread)) for (dy in doubleArrayOf(-spread, 0.0, spread)) {
+            set += BoardField.at(boardMm + Point2(dx, dy), profile)
+        }
+        return set.sortedBy { it.label }
+    }
+
+    /**
+     * [grayBefore]: Graustufen des Bildes vor dem Wurf. [detection]: Angaben der klassischen Spitzenverfolgung
+     * (bei einer Modell-Spitze sind sie null und werden nicht geprüft).
+     */
+    fun classify(tip: Point2, grayBefore: GrayFrame, detection: DartDetection? = null): ThrowResult {
         val b = boardFromImage.map(tip)
         var corrected = b
         var minD = 99.0
@@ -68,7 +82,7 @@ class ThrowClassifier(
         val notes = ArrayList<String>()
 
         for (bd in nearbyBoundaries(b)) {
-            val off = wireOffset(bd, b, grayBefore, width, height)
+            val off = wireOffset(bd, b, grayBefore)
             if (off == null) {
                 notes += "${kind(bd)} nicht messbar"
                 spread = params.uncertaintyCalibrationMm
@@ -85,15 +99,17 @@ class ThrowClassifier(
         }
 
         val field = BoardField.at(corrected, profile)
-        val status = if (minD >= params.uncertaintyMeasuredMm) HitStatus.CONFIRMED else HitStatus.ESTIMATED
-        val choices = if (status == HitStatus.CONFIRMED) listOf(field) else {
-            val set = LinkedHashSet<BoardField>()
-            set += field
-            for (dx in doubleArrayOf(-spread, 0.0, spread)) for (dy in doubleArrayOf(-spread, 0.0, spread)) {
-                set += BoardField.at(corrected + Point2(dx, dy), profile)
-            }
-            set.toList()
+        var status = if (minD >= params.uncertaintyMeasuredMm) HitStatus.CONFIRMED else HitStatus.ESTIMATED
+        val ext = detection?.extensionPx
+        // Ohne sichtbare Stahlspitze (verdeckt, Gruppe, Flight davor) ist der Eintrittspunkt nicht gesichert
+        if (ext != null && ext < params.minTipPx && (detection.endRidge == null || detection.endRidge < params.tipRidgeEnd)) {
+            status = HitStatus.ESTIMATED; notes += "Spitze nicht sichtbar"; spread = max(spread, params.uncertaintyCalibrationMm)
         }
+        val maxExt = detection?.maxExtensionPx
+        if (ext != null && maxExt != null && ext >= maxExt) {
+            status = HitStatus.ESTIMATED; notes += "Spitze an Höchstlänge"; spread = max(spread, params.uncertaintyCalibrationMm)
+        }
+        val choices = if (status == HitStatus.CONFIRMED) listOf(field) else fieldsAround(corrected, spread)
         return ThrowResult(field, corrected, minD, status, choices, notes)
     }
 
@@ -117,7 +133,7 @@ class ThrowClassifier(
     }
 
     /** Versatz (mm) des im Bild gemessenen Drahts gegenüber der Kalibrierung, oder null. */
-    private fun wireOffset(bd: Boundary, tipB: Point2, gray: ByteArray, w: Int, h: Int): Double? {
+    private fun wireOffset(bd: Boundary, tipB: Point2, gray: GrayFrame): Double? {
         val step = 0.05
         val n = 101 // -2,5 … +2,5 mm
         val ws = DoubleArray(n) { -2.5 + it * step }
@@ -130,8 +146,8 @@ class ThrowClassifier(
             val y0 = floor(q.y).toInt()
             val fx = q.x - x0
             val fy = q.y - y0
-            fun v(x: Int, y: Int) = if (x < 0 || y < 0 || x >= w || y >= h) 0.0 else (gray[y * w + x].toInt() and 0xFF).toDouble()
-            return (v(x0, y0) * (1 - fx) + v(x0 + 1, y0) * fx) * (1 - fy) + (v(x0, y0 + 1) * (1 - fx) + v(x0 + 1, y0 + 1) * fx) * fy
+            return (gray.at(x0, y0) * (1 - fx) + gray.at(x0 + 1, y0) * fx) * (1 - fy) +
+                (gray.at(x0, y0 + 1) * (1 - fx) + gray.at(x0 + 1, y0 + 1) * fx) * fy
         }
 
         when (bd) {

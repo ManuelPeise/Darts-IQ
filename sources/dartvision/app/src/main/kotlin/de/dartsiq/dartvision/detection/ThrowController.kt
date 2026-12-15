@@ -1,0 +1,275 @@
+package de.dartsiq.dartvision.detection
+
+import android.content.Context
+import de.dartsiq.dartvision.calibration.CalibrationController
+import de.dartsiq.dartvision.calibration.CalibrationStatus
+import de.dartsiq.dartvision.calibration.StoredCalibration
+import de.dartsiq.dartvision.camera.CameraController
+import de.dartsiq.dartvision.camera.CapturedShot
+import de.dartsiq.dartvision.geometry.BoardField
+import de.dartsiq.dartvision.vision.detection.CameraPose
+import de.dartsiq.dartvision.vision.detection.DartDetection
+import de.dartsiq.dartvision.vision.detection.HitStatus
+import de.dartsiq.dartvision.vision.detection.RgbFrame
+import de.dartsiq.dartvision.vision.detection.ThrowEvaluator
+import de.dartsiq.dartvision.vision.detection.ThrowResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Ein ausgewerteter Wurf. */
+data class ThrowEntry(
+    val image: String,
+    val reference: String,
+    /** Leerbild der Runde, null wenn keines vorlag. */
+    val empty: String?,
+    val dartSet: String,
+    val result: ThrowResult?,
+    val detection: DartDetection?,
+    /** Vom Spieler gewähltes bzw. korrigiertes Feld (Bezeichnung, z. B. „T20“, „Miss“, „kein Dart“), sonst null. */
+    val confirmed: String? = null,
+    val durationMs: Long = 0,
+    /** Hinweis, wenn nicht ausgewertet werden konnte. */
+    val message: String? = null,
+) {
+    /** Feld, das zählt: Korrektur des Spielers, sonst erkanntes Feld. */
+    val finalLabel: String? get() = confirmed ?: result?.field?.label
+    val needsChoice: Boolean get() = confirmed == null && result?.status == HitStatus.ESTIMATED
+}
+
+data class ThrowUiState(
+    /** Modell aus den Assets, null = klassische Spitzenverfolgung. */
+    val modelName: String? = null,
+    val busy: Boolean = false,
+    /** Würfe der aktuellen Runde (seit dem letzten Leerbild). */
+    val round: List<ThrowEntry> = emptyList(),
+    val info: String = "Warte auf Leerbild (Kalibrierung oder leere Scheibe)",
+    val dartSet: String = DART_SETS.first(),
+    val total: Int = 0,
+) {
+    companion object {
+        /** Wie die Eigenschaft dart_set in CVAT (docs/annotation-guide.md). */
+        val DART_SETS = listOf("rot", "blau-gelb", "silber-rot", "unbekannt")
+    }
+}
+
+/**
+ * Wertet jedes Auto-Foto aus: Bild vorher → nachher (+ Leerbild der Runde), Modell + klassische Gegenprüfung,
+ * Drähte, Feld und Status. Alle Würfe und Korrekturen werden in der Sitzung als throws.csv gespeichert
+ * (Trainingsdaten, Auswertung mit tools/import_app_session.py).
+ */
+class ThrowController(
+    context: Context,
+    private val camera: CameraController,
+    private val calibration: CalibrationController,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val mutex = Mutex()
+    private val model: OnnxTipModel? = try {
+        OnnxTipModel.load(context)
+    } catch (e: Exception) {
+        android.util.Log.e("DartVision", "Spitzen-Modell konnte nicht geladen werden", e)
+        null
+    }
+
+    private val _state = MutableStateFlow(ThrowUiState(modelName = model?.name))
+    val state: StateFlow<ThrowUiState> = _state.asStateFlow()
+
+    private class Shot(val name: String, val jpeg: ByteArray)
+
+    private var empty: Shot? = null
+    private var previous: Shot? = null
+    private val all = ArrayList<ThrowEntry>()
+
+    /** Ausgewertete Bildbereiche (Name → Bild), höchstens drei (Leerbild, vorher, nachher). */
+    private val frames = LinkedHashMap<String, RgbFrame>()
+    private var evaluatorKey: String? = null
+    private var evaluator: ThrowEvaluator? = null
+
+    init {
+        scope.launch { camera.shots.collect { handle(it) } }
+    }
+
+    fun setDartSet(set: String) = _state.update { it.copy(dartSet = set) }
+
+    /** Feld eines Wurfs festlegen (Auswahl bei GESCHÄTZT oder Korrektur); wird als Trainingsdatum gespeichert. */
+    fun confirm(image: String, label: String) {
+        scope.launch {
+            mutex.withLock {
+                val i = all.indexOfFirst { it.image == image }
+                if (i < 0) return@withLock
+                all[i] = all[i].copy(confirmed = label)
+                publish()
+                writeLog()
+            }
+        }
+    }
+
+    private suspend fun handle(shot: CapturedShot) = mutex.withLock {
+        val s = Shot(shot.name, shot.jpeg)
+        when {
+            shot.isCalibration || shot.boardEmpty == true -> {
+                empty = s
+                previous = s
+                _state.update {
+                    it.copy(round = emptyList(), info = if (shot.isCalibration) "Leere Scheibe (Kalibrierung) – bereit" else "Leere Scheibe – neue Runde")
+                }
+                frames.clear()
+            }
+            else -> evaluate(s)
+        }
+    }
+
+    private suspend fun evaluate(current: Shot) {
+        val before = previous
+        previous = current
+        val dartSet = _state.value.dartSet
+        if (before == null) {
+            add(ThrowEntry(current.name, "", null, dartSet, null, null, message = "Kein Bild davor – bitte Darts ziehen (Leerbild)"))
+            return
+        }
+        val stored = (calibration.status.value as? CalibrationStatus.Valid)?.stored
+        if (stored == null) {
+            add(ThrowEntry(current.name, before.name, empty?.name, dartSet, null, null, message = "Keine gültige Kalibrierung"))
+            return
+        }
+        _state.update { it.copy(busy = true) }
+        val start = System.currentTimeMillis()
+        val entry = try {
+            withContext(Dispatchers.Default) {
+                val ev = evaluatorFor(stored, current.jpeg)
+                val rect = FrameDecoder.boardRect(
+                    stored.boardFromImage, stored.profile.doubleOuterMm + ThrowEvaluator.SEARCH_MARGIN_MM,
+                    stored.imageWidth, stored.imageHeight,
+                )
+                fun frame(s: Shot): RgbFrame = frames.getOrPut(s.name) { FrameDecoder.decode(s.jpeg, rect) }
+                val emptyShot = empty
+                val emptyFrame = if (emptyShot != null && emptyShot.name != before.name) frame(emptyShot) else null
+                val result = ev.evaluate(frame(before), frame(current), emptyFrame)
+                // Nur Leerbild, vorher und nachher behalten
+                val keep = setOfNotNull(emptyShot?.name, current.name)
+                frames.keys.retainAll(keep)
+                ThrowEntry(
+                    current.name, before.name, emptyShot?.name, dartSet, result?.result, result?.detection,
+                    durationMs = System.currentTimeMillis() - start,
+                    message = if (result == null) "Kein neuer Dart gefunden" else null,
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("DartVision", "Auswertung fehlgeschlagen", e)
+            ThrowEntry(current.name, before.name, empty?.name, dartSet, null, null, message = "Auswertung fehlgeschlagen: ${e.message}")
+        }
+        _state.update { it.copy(busy = false) }
+        add(entry)
+    }
+
+    private fun evaluatorFor(stored: StoredCalibration, jpeg: ByteArray): ThrowEvaluator {
+        val (w, h) = FrameDecoder.size(jpeg)
+        require(w == stored.imageWidth && h == stored.imageHeight) {
+            "Bildgröße $w×$h passt nicht zur Kalibrierung ${stored.imageWidth}×${stored.imageHeight}"
+        }
+        val key = "${stored.createdAtUtc}/${stored.shotName}"
+        evaluator?.takeIf { evaluatorKey == key }?.let { return it }
+        val pose = CameraPose(stored.boardFromImage, w, h, FrameDecoder.focal35(jpeg))
+        return ThrowEvaluator(stored.boardFromImage, stored.profile, pose, model).also {
+            evaluator = it
+            evaluatorKey = key
+        }
+    }
+
+    private suspend fun add(entry: ThrowEntry) {
+        all += entry
+        _state.update {
+            it.copy(
+                round = it.round + entry,
+                total = all.size,
+                info = entry.message ?: "Wurf ${it.round.size + 1} ausgewertet (%.1f s)".format(java.util.Locale.ROOT, entry.durationMs / 1000.0),
+            )
+        }
+        writeLog()
+    }
+
+    private fun publish() {
+        val byImage = all.associateBy { it.image }
+        _state.update { s -> s.copy(round = s.round.map { byImage[it.image] ?: it }) }
+    }
+
+    private suspend fun writeLog() {
+        val text = ThrowLog.format(all, model?.name)
+        withContext(Dispatchers.IO) {
+            try {
+                camera.writeSessionText(ThrowLog.FILE_NAME, "text/csv", text)
+            } catch (e: Exception) {
+                android.util.Log.e("DartVision", "throws.csv konnte nicht geschrieben werden", e)
+            }
+        }
+    }
+
+    fun release() {
+        scope.cancel()
+        model?.close()
+    }
+}
+
+/** Protokoll der Würfe einer Sitzung (CSV mit Semikolon, UTF-8). */
+object ThrowLog {
+    const val FILE_NAME = "throws.csv"
+    const val HEADER = "image;reference;empty;dart_set;field;status;choices;confirmed;tip_x;tip_y;barrel_x;barrel_y;" +
+        "axis_x;axis_y;board_x;board_y;model_conf;ms;notes"
+
+    fun format(entries: List<ThrowEntry>, modelName: String?): String = buildString {
+        append("# DartVision Würfe, Modell ${modelName ?: "klassisch"}; confirmed = vom Spieler gewählt/korrigiert\r\n")
+        append("# ").append(HEADER).append("\r\n")
+        for (e in entries) {
+            val r = e.result
+            val d = e.detection
+            fun f(v: Double?) = v?.let { "%.2f".format(java.util.Locale.ROOT, it) } ?: ""
+            val status = when (r?.status) {
+                HitStatus.CONFIRMED -> "BESTÄTIGT"
+                HitStatus.ESTIMATED -> "GESCHÄTZT"
+                null -> ""
+            }
+            val notes = (r?.notes.orEmpty() + listOfNotNull(e.message)).joinToString(" | ").replace(";", ",")
+            append(
+                listOf(
+                    e.image, e.reference, e.empty.orEmpty(), e.dartSet, r?.field?.label.orEmpty(), status,
+                    r?.choices?.joinToString("/") { it.label }.orEmpty(), e.confirmed.orEmpty(),
+                    f(d?.tip?.x), f(d?.tip?.y), f(d?.barrel?.x), f(d?.barrel?.y),
+                    d?.axis?.x?.let { "%.4f".format(java.util.Locale.ROOT, it) }.orEmpty(),
+                    d?.axis?.y?.let { "%.4f".format(java.util.Locale.ROOT, it) }.orEmpty(),
+                    f(r?.boardMm?.x), f(r?.boardMm?.y),
+                    d?.modelConfidence?.let { "%.3f".format(java.util.Locale.ROOT, it) }.orEmpty(),
+                    e.durationMs.toString(), notes,
+                ).joinToString(";"),
+            ).append("\r\n")
+        }
+    }
+}
+
+/** Gültige Feldbezeichnungen für die Korrektur von Hand (z. B. „t20“ → „T20“). */
+object FieldLabels {
+    const val NO_DART = "kein Dart"
+
+    fun normalize(text: String): String? {
+        val t = text.trim().uppercase()
+        if (t.isEmpty()) return null
+        if (t == "MISS" || t == "M" || t == "0") return "Miss"
+        if (t == "SB" || t == "25") return "SB"
+        if (t == "DB" || t == "BULL" || t == "50") return "DB"
+        val m = Regex("^([SDT]?)(\\d{1,2})$").find(t) ?: return null
+        val n = m.groupValues[2].toInt()
+        if (n !in 1..20) return null
+        return (m.groupValues[1].ifEmpty { "S" }) + n
+    }
+
+    fun of(field: BoardField) = field.label
+}

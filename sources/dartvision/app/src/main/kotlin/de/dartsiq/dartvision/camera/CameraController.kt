@@ -30,7 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -70,6 +72,14 @@ class CameraController(
         CameraState(zoomRatio = settings.zoomRatio, sessionName = store.sessionName),
     )
     val state: StateFlow<CameraState> = _state.asStateFlow()
+
+    private val _shots = MutableSharedFlow<CapturedShot>(extraBufferCapacity = 8)
+
+    /** Auto-Fotos und Kalibrierfotos (JPEG im Speicher) für die Wurferkennung. */
+    val shots: SharedFlow<CapturedShot> = _shots
+
+    /** Schreibt bzw. ersetzt eine Textdatei im Ordner der Sitzung (z. B. throws.csv). */
+    fun writeSessionText(name: String, mimeType: String, text: String) = store.replaceText(name, mimeType, text)
 
     private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
@@ -278,29 +288,7 @@ class CameraController(
         val before = snapshot()
         _state.update { it.copy(isCapturing = true) }
         try {
-            val bytes = suspendCancellableCoroutine<ByteArray> { cont ->
-                capture.takePicture(
-                    captureExecutor,
-                    object : ImageCapture.OnImageCapturedCallback() {
-                        override fun onCaptureSuccess(image: ImageProxy) {
-                            try {
-                                val buffer = image.planes[0].buffer
-                                val data = ByteArray(buffer.remaining())
-                                buffer.get(data)
-                                cont.resume(data)
-                            } catch (e: Exception) {
-                                cont.resumeWithException(e)
-                            } finally {
-                                image.close()
-                            }
-                        }
-
-                        override fun onError(exception: ImageCaptureException) {
-                            cont.resumeWithException(exception)
-                        }
-                    },
-                )
-            }
+            val bytes = takeJpeg(capture)
             val up = gravitySensor.gravity?.let { GravitySensor.upInImage(it, sensorRotationDegrees) }
             withContext(Dispatchers.IO) {
                 val uri = store.create("$name.jpg", "image/jpeg")
@@ -308,6 +296,7 @@ class CameraController(
                 store.writeText("$name.json", "application/json", metadata(name, index, MODE_CALIBRATION, before, snapshot()).toString(2))
             }
             _state.update { it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg") }
+            _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = true, isCalibration = true))
             CalibrationShot(bytes, up, name)
         } catch (e: Exception) {
             _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
@@ -396,39 +385,49 @@ class CameraController(
         val before = snapshot()
         _state.update { it.copy(isCapturing = true) }
         try {
-            val uri = withContext(Dispatchers.IO) { store.create("$name.jpg", "image/jpeg") }
-            try {
-                withContext(Dispatchers.IO) { store.openOutput(uri) }.use { stream ->
-                    suspendCancellableCoroutine<Unit> { cont ->
-                        capture.takePicture(
-                            ImageCapture.OutputFileOptions.Builder(stream).build(),
-                            captureExecutor,
-                            object : ImageCapture.OnImageSavedCallback {
-                                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                                    cont.resume(Unit)
-                                }
-
-                                override fun onError(exception: ImageCaptureException) {
-                                    cont.resumeWithException(exception)
-                                }
-                            },
-                        )
-                    }
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.IO) { store.delete(uri) }
-                throw e
+            val bytes = takeJpeg(capture)
+            withContext(Dispatchers.IO) {
+                val uri = store.create("$name.jpg", "image/jpeg")
+                store.openOutput(uri).use { it.write(bytes) }
             }
             val meta = metadata(name, index, mode, before, snapshot()).apply { extra.forEach { (k, v) -> put(k, v) } }
             withContext(Dispatchers.IO) { store.writeText("$name.json", "application/json", meta.toString(2)) }
             _state.update {
                 it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg")
             }
+            if (mode == MODE_AUTO) {
+                _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = extra["boardEmpty"] as? Boolean, isCalibration = false))
+            }
             true
         } catch (e: Exception) {
             _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
             false
         }
+    }
+
+    /** Foto in voller Auflösung als JPEG im Speicher (mit EXIF). */
+    private suspend fun takeJpeg(capture: ImageCapture): ByteArray = suspendCancellableCoroutine { cont ->
+        capture.takePicture(
+            captureExecutor,
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    try {
+                        val buffer = image.planes[0].buffer
+                        val data = ByteArray(buffer.remaining())
+                        buffer.get(data)
+                        cont.resume(data)
+                    } catch (e: Exception) {
+                        cont.resumeWithException(e)
+                    } finally {
+                        image.close()
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    cont.resumeWithException(exception)
+                }
+            },
+        )
     }
 
     private data class Snapshot(

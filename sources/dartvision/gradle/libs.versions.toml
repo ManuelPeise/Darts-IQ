@@ -1,4 +1,4 @@
-# Versionen aus dem Prototyp übernommen (dort mit AGP 9 / Gradle 9.5 gebaut)
+﻿# Versionen aus dem Prototyp übernommen (dort mit AGP 9 / Gradle 9.5 gebaut)
 [versions]
 agp = "9.3.3"
 kotlin = "2.2.21"
@@ -10,6 +10,8 @@ junit4 = "4.13.2"
 junit5 = "5.11.4"
 # Offizielles OpenCV für Android (Apache 2.0)
 opencv-android = "4.9.0"
+# ONNX Runtime für das Spitzen-Modell (MIT)
+onnxruntime = "1.22.0"
 
 [libraries]
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
@@ -23,6 +25,7 @@ compose-foundation = { module = "androidx.compose.foundation:foundation" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 opencv-android = { module = "org.opencv:opencv", version.ref = "opencv-android" }
 junit5-bom = { module = "org.junit:junit-bom", version.ref = "junit5" }
 junit5-jupiter = { module = "org.junit.jupiter:junit-jupiter" }

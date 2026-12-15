@@ -40,6 +40,16 @@ class CaptureStore(private val context: Context) {
         context.contentResolver.delete(uri, null, null)
     }
 
+    private val replaceable = HashMap<String, Uri>()
+
+    /** Wie [writeText], ersetzt aber bei weiteren Aufrufen den Inhalt derselben Datei. */
+    @Synchronized
+    fun replaceText(displayName: String, mimeType: String, text: String) {
+        val uri = replaceable.getOrPut(displayName) { create(displayName, mimeType) }
+        (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Datei konnte nicht geöffnet werden: $uri"))
+            .use { it.write(text.toByteArray(Charsets.UTF_8)) }
+    }
+
     fun writeText(displayName: String, mimeType: String, text: String) {
         val uri = create(displayName, mimeType)
         openOutput(uri).use { it.write(text.toByteArray(Charsets.UTF_8)) }

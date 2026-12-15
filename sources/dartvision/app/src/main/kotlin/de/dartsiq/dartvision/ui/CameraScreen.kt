@@ -38,13 +38,20 @@ import de.dartsiq.dartvision.calibration.CalibrationController
 import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.CameraState
+import de.dartsiq.dartvision.detection.ThrowController
 import java.util.Locale
 
 @Composable
-fun CameraScreen(controller: CameraController, calibration: CalibrationController, lifecycleOwner: LifecycleOwner) {
+fun CameraScreen(
+    controller: CameraController,
+    calibration: CalibrationController,
+    throws: ThrowController,
+    lifecycleOwner: LifecycleOwner,
+) {
     val state by controller.state.collectAsState()
     val calibrationState by calibration.state.collectAsState()
     val calibrationStatus by calibration.status.collectAsState()
+    val throwState by throws.state.collectAsState()
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -58,7 +65,11 @@ fun CameraScreen(controller: CameraController, calibration: CalibrationControlle
             },
         )
 
-        StatusPanel(state, calibrationStatus, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp))
+        Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
+            StatusPanel(state, calibrationStatus)
+            Spacer(Modifier.height(8.dp))
+            ThrowPanel(throwState, onConfirm = throws::confirm, onDartSet = throws::setDartSet)
+        }
 
         ControlPanel(
             state = state,

@@ -55,8 +55,11 @@ if (-not (Test-Path $marker)) {
     Write-Host "Installiere Pakete (einmalig, PyTorch aus $TorchIndex) ..."
     Invoke-Py @("-m", "pip", "install", "--upgrade", "pip")
     Invoke-Py @("-m", "pip", "install", "-r", (Join-Path $ml "requirements.txt"))
+    # PyTorch aus der gewählten Quelle (CPU oder CUDA); eine andere bereits installierte Variante wird ersetzt
+    try { & $py -m pip uninstall -y torch *> $null } catch { }
     Invoke-Py @("-m", "pip", "install", "torch", "--index-url", $TorchIndex)
-    New-Item -ItemType File -Path $marker | Out-Null
+    Get-ChildItem $venv -Filter ".installed-*" | Remove-Item -Force
+    New-Item -ItemType File -Path $marker -Force | Out-Null
 }
 Invoke-Py @("-c", "import torch; print('PyTorch', torch.__version__, '| Grafikkarte:', torch.cuda.is_available())")
 

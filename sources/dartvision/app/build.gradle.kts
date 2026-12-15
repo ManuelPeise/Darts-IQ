@@ -1,4 +1,4 @@
-// DartVision-App (AGP 9: Kotlin ist eingebaut, kein kotlin-android-Plugin nötig)
+﻿// DartVision-App (AGP 9: Kotlin ist eingebaut, kein kotlin-android-Plugin nötig)
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -29,6 +29,7 @@ android {
 dependencies {
     implementation(project(":vision"))
     implementation(libs.opencv.android)
+    implementation(libs.onnxruntime.android)
 
     implementation(libs.coroutines.android)
 
