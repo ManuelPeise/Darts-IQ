@@ -105,20 +105,49 @@ class DartDetector(
         val keep = comps.filter { it.area > params.minArea }
         if (keep.isEmpty()) return null
         val big = keep.maxBy { it.area }
-        val anchor = Point2(big.sumX / big.area + roi.x0, big.sumY / big.area + roi.y0)
+        val anchor0 = Point2(big.sumX / big.area + roi.x0, big.sumY / big.area + roi.y0)
+        var anchor = anchor0
         var u = pose.dartDirection(anchor)
-        var perp = Point2(-u.y, u.x)
 
-        // Pixel der behaltenen Teile im Korridor um die Achse (Korridor mit der Richtung aus der Kameralage)
+        // Alle Pixel der behaltenen Teile (Bildkoordinaten)
         val keepIds = BooleanArray(comps.size + 1)
         for (c in keep) keepIds[c.id] = true
-        val px = ArrayList<Double>()
-        val py = ArrayList<Double>()
-        for (y in 0 until roi.h) for (x in 0 until roi.w) {
-            val l = labels[y * roi.w + x]
-            if (l == 0 || !keepIds[l]) continue
-            val dx = x + roi.x0 - anchor.x
-            val dy = y + roi.y0 - anchor.y
+        var nAll = 0
+        for (i in 0 until n) if (labels[i] != 0 && keepIds[labels[i]]) nAll++
+        val ax = DoubleArray(nAll)
+        val ay = DoubleArray(nAll)
+        run {
+            var k = 0
+            for (y in 0 until roi.h) for (x in 0 until roi.w) {
+                val l = labels[y * roi.w + x]
+                if (l == 0 || !keepIds[l]) continue
+                ax[k] = (x + roi.x0).toDouble(); ay[k] = (y + roi.y0).toDouble(); k++
+            }
+        }
+
+        // Korridor am Schaft ausrichten: Gerade durch die Hälfte der Punkte zur Spitze hin, schrittweise
+        val u0 = u
+        for (iter in 0 until params.shaftFitIterations) {
+            val pp = Point2(-u.y, u.x)
+            val sel = (0 until nAll).filter { abs((ax[it] - anchor.x) * pp.x + (ay[it] - anchor.y) * pp.y) < params.axisCorridorPx }
+            if (sel.size < 200) break
+            val t = sel.map { (ax[it] - anchor.x) * u.x + (ay[it] - anchor.y) * u.y }
+            val med = median(t)
+            val half = sel.indices.filter { t[it] < med }.map { sel[it] }
+            if (half.size < 100) break
+            val fit = principalAxis(half.map { ax[it] }, half.map { ay[it] }, u0) ?: break
+            if (fit.l1 < 4.0 * fit.l2 || Math.toDegrees(acos(min(1.0, fit.dir.x * u0.x + fit.dir.y * u0.y))) > params.maxAxisDeviationDeg) break
+            anchor = fit.center
+            u = fit.dir
+        }
+        var perp = Point2(-u.y, u.x)
+
+        // Pixel im Korridor um die Achse, relativ zum Anker
+        var px = ArrayList<Double>()
+        var py = ArrayList<Double>()
+        for (k in 0 until nAll) {
+            val dx = ax[k] - anchor.x
+            val dy = ay[k] - anchor.y
             if (abs(dx * perp.x + dy * perp.y) < params.axisCorridorPx) {
                 px += dx
                 py += dy
@@ -126,6 +155,21 @@ class DartDetector(
         }
         if (px.isEmpty()) return null
         var tt = px.indices.map { px[it] * u.x + py[it] * u.y }
+        // Kleine, abgetrennte Gruppen am vorderen Ende (Schatten, Spiegelung) verwerfen
+        if (params.gapTrimPx > 0) {
+            for (rep in 0 until 3) {
+                val ts = tt.sorted()
+                val small = max(params.gapTrimMinPx, (params.gapTrimFraction * ts.size).toInt())
+                var last = -1
+                for (i in 0 until min(small, ts.size - 1)) if (ts[i + 1] - ts[i] > params.gapTrimPx) last = i
+                if (last < 0) break
+                val cut = ts[last + 1]
+                val keepIdx = tt.indices.filter { tt[it] >= cut }
+                px = ArrayList(keepIdx.map { px[it] })
+                py = ArrayList(keepIdx.map { py[it] })
+                tt = keepIdx.map { tt[it] }
+            }
+        }
         var lo = percentile(tt, 0.3)
 
         // Tatsächliche Dartrichtung aus dem schlanken Ende (Darts stecken schräg); die Kameralage bestimmt nur das Ende
@@ -173,6 +217,31 @@ class DartDetector(
     }
 
     private class Track(val tip: Point2, val extension: Int, val endRidge: Double)
+
+    private class AxisFit(val center: Point2, val dir: Point2, val l1: Double, val l2: Double)
+
+    /** Hauptachse einer Punktmenge (wie SVD der zentrierten Punkte), Richtung zu [orient] hin ausgerichtet. */
+    private fun principalAxis(xs: List<Double>, ys: List<Double>, orient: Point2): AxisFit? {
+        if (xs.isEmpty()) return null
+        val mx = xs.average()
+        val my = ys.average()
+        var sxx = 0.0; var sxy = 0.0; var syy = 0.0
+        for (i in xs.indices) {
+            val a = xs[i] - mx; val b = ys[i] - my
+            sxx += a * a; sxy += a * b; syy += b * b
+        }
+        val tr = sxx + syy
+        val det = sxx * syy - sxy * sxy
+        val disc = sqrt(max(0.0, tr * tr / 4 - det))
+        val l1 = tr / 2 + disc
+        val l2 = max(0.0, tr / 2 - disc)
+        var ex: Double; var ey: Double
+        if (abs(sxy) > 1e-12) { ex = l1 - syy; ey = sxy } else if (sxx >= syy) { ex = 1.0; ey = 0.0 } else { ex = 0.0; ey = 1.0 }
+        val len = hypot(ex, ey)
+        ex /= len; ey /= len
+        if (ex * orient.x + ey * orient.y < 0) { ex = -ex; ey = -ey }
+        return AxisFit(Point2(mx, my), Point2(ex, ey), l1, l2)
+    }
 
     /** Schmale Linie (Stahlspitze) im Differenzbild Schritt für Schritt verfolgen, seitliche Lage folgt der Spitze. */
     private fun trackTip(diff: ByteArray, roi: Roi, barrel: Point2, u: Point2, perp: Point2, maxExt: Int): Track {

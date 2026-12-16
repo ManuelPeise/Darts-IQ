@@ -11,6 +11,14 @@ data class DetectionParams(
     val localAxisLengthPx: Double = 120.0,
     /** Grad: größte erlaubte Abweichung der gemessenen von der senkrechten Dartrichtung. */
     val maxAxisDeviationDeg: Double = 35.0,
+    /** Schritte, in denen der Korridor am Schaft ausgerichtet wird (0 = aus); der Anker liegt sonst oft im Flight. */
+    val shaftFitIterations: Int = 4,
+    /** px Lücke entlang der Achse, vor der eine kleine Gruppe am vorderen Ende verworfen wird (Schatten, Spiegelung) … */
+    val gapTrimPx: Double = 20.0,
+    /** … wenn sie höchstens so viele Pixel … */
+    val gapTrimMinPx: Int = 300,
+    /** … bzw. diesen Anteil des Bereichs umfasst. */
+    val gapTrimFraction: Double = 0.02,
     /** mm: Höchstlänge der Spitze (senkrecht zur Scheibe), über die Kameralage in Pixel umgerechnet. */
     val maxTipMm: Double = 40.0,
     /** px: kürzer gefundene Spitze gilt als nicht sichtbar … */

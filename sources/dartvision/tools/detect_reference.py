@@ -43,6 +43,11 @@ RIDGE_GAP = 6              # px, erlaubte Lücke (z. B. beim Kreuzen eines Draht
 WIRE_CONTRAST = 15         # Graustufen, Draht hebt sich von beiden Seiten ab
 UNC_MEASURED = 0.7         # mm, Unsicherheit wenn Draht im Bild gemessen
 UNC_CALIB = 2.0            # mm, Unsicherheit wenn Draht nur aus der Kalibrierung
+SHAFT_FIT = os.environ.get('SHAFT_FIT', '1') == '1'   # Korridor schrittweise am Schaft ausrichten (16.12.)
+SHAFT_FIT_ITER = 4
+GAP_TRIM_PX = float(os.environ.get('GAP_TRIM_PX', '20'))   # px Lücke entlang der Achse …
+GAP_TRIM_MIN_PX = 300      # … vor einer kleinen Gruppe (bis so viele Pixel …
+GAP_TRIM_FRAC = 0.02       # … bzw. dieser Anteil des Bereichs) am vorderen Ende: Gruppe verwerfen
 
 
 class Board:
@@ -148,11 +153,42 @@ def detect_dart(board, before, after, mask, empty=None):
     big = max(keep, key=lambda i: st[i, 4])
     anchor = cen[big]
     u = board.dart_direction(anchor)
-    perp = np.array([-u[1], u[0]])
     yy, xx = np.nonzero(np.isin(lab, keep))
     P = np.c_[xx, yy].astype(float)
+    if SHAFT_FIT:
+        # Korridor am Schaft ausrichten: der Anker (Schwerpunkt) liegt oft im großen Flight, ein schräger Schaft läuft dann
+        # mit der Spitze aus dem Korridor um die Richtung aus der Kameralage. Schrittweise Gerade durch die Hälfte der
+        # Punkte zur Spitze hin legen (Richtung höchstens MAX_AXIS_DEVIATION von der Kameralage entfernt).
+        u0 = u
+        for _ in range(SHAFT_FIT_ITER):
+            pp = np.array([-u[1], u[0]])
+            sel = P[np.abs((P - anchor) @ pp) < AXIS_CORRIDOR]
+            if len(sel) < 200:
+                break
+            t_ = (sel - anchor) @ u
+            half = sel[t_ < np.median(t_)]
+            if len(half) < 100:
+                break
+            c_ = half.mean(0)
+            _, sv_, vt_ = np.linalg.svd(half - c_, full_matrices=False)
+            d_ = vt_[0] if vt_[0] @ u0 > 0 else -vt_[0]
+            if sv_[0] < 2.0 * sv_[1] or math.degrees(math.acos(min(1.0, float(d_ @ u0)))) > MAX_AXIS_DEVIATION:
+                break
+            anchor, u = c_, d_
+    perp = np.array([-u[1], u[0]])
     P = P[np.abs((P - anchor) @ perp) < AXIS_CORRIDOR]
     tt = (P - anchor) @ u
+    if GAP_TRIM_PX:
+        # Kleine, abgetrennte Flecken vor dem Dart (Schatten, Spiegelung) nicht als Dart-Ende werten: vom vorderen Ende
+        # her kleine Gruppen entfernen, die durch eine Lücke entlang der Achse vom Rest getrennt sind
+        for _ in range(3):
+            ts = np.sort(tt)
+            small = max(GAP_TRIM_MIN_PX, int(GAP_TRIM_FRAC * len(ts)))
+            gaps = np.nonzero(np.diff(ts[:small + 1]) > GAP_TRIM_PX)[0]
+            if len(gaps) == 0:
+                break
+            cut = ts[gaps[-1] + 1]
+            P, tt = P[tt >= cut], tt[tt >= cut]
     lo = np.percentile(tt, 0.3)
     # Tatsächliche Dartrichtung aus dem schlanken Ende des Bereichs (Darts stecken schräg); die Kameralage
     # bestimmt nur, welches Ende die Spitze ist
