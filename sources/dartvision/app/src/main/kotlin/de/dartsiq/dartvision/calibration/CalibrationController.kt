@@ -75,10 +75,10 @@ class CalibrationController(context: Context, private val camera: CameraControll
     private var active: StoredCalibration? = null
     private var activeWarnings: List<String> = emptyList()
 
-    private fun setActive(stored: StoredCalibration?) {
+    private fun setActive(stored: StoredCalibration?, boardEmpty: Boolean = true) {
         active = stored
-        // Die Kalibrierung zeigt die leere Scheibe: erste Referenz für die Leerbild-Erkennung
-        camera.setEmptyReference(stored?.reference)
+        // Zeigt das Kalibrierfoto die leere Scheibe, ist es die Referenz für die Leerbild-Erkennung
+        if (boardEmpty) camera.setEmptyReference(stored?.reference)
         activeWarnings = stored?.let { BoardVisibility.assess(it.toBoardCalibration()).warnings } ?: emptyList()
     }
 
@@ -151,7 +151,7 @@ class CalibrationController(context: Context, private val camera: CameraControll
                 reference = reference,
             )
             withContext(Dispatchers.IO) { store.save(stored, outcome.preview) }
-            setActive(stored)
+            setActive(stored, shot.boardEmpty)
             _status.value = CalibrationStatus.Valid(stored, 0.0, activeWarnings)
             Result.Ok(outcome, shot.name, saved = true)
         } catch (e: Exception) {
@@ -243,6 +243,15 @@ class CalibrationController(context: Context, private val camera: CameraControll
                     val shift = withContext(Dispatchers.Default) { ImageShiftEstimator.estimate(reference, current) }
                     val shiftPx = shift.length * stored.imageWidth / reference.width
                     when {
+                        // Kleiner Versatz bei Darts in der Scheibe: oft nur scheinbar (Darts stören die Kantenprüfung);
+                        // erst nach dem Ziehen neu kalibrieren, damit das Kalibrierfoto die leere Scheibe zeigt
+                        shiftPx > MAX_SHIFT_PX && shiftPx < SURE_SHIFT_PX && shift.correlation >= MIN_CORRELATION_FOR_SHIFT &&
+                            !camera.looksEmpty(current) -> {
+                            movedCount = 0
+                            _status.value = CalibrationStatus.Uncertain(
+                                stored, "Möglicher Versatz %.0f px – Prüfung nach dem Ziehen der Darts".format(Locale.ROOT, shiftPx),
+                            )
+                        }
                         shiftPx > MAX_SHIFT_PX && shift.correlation >= MIN_CORRELATION_FOR_SHIFT -> {
                             movedCount++
                             if (movedCount >= MOVED_CONFIRMATIONS) {
@@ -283,6 +292,9 @@ class CalibrationController(context: Context, private val camera: CameraControll
 
         /** ca. 1 mm auf der Scheibe bei ~3,4 px/mm; vorläufige Grenze. */
         const val MAX_SHIFT_PX = 3.0
+
+        /** Ab diesem Versatz ist die Kamera sicher bewegt: sofort neu kalibrieren, auch mit Darts in der Scheibe. */
+        const val SURE_SHIFT_PX = 15.0
 
         /** Unter dieser Korrelation ist das Bild für eine Aussage zu stark verändert (verdeckt). */
         const val MIN_CORRELATION = 0.6

@@ -8,15 +8,62 @@ Schreibt:
   <out-dir>/<sitzung>.csv               Prüfdatei (image;reference;dart;field;note) wie die übrigen Prüfdateien.
                                         Feld = Auswahl/Korrektur des Spielers, sonst das BESTÄTIGTE Feld;
                                         GESCHÄTZTE Würfe ohne Auswahl → unknown (werden bei der Auswertung übersprungen).
-  <out-dir>/cvat/<sitzung>_vorlage.zip  Vormarkierung für CVAT („CVAT 1.1“ importieren): Spitze und Achse aller Darts der
+  <out-dir>/cvat/<sitzung>_vorlage.zip  Vormarkierung für CVAT (Bilder gedreht/Hochformat; _vorlage_roh.zip: ungedreht/Querformat) („CVAT 1.1“ importieren): Spitze und Achse aller Darts der
                                         Runde, Koordinaten in der von CVAT angezeigten (EXIF-gedrehten) Lage.
                                         In CVAT nur noch prüfen und Fehler verschieben statt alles neu zu setzen.
 """
-import argparse, csv, io, os, zipfile
+import argparse, csv, glob, io, os, zipfile
 from xml.sax.saxutils import quoteattr
 from PIL import Image
 
-AXIS_LEN_PX = 300   # Länge der vorgeschlagenen Achse (Spitze → Flight), nur als Richtungshilfe
+AXIS_LEN_PX = 300
+
+# Kopf wie im CVAT-Export (Task und Labels); ohne ihn bricht der Import in der CVAT-Oberfläche ab
+META = """  <meta>
+    <task>
+      <name>{name}</name>
+      <size>{size}</size>
+      <mode>annotation</mode>
+      <overlap>0</overlap>
+      <start_frame>0</start_frame>
+      <stop_frame>{stop}</stop_frame>
+      <frame_filter></frame_filter>
+      <labels>
+        <label>
+          <name>tip</name>
+          <type>points</type>
+          <attributes>
+            <attribute>
+              <name>visibility</name>
+              <mutable>True</mutable>
+              <input_type>select</input_type>
+              <default_value>sichtbar</default_value>
+              <values>sichtbar
+teilweise
+verdeckt</values>
+            </attribute>
+            <attribute>
+              <name>dart_set</name>
+              <mutable>False</mutable>
+              <input_type>select</input_type>
+              <default_value>rot</default_value>
+              <values>rot
+blau-gelb
+silber-rot
+unbekannt</values>
+            </attribute>
+          </attributes>
+        </label>
+        <label>
+          <name>axis</name>
+          <type>polyline</type>
+          <attributes>
+          </attributes>
+        </label>
+      </labels>
+    </task>
+  </meta>
+"""   # Länge der vorgeschlagenen Achse (Spitze → Flight), nur als Richtungshilfe
 
 
 def read_throws(path):
@@ -93,29 +140,39 @@ def main():
             darts = darts + [(tip, (tip[0] + ax[0] * AXIS_LEN_PX, tip[1] + ax[1] * AXIS_LEN_PX), t['dart_set'])]
         images[t['image']] = list(darts)
 
-    out = io.StringIO()
-    out.write('<?xml version="1.0" encoding="utf-8"?>\n<annotations>\n  <version>1.1</version>\n')
-    for i, (img_name, ds) in enumerate(sorted(images.items())):
-        out.write(f'  <image id="{i}" name={quoteattr(img_name)} width="{w_disp}" height="{h_disp}">\n')
-        for tip, flight, dart_set in ds:
-            tx, ty = to_display(*tip, w_raw, h_raw, orientation)
-            fx, fy = to_display(*flight, w_raw, h_raw, orientation)
-            out.write(f'    <points label="tip" source="auto" occluded="0" points="{tx:.2f},{ty:.2f}" z_order="0">\n'
-                      f'      <attribute name="visibility">sichtbar</attribute>\n'
-                      f'      <attribute name="dart_set">{dart_set}</attribute>\n    </points>\n')
-            out.write(f'    <polyline label="axis" source="auto" occluded="0" points="{fx:.2f},{fy:.2f};{tx:.2f},{ty:.2f}" z_order="0">\n'
-                      f'    </polyline>\n')
-        out.write('  </image>\n')
-    out.write('</annotations>\n')
+    # CVAT zeigt die Bilder je nach Task gedreht (EXIF, Hochformat) oder ungedreht (Rohbild): beide Varianten schreiben
+    frames = sorted(os.path.basename(f) for f in glob.glob(os.path.join(a.session, 'img_*.jpg')))
     os.makedirs(os.path.join(a.out_dir, 'cvat'), exist_ok=True)
-    zpath = os.path.join(a.out_dir, 'cvat', f'{name}_vorlage.zip')
-    with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr('annotations.xml', out.getvalue())
+    zpaths = []
+    for suffix, orient in (('vorlage', orientation), ('vorlage_roh', 1)):
+        w_d, h_d = (h_raw, w_raw) if orient in (6, 8) else (w_raw, h_raw)
+        out = io.StringIO()
+        out.write('<?xml version="1.0" encoding="utf-8"?>\n<annotations>\n  <version>1.1</version>\n')
+        out.write(META.format(name=name, size=len(frames), stop=len(frames) - 1))
+        for i, img_name in enumerate(frames):
+            ds = images.get(img_name, [])
+            out.write(f'  <image id="{i}" name={quoteattr(img_name)} width="{w_d}" height="{h_d}">\n')
+            for tip, flight, dart_set in ds:
+                tx, ty = to_display(*tip, w_raw, h_raw, orient)
+                fx, fy = to_display(*flight, w_raw, h_raw, orient)
+                out.write(f'    <points label="tip" source="auto" occluded="0" points="{tx:.2f},{ty:.2f}" z_order="0">\n'
+                          f'      <attribute name="visibility">sichtbar</attribute>\n'
+                          f'      <attribute name="dart_set">{dart_set}</attribute>\n    </points>\n')
+                out.write(f'    <polyline label="axis" source="auto" occluded="0" points="{fx:.2f},{fy:.2f};{tx:.2f},{ty:.2f}" z_order="0">\n'
+                          f'    </polyline>\n')
+            out.write('  </image>\n')
+        out.write('</annotations>\n')
+        zpath = os.path.join(a.out_dir, 'cvat', f'{name}_{suffix}.zip')
+        with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.writestr('annotations.xml', out.getvalue())
+        zpaths.append((zpath, w_d, h_d))
 
     n = len(throws)
     counted = sum(1 for r in rows if r[1] and r[3] not in ('unknown', 'empty'))
     print(f'{n} Würfe: {counted} mit Feld in {gt}')
-    print(f'CVAT-Vormarkierung: {zpath} ({sum(len(d) for d in images.values())} Punkte in {len(images)} Bildern)')
+    print(f'CVAT-Vormarkierung: {sum(len(images.get(f, [])) for f in frames)} Punkte, {len(frames)} Bilder img_*.jpg')
+    for zpath, w_d, h_d in zpaths:
+        print(f'  {zpath}  (für Tasks, in denen CVAT die Bilder {w_d}×{h_d} anzeigt)')
 
 
 if __name__ == '__main__':

@@ -61,18 +61,30 @@ class DartDetector(
     /** Ergebnis beider Verfahren: [plain] = größte Veränderung, [fresh] = nur Neues (null ohne Leerbild). */
     data class Pair2(val plain: DartDetection?, val fresh: DartDetection?)
 
+    /** Zwischenergebnisse für die nächsten Würfe: Maske je ROI, geglättete Bilder (das Bild „nachher“ ist beim nächsten Wurf „vorher“). */
+    private var maskKey: String? = null
+    private var maskCache: BooleanArray? = null
+    private val blurCache = java.util.IdentityHashMap<RgbFrame, Pair<String, Blurred>>()
+
     fun detect(before: RgbFrame, after: RgbFrame, empty: RgbFrame? = null): Pair2 {
         val roi = boardRoi(after)
-        val bb = blur(before, roi)
-        val ba = blur(after, roi)
+        val key = "${roi.x0},${roi.y0},${roi.w},${roi.h}"
+        // Nur die Bilder dieses Wurfs behalten
+        blurCache.keys.retainAll(setOfNotNull(before, after, empty).let { s -> java.util.Collections.newSetFromMap(java.util.IdentityHashMap<RgbFrame, Boolean>()).apply { addAll(s) } })
+        fun blurred(f: RgbFrame): Blurred {
+            blurCache[f]?.takeIf { it.first == key }?.let { return it.second }
+            return blur(f, roi).also { blurCache[f] = key to it }
+        }
+        val bb = blurred(before)
+        val ba = blurred(after)
         val diff = maxDiff(bb, ba, roi)
-        val mask = boardMask(roi)
+        val mask = maskCache?.takeIf { maskKey == key } ?: boardMask(roi).also { maskCache = it; maskKey = key }
         val n = roi.w * roi.h
         val base = ByteArray(n) { if ((diff[it].toInt() and 0xFF) > params.diffThreshold && mask[it]) 1 else 0 }
         val plain = locate(open(base.copyOf(), roi), diff, roi)
         if (empty == null) return Pair2(plain, null)
 
-        val be = blur(empty, roi)
+        val be = blurred(empty)
         val dOld = maxDiff(bb, be, roi)
         val dNew = maxDiff(ba, be, roi)
         var old = ByteArray(n) { if ((dOld[it].toInt() and 0xFF) > params.diffThreshold) 1 else 0 }
@@ -232,21 +244,29 @@ class DartDetector(
 
     private fun boardMask(roi: Roi): BooleanArray {
         val out = BooleanArray(roi.w * roi.h)
-        for (y in 0 until roi.h) for (x in 0 until roi.w) {
-            val b = boardFromImage.mapOrNull(Point2((x + roi.x0).toDouble(), (y + roi.y0).toDouble())) ?: continue
-            out[y * roi.w + x] = hypot(b.x, b.y) < boardRadiusMm
+        val m = boardFromImage.m
+        val r2 = boardRadiusMm * boardRadiusMm
+        for (y in 0 until roi.h) {
+            val iy = (y + roi.y0).toDouble()
+            for (x in 0 until roi.w) {
+                val ix = (x + roi.x0).toDouble()
+                val w = m[6] * ix + m[7] * iy + m[8]
+                if (w == 0.0) continue
+                val bx = (m[0] * ix + m[1] * iy + m[2]) / w
+                val by = (m[3] * ix + m[4] * iy + m[5]) / w
+                out[y * roi.w + x] = bx * bx + by * by < r2
+            }
         }
         return out
     }
 
+    /** Drei Farbkanäle parallel glätten. */
     private fun blur(f: RgbFrame, roi: Roi): Blurred {
         val n = roi.w * roi.h
-        val tmp = IntArray(n)
-        return Blurred(
-            ByteArray(n).also { channel(f, roi, 16, it, tmp) },
-            ByteArray(n).also { channel(f, roi, 8, it, tmp) },
-            ByteArray(n).also { channel(f, roi, 0, it, tmp) },
-        )
+        val out = Array(3) { ByteArray(n) }
+        val shifts = intArrayOf(16, 8, 0)
+        java.util.stream.IntStream.range(0, 3).parallel().forEach { c -> channel(f, roi, shifts[c], out[c], IntArray(n)) }
+        return Blurred(out[0], out[1], out[2])
     }
 
     /** max über die Farbkanäle von |a − b|, 8 Bit. */

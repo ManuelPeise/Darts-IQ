@@ -98,8 +98,25 @@ class CameraController(
     @Volatile
     private var emptyReference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
 
-    fun setEmptyReference(reference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail?) {
+    /** [confirmed]: in dieser Sitzung als leer bestätigt (nicht nur aus einer gespeicherten Kalibrierung). */
+    fun setEmptyReference(reference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail?, confirmed: Boolean = false) {
         emptyReference = reference
+        if (confirmed && reference != null) sessionHasEmpty = true
+    }
+
+    /** In dieser Sitzung wurde schon eine leere Scheibe fotografiert (Auto-Foto oder Kalibrierung). */
+    @Volatile
+    private var sessionHasEmpty = false
+
+    /**
+     * Zeigt die Vorschau [current] die leere Scheibe? Vergleich mit dem letzten Leerbild (verschiebungstolerant).
+     * Ohne Leerbild in dieser Sitzung gilt die Scheibe als leer (Start: Kalibrierung mit leerer Scheibe).
+     */
+    fun looksEmpty(current: de.dartsiq.dartvision.vision.monitor.LumaThumbnail?): Boolean {
+        val ref = emptyReference
+        if (!sessionHasEmpty || ref == null || current == null) return true
+        return de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(ref, current) <=
+            de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.MAX_CHANGED_PIXELS
     }
 
     @Volatile
@@ -279,7 +296,13 @@ class CameraController(
     }
 
     /** Foto für die Kalibrierung: wird gespeichert und als JPEG-Bytes mit der Richtung „oben“ zurückgegeben. */
-    data class CalibrationShot(val jpeg: ByteArray, val upInImage: Pair<Double, Double>?, val name: String)
+    data class CalibrationShot(
+        val jpeg: ByteArray,
+        val upInImage: Pair<Double, Double>?,
+        val name: String,
+        /** Scheibe beim Kalibrierfoto leer (nur dann taugt es als Leerbild). */
+        val boardEmpty: Boolean,
+    )
 
     suspend fun captureForCalibration(): CalibrationShot? = captureMutex.withLock {
         val capture = imageCapture ?: return@withLock null
@@ -296,8 +319,10 @@ class CameraController(
                 store.writeText("$name.json", "application/json", metadata(name, index, MODE_CALIBRATION, before, snapshot()).toString(2))
             }
             _state.update { it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg") }
-            _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = true, isCalibration = true))
-            CalibrationShot(bytes, up, name)
+            val empty = looksEmpty(thumbnail)
+            if (empty) sessionHasEmpty = true
+            _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = empty, isCalibration = true))
+            CalibrationShot(bytes, up, name, empty)
         } catch (e: Exception) {
             _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
             null
@@ -365,6 +390,7 @@ class CameraController(
                     if (empty) {
                         beeper.double()
                         emptyReference = current
+                        sessionHasEmpty = true
                     } else {
                         beeper.single()
                     }

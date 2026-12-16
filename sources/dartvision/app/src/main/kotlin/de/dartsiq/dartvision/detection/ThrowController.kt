@@ -55,6 +55,8 @@ data class ThrowUiState(
     val info: String = "Warte auf Leerbild (Kalibrierung oder leere Scheibe)",
     val dartSet: String = DART_SETS.first(),
     val total: Int = 0,
+    /** In dieser Sitzung liegt ein Leerbild vor (Kalibrierfoto oder als leer erkanntes Foto). */
+    val hasEmpty: Boolean = false,
 ) {
     companion object {
         /** Wie die Eigenschaft dart_set in CVAT (docs/annotation-guide.md). */
@@ -101,6 +103,22 @@ class ThrowController(
 
     fun setDartSet(set: String) = _state.update { it.copy(dartSet = set) }
 
+    /**
+     * Das letzte Foto zeigt die leere Scheibe (z. B. nach dem Start mit gespeicherter Kalibrierung, deren Leerbild
+     * veraltet ist): wird Leerbild der neuen Runde und Vergleichsbild für die Leer-Erkennung des Auto-Fotos.
+     */
+    fun markEmpty() {
+        scope.launch {
+            mutex.withLock {
+                val last = previous ?: return@withLock
+                empty = last
+                frames.clear()
+                camera.latestThumbnail()?.let { camera.setEmptyReference(it, confirmed = true) }
+                _state.update { it.copy(round = emptyList(), hasEmpty = true, info = "${last.name} als Leerbild übernommen – neue Runde") }
+            }
+        }
+    }
+
     /** Feld eines Wurfs festlegen (Auswahl bei GESCHÄTZT oder Korrektur); wird als Trainingsdatum gespeichert. */
     fun confirm(image: String, label: String) {
         scope.launch {
@@ -117,11 +135,17 @@ class ThrowController(
     private suspend fun handle(shot: CapturedShot) = mutex.withLock {
         val s = Shot(shot.name, shot.jpeg)
         when {
+            shot.isCalibration && shot.boardEmpty != true -> {
+                // Neu kalibriert, aber Darts in der Scheibe: Runde läuft weiter, Leerbild bleibt
+                previous = s
+                frames.clear()
+                _state.update { it.copy(info = "Neu kalibriert (Darts in der Scheibe) – Runde läuft weiter") }
+            }
             shot.isCalibration || shot.boardEmpty == true -> {
                 empty = s
                 previous = s
                 _state.update {
-                    it.copy(round = emptyList(), info = if (shot.isCalibration) "Leere Scheibe (Kalibrierung) – bereit" else "Leere Scheibe – neue Runde")
+                    it.copy(round = emptyList(), hasEmpty = true, info = if (shot.isCalibration) "Leere Scheibe (Kalibrierung) – bereit" else "Leere Scheibe – neue Runde")
                 }
                 frames.clear()
             }
@@ -134,7 +158,7 @@ class ThrowController(
         previous = current
         val dartSet = _state.value.dartSet
         if (before == null) {
-            add(ThrowEntry(current.name, "", null, dartSet, null, null, message = "Kein Bild davor – bitte Darts ziehen (Leerbild)"))
+            add(ThrowEntry(current.name, "", null, dartSet, null, null, message = "Kein Leerbild – ist die Scheibe leer? Dann „Scheibe ist leer“ tippen"))
             return
         }
         val stored = (calibration.status.value as? CalibrationStatus.Valid)?.stored
@@ -154,7 +178,15 @@ class ThrowController(
                 fun frame(s: Shot): RgbFrame = frames.getOrPut(s.name) { FrameDecoder.decode(s.jpeg, rect) }
                 val emptyShot = empty
                 val emptyFrame = if (emptyShot != null && emptyShot.name != before.name) frame(emptyShot) else null
-                val result = ev.evaluate(frame(before), frame(current), emptyFrame)
+                val fBefore = frame(before)
+                val fCurrent = frame(current)
+                val decoded = System.currentTimeMillis()
+                timedModel?.totalMs = 0
+                val result = ev.evaluate(fBefore, fCurrent, emptyFrame)
+                timing = "Lesen %.1f s · Erkennung %.1f s · Modell %.2f s".format(
+                    java.util.Locale.ROOT, (decoded - start) / 1000.0,
+                    (System.currentTimeMillis() - decoded - (timedModel?.totalMs ?: 0)) / 1000.0, (timedModel?.totalMs ?: 0) / 1000.0,
+                )
                 // Nur Leerbild, vorher und nachher behalten
                 val keep = setOfNotNull(emptyShot?.name, current.name)
                 frames.keys.retainAll(keep)
@@ -172,6 +204,17 @@ class ThrowController(
         add(entry)
     }
 
+    /** Misst die Rechenzeit des Modells (Summe je Wurf). */
+    private class TimedModel(private val inner: OnnxTipModel) : de.dartsiq.dartvision.vision.detection.TipModel {
+        @Volatile var totalMs = 0L
+        override fun predict(input: FloatArray): de.dartsiq.dartvision.vision.detection.TipPrediction {
+            val t = System.nanoTime()
+            return inner.predict(input).also { totalMs += (System.nanoTime() - t) / 1_000_000 }
+        }
+    }
+
+    private val timedModel = model?.let { TimedModel(it) }
+
     private fun evaluatorFor(stored: StoredCalibration, jpeg: ByteArray): ThrowEvaluator {
         val (w, h) = FrameDecoder.size(jpeg)
         require(w == stored.imageWidth && h == stored.imageHeight) {
@@ -180,11 +223,14 @@ class ThrowController(
         val key = "${stored.createdAtUtc}/${stored.shotName}"
         evaluator?.takeIf { evaluatorKey == key }?.let { return it }
         val pose = CameraPose(stored.boardFromImage, w, h, FrameDecoder.focal35(jpeg))
-        return ThrowEvaluator(stored.boardFromImage, stored.profile, pose, model).also {
+        return ThrowEvaluator(stored.boardFromImage, stored.profile, pose, timedModel).also {
             evaluator = it
             evaluatorKey = key
         }
     }
+
+    /** Zeitaufteilung des letzten Wurfs, für die Anzeige. */
+    @Volatile private var timing: String? = null
 
     private suspend fun add(entry: ThrowEntry) {
         all += entry
@@ -192,7 +238,7 @@ class ThrowController(
             it.copy(
                 round = it.round + entry,
                 total = all.size,
-                info = entry.message ?: "Wurf ${it.round.size + 1} ausgewertet (%.1f s)".format(java.util.Locale.ROOT, entry.durationMs / 1000.0),
+                info = entry.message ?: "Wurf ${it.round.size + 1}: %.1f s (%s)".format(java.util.Locale.ROOT, entry.durationMs / 1000.0, timing ?: ""),
             )
         }
         writeLog()

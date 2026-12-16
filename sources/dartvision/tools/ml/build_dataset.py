@@ -5,7 +5,7 @@ Je markierter Spitze ein Ausschnitt (PATCH x PATCH, RGB) aus dem Rohbild, gedreh
 (Dartrichtung aus der markierten Achse, sonst aus der Kameralage), Spitze genau in der Mitte.
 Ausgabe: npz mit patches (N,P,P,3 uint8), session, image, visibility, dart_set, rot_deg.
 
-Aufruf: python build_dataset.py <export.zip> <sitzungsordner> [--calib calib_0006.jpg] --out <datei.npz>
+Aufruf: python build_dataset.py <export.zip> <sitzungsordner> [--calib calib_0006.jpg] [--first img_0001.jpg] [--last img_0095.jpg] --out <datei.npz>
 """
 import argparse, glob, math, os, sys
 import numpy as np, cv2
@@ -33,6 +33,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('export'); ap.add_argument('session')
     ap.add_argument('--calib'); ap.add_argument('--out', required=True)
+    ap.add_argument('--first', help='nur Bilder ab diesem Namen (einschließlich)')
+    ap.add_argument('--last', help='nur Bilder bis zu diesem Namen (einschließlich)')
     a = ap.parse_args()
     calib_path = os.path.join(a.session, a.calib) if a.calib else sorted(glob.glob(os.path.join(a.session, 'calib_*.jpg')))[-1]
     _, _, _, _, _, cres = cal.calibrate(calib_path)
@@ -43,6 +45,8 @@ def main():
     P, meta = [], []
     for im in root.iter('image'):
         name = os.path.basename(im.get('name'))
+        if (a.first and name < a.first) or (a.last and name > a.last):
+            continue
         w_xml, h_xml = int(float(im.get('width'))), int(float(im.get('height')))
         path = os.path.join(a.session, name)
         orient = Image.open(path).getexif().get(274, 1)

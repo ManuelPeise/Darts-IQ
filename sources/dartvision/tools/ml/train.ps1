@@ -6,15 +6,23 @@
   .\train.ps1                                   # Standard: Training auf 20261214-172133, Test auf 20261214-140322
   .\train.ps1 -Steps 1000                       # kurzer Probelauf
   .\train.ps1 -Final                            # Endmodell auf ALLEN Sitzungen (ohne Test)
-  .\train.ps1 -Sessions a,b,c -TestSession b    # eigene Auswahl
+  .\train.ps1 -Sessions a,b,c -TestSessions b  # eigene Auswahl
   .\train.ps1 -Rebuild                          # Datensätze neu bauen (z. B. nach neuer Markierung)
-  .\train.ps1 -TorchIndex https://download.pytorch.org/whl/cu128   # mit NVIDIA-Grafikkarte (passende CUDA-Version)
+  .\train.ps1 -TorchIndex https://download.pytorch.org/whl/cu130   # mit NVIDIA-Grafikkarte (passende CUDA-Version)
+.NOTES
+  Teil einer Sitzung: "<sitzung>:<erstes Bild>-<letztes Bild>", z. B. "20261215-161338:img_0096-img_0124"
+  (Grenze an einen Rundenbeginn legen, sonst steckt derselbe Dart in Training und Test).
 #>
 param(
     # Sitzungen mit CVAT-Export unter tools\groundtruth\cvat\<sitzung>.zip
-    [string[]]$Sessions = @("20261214-140322", "20261214-172133"),
-    # Diese Sitzung wird nur zum Testen verwendet (nie im Training)
-    [string]$TestSession = "20261214-140322",
+    [string[]]$Sessions = @(
+        "20261214-140322", "20261214-172133",
+        "20261215-161338:img_0001-img_0095",   # rechts (bis 0057) und links (0061-0095)
+        "20261215-161338:img_0096-img_0124",   # links, nur Test
+        "20261216-163908"                      # rechts
+    ),
+    # Diese Sitzungen bzw. Teile werden nur zum Testen verwendet (nie im Training)
+    [string[]]$TestSessions = @("20261214-140322", "20261215-161338:img_0096-img_0124"),
     # Endmodell auf allen Sitzungen trainieren (kein Test)
     [switch]$Final,
     [int]$Steps = 3000,
@@ -66,14 +74,20 @@ Invoke-Py @("-c", "import torch; print('PyTorch', torch.__version__, '| Grafikka
 # 2. Datensätze aus den CVAT-Markierungen
 $sets = @{}
 foreach ($s in $Sessions) {
-    $zip = Join-Path $tools "groundtruth\cvat\$s.zip"
-    $dir = Join-Path $root "DartVision\$s"
-    $npz = Join-Path $data "$s.npz"
+    $folder, $range = $s -split ":", 2
+    $zip = Join-Path $tools "groundtruth\cvat\$folder.zip"
+    $dir = Join-Path $root "DartVision\$folder"
+    $npz = Join-Path $data "$($s -replace '[:]', '_').npz"
     if (-not (Test-Path $zip)) { throw "CVAT-Export fehlt: $zip" }
     if (-not (Test-Path $dir)) { throw "Bilder fehlen: $dir" }
     if ($Rebuild -or -not (Test-Path $npz)) {
         Write-Host "Baue Datensatz $s ..."
-        Invoke-Py @((Join-Path $ml "build_dataset.py"), $zip, $dir, "--out", $npz)
+        $buildArgs = @((Join-Path $ml "build_dataset.py"), $zip, $dir, "--out", $npz)
+        if ($range) {
+            $first, $last = $range -split "-", 2
+            $buildArgs += @("--first", "$first.jpg", "--last", "$last.jpg")
+        }
+        Invoke-Py $buildArgs
     }
     $sets[$s] = $npz
 }
@@ -85,9 +99,11 @@ if ($Final) {
     $test = @()
     $name = "tip_net_final_$stamp"
 } else {
-    if (-not $sets.ContainsKey($TestSession)) { throw "Testsitzung $TestSession ist nicht in -Sessions enthalten." }
-    $train = $Sessions | Where-Object { $_ -ne $TestSession } | ForEach-Object { $sets[$_] }
-    $test = @($sets[$TestSession])
+    foreach ($t in $TestSessions) {
+        if (-not $sets.ContainsKey($t)) { throw "Testsitzung $t ist nicht in -Sessions enthalten." }
+    }
+    $train = $Sessions | Where-Object { $TestSessions -notcontains $_ } | ForEach-Object { $sets[$_] }
+    $test = @($TestSessions | ForEach-Object { $sets[$_] })
     if (-not $train) { throw "Keine Sitzung zum Trainieren übrig." }
     $name = "tip_net_$stamp"
 }

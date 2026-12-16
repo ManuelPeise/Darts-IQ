@@ -68,7 +68,12 @@ fun CameraScreen(
         Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
             StatusPanel(state, calibrationStatus)
             Spacer(Modifier.height(8.dp))
-            ThrowPanel(throwState, onConfirm = throws::confirm, onDartSet = throws::setDartSet)
+            ThrowPanel(
+                throwState,
+                onConfirm = throws::confirm,
+                onDartSet = throws::setDartSet,
+                onMarkEmpty = throws::markEmpty,
+            )
         }
 
         ControlPanel(

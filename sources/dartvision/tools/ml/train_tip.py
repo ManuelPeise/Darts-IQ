@@ -94,7 +94,10 @@ def export_onnx(net, path):
 
 def load(paths):
     parts = [np.load(p) for p in paths]
-    return {k: np.concatenate([d[k] for d in parts]) for k in ('patches', 'dart_set', 'visibility', 'session')}
+    d = {k: np.concatenate([x[k] for x in parts]) for k in ('patches', 'dart_set', 'visibility', 'session')}
+    # Ganz verdeckte Spitzen sind nur geschätzt: weder zum Lernen noch zum Messen verwenden
+    keep = d['visibility'] != 'verdeckt'
+    return {k: v[keep] for k, v in d.items()}
 
 
 if __name__ == '__main__':
@@ -128,6 +131,10 @@ if __name__ == '__main__':
             e = e / a.px_per_mm
             print(f'  Start {s_:3d} px vor der Spitze: Median {np.median(e):.1f} mm, 90 % unter {np.percentile(e, 90):.1f} mm')
         print(f'Gesamt: Median {np.median(allerr):.1f} mm, 90 % unter {np.percentile(allerr, 90):.1f} mm (grob, {a.px_per_mm} px/mm)')
+        for k in sorted(set(te['session'])):
+            m = te['session'] == k
+            e = np.concatenate([errs[s_][m] for s_ in errs]) / a.px_per_mm
+            print(f'  {k}: Median {np.median(e):.1f} mm, 90 % unter {np.percentile(e, 90):.1f} mm (n={int(m.sum())})')
         for k in sorted(set(te['dart_set'])):
             m = te['dart_set'] == k
             e = np.concatenate([errs[s_][m] for s_ in errs]) / a.px_per_mm

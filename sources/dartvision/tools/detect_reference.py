@@ -348,6 +348,11 @@ def apply_model(det, after):
     if along < -10 or along > MODEL_MAX_ALONG_MM * px_per_mm:
         problems.append(f'Modell-Spitze {along:.0f} px entlang der Achse')
     det = dict(det)
+    det['classic_dist_px'] = float(np.linalg.norm(tip - det['tip']))
+    det['along_mm'] = along / px_per_mm
+    det['lateral_px'] = lateral
+    det['classic_ext'] = det['extension']
+    det['px_per_mm'] = px_per_mm
     det.update(classic_tip=det['tip'], tip=tip, model_conf=conf, model_problems=problems, extension=None,
                max_extension=None, end_ridge=None, extrapolated=False)
     return det
@@ -488,6 +493,9 @@ def main():
         err_txt = f" | Fehler {res['error_mm']:4.1f} mm ({res['error_px']:4.0f} px)" if 'error_mm' in res else ''
         if 'model_conf' in det:
             res['model_conf'] = det['model_conf']
+            res.update(along_mm=det.get('along_mm'), lateral_px=det.get('lateral_px'), area=int(det['mask'].sum()) if 'mask' in det else None)
+            res.update(classic_dist_px=det.get('classic_dist_px'), classic_ext=det.get('classic_ext'),
+                       px_per_mm=det.get('px_per_mm'), status_model=c['status'])
             err_txt += f" | Modell {det['model_conf']:.2f}"
         ext_txt = '' if det['extension'] is None else f" | Spitze {det['extension']}/{det['max_extension']} px"
         print(f"{t['image']}: {c['field']:4s} {verdict}{err_txt} | {c['status']:9s} Grenze {c['boundary_mm']:5.2f} mm {ext_txt}"

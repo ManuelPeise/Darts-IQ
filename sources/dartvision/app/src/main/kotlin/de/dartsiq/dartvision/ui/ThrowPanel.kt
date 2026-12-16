@@ -47,6 +47,7 @@ fun ThrowPanel(
     state: ThrowUiState,
     onConfirm: (image: String, label: String) -> Unit,
     onDartSet: (String) -> Unit,
+    onMarkEmpty: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selected by remember { mutableStateOf<String?>(null) }
@@ -71,6 +72,9 @@ fun ThrowPanel(
             if (state.busy) CircularProgressIndicator(Modifier.padding(start = 8.dp).height(16.dp).width(16.dp), strokeWidth = 2.dp)
         }
         Text(state.info, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        if (!state.hasEmpty && state.round.isNotEmpty()) {
+            AssistChip(onClick = onMarkEmpty, label = { Text("Scheibe ist leer (letztes Foto als Leerbild)") })
+        }
 
         if (state.round.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))

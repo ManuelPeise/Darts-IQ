@@ -7,11 +7,11 @@
   .\evaluate.ps1 -Model .\models\tip_net_20261215-1331.onnx
   .\evaluate.ps1 -Classic                 # zum Vergleich ohne Modell (klassische Spitzenverfolgung)
 .NOTES
-  Aussagekräftig ist nur eine Sitzung, die NICHT im Training war (Standard: 20261214-140322).
+  Aussagekräftig sind nur Würfe, die NICHT im Training waren: 20261214-140322 (rechts) und 20261215-161338 ab img_0096 (links).
 #>
 param(
     [string]$Model,
-    [string[]]$Sessions = @("20261214-140322", "20261214-172133"),
+    [string[]]$Sessions = @("20261214-140322", "20261215-161338", "20261214-172133"),
     [switch]$Classic
 )
 
@@ -42,7 +42,8 @@ if (-not $Classic -and -not $Model) {
     $Model = $latest.FullName
 }
 # Bilder vor img_0010 der großen Serie: dort wurde zwischendurch neu kalibriert
-$first = @{ "20261214-172133" = "img_0010.jpg" }
+# 20261215-161338: nur der Testteil (linke Position, nicht im Training, Kalibrierung calib_0060)
+$first = @{ "20261214-172133" = "img_0010.jpg"; "20261215-161338" = "img_0096.jpg" }
 
 $name = if ($Classic) { "klassisch" } else { [System.IO.Path]::GetFileNameWithoutExtension($Model) }
 foreach ($s in $Sessions) {

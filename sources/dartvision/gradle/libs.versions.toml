@@ -1,4 +1,4 @@
-﻿# Versionen aus dem Prototyp übernommen (dort mit AGP 9 / Gradle 9.5 gebaut)
+# Versionen aus dem Prototyp übernommen (dort mit AGP 9 / Gradle 9.5 gebaut)
 [versions]
 agp = "9.3.3"
 kotlin = "2.2.21"

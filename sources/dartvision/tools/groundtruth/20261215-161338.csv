@@ -1,0 +1,125 @@
+# Prüfdatei aus der App (throws.csv), Sitzung 20261215-161338
+# image;reference;dart;field;note
+img_0001.jpg;;rot;unknown;Kein Leerbild – ist die Scheibe leer? Dann „Scheibe ist leer“ tippen
+img_0001.jpg;;;empty;
+img_0002.jpg;img_0001.jpg;rot;S9;bestätigt
+img_0003.jpg;img_0002.jpg;rot;S1;bestätigt
+img_0004.jpg;img_0003.jpg;rot;S6;bestätigt
+img_0005.jpg;;;empty;
+img_0006.jpg;img_0005.jpg;rot;S20;bestätigt
+img_0007.jpg;img_0006.jpg;rot;D20;bestätigt
+img_0008.jpg;img_0007.jpg;rot;S1;vom Spieler gewählt
+img_0009.jpg;;;empty;
+img_0010.jpg;img_0009.jpg;rot;S14;vom Spieler gewählt
+img_0011.jpg;img_0010.jpg;rot;T7;bestätigt
+img_0012.jpg;img_0011.jpg;rot;S15;bestätigt
+img_0013.jpg;;;empty;
+img_0014.jpg;img_0013.jpg;rot;S18;bestätigt
+img_0015.jpg;img_0014.jpg;rot;S2;bestätigt
+img_0016.jpg;img_0015.jpg;rot;T3;bestätigt
+img_0017.jpg;;;empty;
+img_0018.jpg;img_0017.jpg;rot;S9;vom Spieler gewählt
+img_0019.jpg;img_0018.jpg;rot;S20;vom Spieler gewählt
+img_0020.jpg;img_0019.jpg;rot;S1;bestätigt
+img_0021.jpg;;;empty;
+img_0022.jpg;img_0021.jpg;rot;S14;vom Spieler gewählt
+img_0023.jpg;img_0022.jpg;rot;S11;bestätigt
+img_0024.jpg;img_0023.jpg;rot;Miss;vom Spieler gewählt
+img_0025.jpg;;;empty;
+img_0026.jpg;img_0025.jpg;rot;S18;bestätigt
+img_0027.jpg;img_0026.jpg;rot;S6;bestätigt
+img_0028.jpg;img_0027.jpg;rot;S17;vom Spieler gewählt
+img_0029.jpg;;;empty;
+img_0030.jpg;img_0029.jpg;rot;S5;vom Spieler gewählt
+img_0031.jpg;img_0030.jpg;rot;SB;bestätigt
+img_0032.jpg;img_0031.jpg;rot;S6;bestätigt
+img_0033.jpg;;;empty;
+img_0034.jpg;img_0033.jpg;rot;S7;bestätigt
+img_0035.jpg;img_0034.jpg;rot;S11;bestätigt
+img_0036.jpg;img_0035.jpg;rot;S13;bestätigt
+img_0037.jpg;;;empty;
+img_0038.jpg;img_0037.jpg;rot;S19;bestätigt
+img_0039.jpg;img_0038.jpg;rot;S7;bestätigt
+img_0040.jpg;img_0039.jpg;rot;Miss;bestätigt
+img_0041.jpg;;;empty;
+img_0042.jpg;img_0041.jpg;rot;Miss;vom Spieler gewählt
+img_0043.jpg;img_0042.jpg;rot;S15;bestätigt
+img_0044.jpg;img_0043.jpg;rot;S2;bestätigt
+img_0045.jpg;;;empty;
+img_0046.jpg;img_0045.jpg;rot;S4;bestätigt
+img_0047.jpg;img_0046.jpg;rot;S4;vom Spieler gewählt
+img_0048.jpg;img_0047.jpg;rot;S18;vom Spieler gewählt
+img_0049.jpg;;;empty;
+img_0050.jpg;img_0049.jpg;rot;SB;bestätigt
+img_0051.jpg;img_0050.jpg;rot;DB;vom Spieler gewählt
+img_0052.jpg;img_0051.jpg;rot;S9;vom Spieler gewählt
+img_0053.jpg;;;empty;
+img_0054.jpg;img_0053.jpg;rot;S13;vom Spieler gewählt
+img_0055.jpg;img_0054.jpg;rot;S3;bestätigt
+img_0056.jpg;img_0055.jpg;rot;S9;vom Spieler gewählt
+calib_0058.jpg;;;empty;
+img_0059.jpg;calib_0058.jpg;rot;unknown;Keine gültige Kalibrierung
+calib_0060.jpg;;;empty;
+img_0061.jpg;calib_0060.jpg;rot;S1;vom Spieler gewählt
+img_0062.jpg;img_0061.jpg;rot;S9;bestätigt
+img_0063.jpg;img_0062.jpg;rot;T15;bestätigt
+img_0064.jpg;;;empty;
+img_0065.jpg;img_0064.jpg;rot;S16;bestätigt
+img_0066.jpg;img_0065.jpg;rot;S2;bestätigt
+img_0067.jpg;img_0066.jpg;rot;S4;vom Spieler gewählt
+img_0068.jpg;;;empty;
+img_0069.jpg;img_0068.jpg;rot;D7;bestätigt
+img_0070.jpg;img_0069.jpg;rot;T12;bestätigt
+img_0071.jpg;img_0070.jpg;rot;S5;bestätigt
+img_0072.jpg;;;empty;
+img_0073.jpg;img_0072.jpg;rot;S1;korrigiert (erkannt S20)
+img_0074.jpg;img_0073.jpg;rot;S13;vom Spieler gewählt
+img_0075.jpg;img_0074.jpg;rot;S8;bestätigt
+img_0076.jpg;;;empty;
+img_0077.jpg;img_0076.jpg;rot;S20;vom Spieler gewählt
+img_0078.jpg;img_0077.jpg;rot;S5;bestätigt
+img_0079.jpg;img_0078.jpg;rot;S20;bestätigt
+img_0080.jpg;;;empty;
+img_0081.jpg;img_0080.jpg;rot;S20;bestätigt
+img_0082.jpg;img_0081.jpg;rot;S5;vom Spieler gewählt
+img_0083.jpg;img_0082.jpg;rot;S5;vom Spieler gewählt
+img_0084.jpg;;;empty;
+img_0085.jpg;img_0084.jpg;rot;S20;bestätigt
+img_0086.jpg;img_0085.jpg;rot;S20;vom Spieler gewählt
+img_0087.jpg;img_0086.jpg;rot;S1;vom Spieler gewählt
+img_0088.jpg;;;empty;
+img_0089.jpg;img_0088.jpg;rot;S4;bestätigt
+img_0090.jpg;img_0089.jpg;rot;S1;bestätigt
+img_0091.jpg;img_0090.jpg;rot;S18;vom Spieler gewählt
+img_0092.jpg;;;empty;
+img_0093.jpg;img_0092.jpg;rot;S12;bestätigt
+img_0094.jpg;img_0093.jpg;rot;S12;bestätigt
+img_0095.jpg;img_0094.jpg;rot;S8;vom Spieler gewählt
+img_0096.jpg;;;empty;
+img_0097.jpg;img_0096.jpg;rot;S19;bestätigt
+img_0098.jpg;img_0097.jpg;rot;S19;bestätigt
+img_0099.jpg;img_0098.jpg;rot;S16;bestätigt
+img_0100.jpg;;;empty;
+img_0101.jpg;img_0100.jpg;blau-gelb;S5;vom Spieler gewählt
+img_0102.jpg;img_0101.jpg;blau-gelb;S18;bestätigt
+img_0103.jpg;img_0102.jpg;blau-gelb;S4;bestätigt
+img_0104.jpg;;;empty;
+img_0105.jpg;img_0104.jpg;blau-gelb;S19;bestätigt
+img_0106.jpg;img_0105.jpg;blau-gelb;S16;bestätigt
+img_0107.jpg;img_0106.jpg;blau-gelb;S14;bestätigt
+img_0108.jpg;;;empty;
+img_0109.jpg;img_0108.jpg;blau-gelb;T13;vom Spieler gewählt
+img_0110.jpg;img_0109.jpg;blau-gelb;T4;bestätigt
+img_0111.jpg;img_0110.jpg;blau-gelb;S4;vom Spieler gewählt
+img_0112.jpg;;;empty;
+img_0113.jpg;img_0112.jpg;blau-gelb;T5;bestätigt
+img_0114.jpg;img_0113.jpg;blau-gelb;S11;bestätigt
+img_0115.jpg;img_0114.jpg;blau-gelb;S16;bestätigt
+img_0116.jpg;;;empty;
+img_0117.jpg;img_0116.jpg;blau-gelb;S15;korrigiert (erkannt S2)
+img_0118.jpg;img_0117.jpg;blau-gelb;S15;vom Spieler gewählt
+img_0119.jpg;img_0118.jpg;blau-gelb;S10;vom Spieler gewählt
+img_0120.jpg;;;empty;
+img_0121.jpg;img_0120.jpg;blau-gelb;S4;vom Spieler gewählt
+img_0122.jpg;img_0121.jpg;blau-gelb;Miss;vom Spieler gewählt
+img_0123.jpg;img_0122.jpg;blau-gelb;S4;vom Spieler gewählt
