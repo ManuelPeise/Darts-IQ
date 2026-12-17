@@ -1,5 +1,6 @@
 package de.dartsiq.dartvision.calibration
 
+import de.dartsiq.dartvision.vision.calibration.AutoZoom
 import android.content.Context
 import android.graphics.Bitmap
 import de.dartsiq.dartvision.camera.CameraController
@@ -162,7 +163,10 @@ class CalibrationController(context: Context, private val camera: CameraControll
     }
 
     private suspend fun autoLoop() {
-        var phase = if (active != null) Phase.MONITORING else Phase.NEED_CALIBRATION
+        // Beim Start immer einmal neu kalibrieren: die gespeicherte Kalibrierung kann von einer anderen Kameraposition
+        // stammen, und das Kalibrierfoto liefert das Leerbild der Sitzung (Scheibe beim Start leer lassen)
+        var phase = Phase.NEED_CALIBRATION
+        var deferredMs = 0L
         var stillMs = 0L
         var sinceCheckMs = 0L
         var movedCount = 0
@@ -191,10 +195,26 @@ class CalibrationController(context: Context, private val camera: CameraControll
                     }
                     when (val r = calibrate()) {
                         is Result.Ok -> if (r.saved) {
+                            failuresInRow = 0
                             phase = Phase.MONITORING
                             movedCount = 0
                             sinceCheckMs = 0
+                            // Automatischer Zoom (nur wirksam, wenn die Kamera mehr als 1× erlaubt; derzeit aus, MAX_ZOOM = 1)
+                            val c = r.outcome.calibration
+                            val zoomNow = camera.state.value.zoomRatio.toDouble()
+                            val zoomTarget = AutoZoom.suggest(
+                                c.boardFromImage, c.profile.doubleOuterMm, c.imageWidth, c.imageHeight,
+                                zoomNow, camera.state.value.maxZoomRatio.toDouble(), camera.state.value.minZoomRatio.toDouble(),
+                            )
+                            if (AutoZoom.shouldChange(zoomNow, zoomTarget)) {
+                                _status.value = CalibrationStatus.Calibrating(
+                                    "Zoom %.2f× → %.2f× – kalibriere neu …".format(Locale.ROOT, zoomNow, zoomTarget),
+                                )
+                                camera.setZoom(zoomTarget.toFloat())
+                                phase = Phase.NEED_CALIBRATION
+                            }
                         } else {
+                            resetZoomAfterFailure()
                             _status.value = CalibrationStatus.Failed(
                                 "Kalibrierung ungenau (Ringe %.2f mm) – neuer Versuch in %d s".format(
                                     Locale.ROOT, r.outcome.calibration.rings.rmsMm, BACKOFF_MS / 1000,
@@ -204,6 +224,7 @@ class CalibrationController(context: Context, private val camera: CameraControll
                             backoffMs = 0
                         }
                         is Result.Error -> {
+                            resetZoomAfterFailure()
                             _status.value = CalibrationStatus.Failed("${r.message} – neuer Versuch in ${BACKOFF_MS / 1000} s")
                             phase = Phase.BACKOFF
                             backoffMs = 0
@@ -246,13 +267,15 @@ class CalibrationController(context: Context, private val camera: CameraControll
                         // Kleiner Versatz bei Darts in der Scheibe: oft nur scheinbar (Darts stören die Kantenprüfung);
                         // erst nach dem Ziehen neu kalibrieren, damit das Kalibrierfoto die leere Scheibe zeigt
                         shiftPx > MAX_SHIFT_PX && shiftPx < SURE_SHIFT_PX && shift.correlation >= MIN_CORRELATION_FOR_SHIFT &&
-                            !camera.looksEmpty(current) -> {
+                            !camera.looksEmpty(current) && deferredMs < MAX_DEFER_MS -> {
                             movedCount = 0
+                            deferredMs += CHECK_INTERVAL_MS
                             _status.value = CalibrationStatus.Uncertain(
                                 stored, "Möglicher Versatz %.0f px – Prüfung nach dem Ziehen der Darts".format(Locale.ROOT, shiftPx),
                             )
                         }
                         shiftPx > MAX_SHIFT_PX && shift.correlation >= MIN_CORRELATION_FOR_SHIFT -> {
+                            deferredMs = 0
                             movedCount++
                             if (movedCount >= MOVED_CONFIRMATIONS) {
                                 _status.value = CalibrationStatus.Calibrating(
@@ -271,11 +294,28 @@ class CalibrationController(context: Context, private val camera: CameraControll
                         }
                         else -> {
                             movedCount = 0
+                            deferredMs = 0
                             _status.value = CalibrationStatus.Valid(stored, shiftPx, activeWarnings)
                         }
                     }
                 }
             }
+        }
+    }
+
+    /** Fehlgeschlagene Kalibrierungen in Folge (für die Rücknahme des Zooms). */
+    private var failuresInRow = 0
+
+    /**
+     * Schlägt die Kalibrierung mit Zoom zweimal hintereinander fehl (Scheibe evtl. angeschnitten), beim nächsten
+     * Versuch ohne Zoom. Ein einzelner Fehlschlag (z. B. jemand steht im Bild) ändert den Zoom nicht.
+     */
+    private fun resetZoomAfterFailure() {
+        failuresInRow++
+        val st = camera.state.value
+        if (failuresInRow >= 2 && st.zoomRatio > st.minZoomRatio + 0.01f) {
+            camera.setZoom(st.minZoomRatio)
+            failuresInRow = 0
         }
     }
 
@@ -295,6 +335,9 @@ class CalibrationController(context: Context, private val camera: CameraControll
 
         /** Ab diesem Versatz ist die Kamera sicher bewegt: sofort neu kalibrieren, auch mit Darts in der Scheibe. */
         const val SURE_SHIFT_PX = 15.0
+
+        /** Höchstens so lange auf eine leere Scheibe warten, dann trotzdem neu kalibrieren (z. B. Licht verändert). */
+        const val MAX_DEFER_MS = 60_000L
 
         /** Unter dieser Korrelation ist das Bild für eine Aussage zu stark verändert (verdeckt). */
         const val MIN_CORRELATION = 0.6

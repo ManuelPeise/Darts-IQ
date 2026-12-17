@@ -86,6 +86,13 @@ class EmptyBoardCheckTest {
     }
 
     @org.junit.jupiter.api.Test
+    fun brighterLightIsStillEmpty() {
+        // Tageslicht bei gesperrter Belichtung: ganzes Bild 15 % heller
+        val brighter = thumb { x, y -> ((80 + ((x / 7 + y / 5) % 2) * 100) * 1.15).toInt() }
+        org.junit.jupiter.api.Assertions.assertTrue(EmptyBoardCheck.isEmpty(board, brighter))
+    }
+
+    @org.junit.jupiter.api.Test
     fun dartIsNotEmpty() {
         // Dart: schmaler Streifen 4×60 px mit deutlich anderer Helligkeit
         val withDart = thumb { x, y ->

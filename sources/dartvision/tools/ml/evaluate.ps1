@@ -11,7 +11,8 @@
 #>
 param(
     [string]$Model,
-    [string[]]$Sessions = @("20261214-140322", "20261215-161338", "20261214-172133"),
+    # Prüfsatz 1 (17.12., nie im Training) zuerst; dann die älteren Testsätze; 172133 ist Training (nur zur Kontrolle)
+    [string[]]$Sessions = @("20261217-101434", "20261217-095235", "20261214-140322", "20261215-161338", "20261214-172133"),
     [switch]$Classic
 )
 

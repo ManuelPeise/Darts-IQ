@@ -343,6 +343,8 @@ def classify(board, tip, axis, gray_before, extension=None, max_extension=None, 
 AGREE_PX = 15              # px: beide Verfahren gelten als einig, wenn die Spitzen so nah beieinander liegen
 
 
+PER_IMAGE_CALIB = None     # gesetzt in main(), wenn eine Sitzung mehrere Kalibrierfotos hat
+
 # --- Spitzen-Modell (optional, ONNX) ---
 TIP_MODEL = None           # onnxruntime-Sitzung, gesetzt über --model
 CROP_W, CROP_H, CROP_AX, CROP_AY = 96, 192, 48, 48   # wie tools/ml/train_tip.py
@@ -463,10 +465,46 @@ def main():
     _, _, _, _, _, cres = cal.calibrate(calib_path)
     exif = Image.open(calib_path).getexif().get_ifd(0x8769)
     focal35 = float(exif.get(41989) or 23)
+    # Digitaler Zoom (App ab 17.12. bis 1,5×): wirksame Brennweite = 23 mm · Zoom, falls EXIF ihn nicht enthält
+    meta = calib_path[:-4] + '.json'
+    if os.path.exists(meta):
+        focal35 = max(focal35, 23.0 * float(json.load(open(meta, encoding='utf-8')).get('zoomRatio', 1.0)))
     before0 = load(calib_path)
     h, w = before0.shape[:2]
     board = Board(cres, w, h, focal35)
     mask = board.board_mask(w, h)
+    # Mehrere Kalibrierfotos (Neukalibrierung, Zoom): je Wurf das letzte davor mit gleichem Zoom verwenden
+    global PER_IMAGE_CALIB
+    calibs = sorted(glob.glob(os.path.join(a.session, 'calib_*.jpg')))
+    if not a.calib and len(calibs) > 1:
+        def zoom_of(path):
+            m = path[:-4] + '.json'
+            return float(json.load(open(m, encoding='utf-8')).get('zoomRatio', 1.0)) if os.path.exists(m) else 1.0
+        def idx_of(path):
+            return int(os.path.basename(path).split('_')[1].split('.')[0])
+        cache = {}
+        def board_for(path_):
+            if path_ not in cache:
+                try:
+                    _, _, _, _, _, cr = cal.calibrate(path_)
+                    f35 = max(float(Image.open(path_).getexif().get_ifd(0x8769).get(41989) or 23), 23.0 * zoom_of(path_))
+                    bd = Board(cr, w, h, f35)
+                    cache[path_] = (bd, bd.board_mask(w, h))
+                except Exception as e:
+                    print(f'{os.path.basename(path_)}: Kalibrierung fehlgeschlagen ({e})')
+                    cache[path_] = None
+            return cache[path_]
+        def per_image(img_name):
+            ip = os.path.join(a.session, img_name)
+            z, i = zoom_of(ip), idx_of(ip)
+            for cp in reversed(calibs):
+                if idx_of(cp) <= i and abs(zoom_of(cp) - z) < 0.02:
+                    r_ = board_for(cp)
+                    if r_ is not None:
+                        return r_
+            return board, mask
+        PER_IMAGE_CALIB = per_image
+        print(f'{len(calibs)} Kalibrierfotos: je Wurf das letzte davor mit gleichem Zoom')
     print(f'Kalibrierung {os.path.basename(calib_path)}: Ringe {cres["rings"]["rms"]:.2f} mm, Drähte {cres["wires"]["rms"]:.2f} mm, '
           f'Kamera {np.round(board.camera)} mm (Abstand {np.linalg.norm(board.camera):.0f} mm)')
 
@@ -496,6 +534,8 @@ def main():
         empty_name = last_empty.get(t['image'])
         empty_img = load(os.path.join(a.session, empty_name)) if empty_name and empty_name != t['reference'] else None
         gray = cv2.cvtColor(before, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        if PER_IMAGE_CALIB is not None:
+            board, mask = PER_IMAGE_CALIB(t['image'])
         det, c = detect_and_classify(board, before, after, mask, empty_img, gray)
         if det is None:
             res = dict(image=t['image'], detected=False, expected=t['field'])

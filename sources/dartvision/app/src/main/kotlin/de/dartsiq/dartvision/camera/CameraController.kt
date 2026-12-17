@@ -191,7 +191,9 @@ class CameraController(
                 // Nur Hauptkamera: nicht unter 1× (Ultraweitwinkel), höchstens leichter Zoom
                 val min = maxOf(zoom?.minZoomRatio ?: 1f, MIN_ZOOM)
                 val max = minOf(zoom?.maxZoomRatio ?: 1f, MAX_ZOOM).coerceAtLeast(min)
+                // Gespeicherter Zoom (z. B. 1,5× aus einer früheren Version) wird auf die Grenzen zurückgesetzt
                 val target = settings.zoomRatio.coerceIn(min, max)
+                settings.zoomRatio = target
                 cam.cameraControl.setZoomRatio(target)
                 _state.update {
                     it.copy(
@@ -540,6 +542,10 @@ class CameraController(
 
         /** Zoom-Grenzen: 1× Hauptkamera; mehr als leichter Zoom ist reiner Bildausschnitt bzw. Linsenwechsel. */
         const val MIN_ZOOM = 1.0f
-        const val MAX_ZOOM = 1.3f
+        /**
+         * Kein Zoom (17.12.): zwischen 1× und 2× ist der Zoom nur ein digitaler Ausschnitt ohne zusätzliche Details,
+         * und das Spitzen-Modell kennt nur ungezoomte Bilder. Eine kleinere Scheibe im Bild ist erlaubt.
+         */
+        const val MAX_ZOOM = 1.0f
     }
 }

@@ -113,6 +113,10 @@ class ThrowController(
                 val last = previous ?: return@withLock
                 empty = last
                 frames.clear()
+                // Das letzte Foto war kein Wurf, sondern die leere Scheibe (z. B. nach dem Ziehen nicht erkannt)
+                val i = all.indexOfFirst { it.image == last.name }
+                if (i >= 0 && all[i].confirmed == null) all[i] = all[i].copy(confirmed = FieldLabels.NO_DART)
+                writeLog()
                 camera.latestThumbnail()?.let { camera.setEmptyReference(it, confirmed = true) }
                 _state.update { it.copy(round = emptyList(), hasEmpty = true, info = "${last.name} als Leerbild übernommen – neue Runde") }
             }
@@ -161,7 +165,12 @@ class ThrowController(
             add(ThrowEntry(current.name, "", null, dartSet, null, null, message = "Kein Leerbild – ist die Scheibe leer? Dann „Scheibe ist leer“ tippen"))
             return
         }
-        val stored = (calibration.status.value as? CalibrationStatus.Valid)?.stored
+        // Auch bei „Möglicher Versatz“ auswerten (Kalibrierung gilt bis zur Prüfung weiter)
+        val stored = when (val st = calibration.status.value) {
+            is CalibrationStatus.Valid -> st.stored
+            is CalibrationStatus.Uncertain -> st.stored
+            else -> null
+        }
         if (stored == null) {
             add(ThrowEntry(current.name, before.name, empty?.name, dartSet, null, null, message = "Keine gültige Kalibrierung"))
             return
@@ -222,7 +231,7 @@ class ThrowController(
         }
         val key = "${stored.createdAtUtc}/${stored.shotName}"
         evaluator?.takeIf { evaluatorKey == key }?.let { return it }
-        val pose = CameraPose(stored.boardFromImage, w, h, FrameDecoder.focal35(jpeg))
+        val pose = CameraPose(stored.boardFromImage, w, h, FrameDecoder.effectiveFocal35(jpeg, stored.zoomRatio.toDouble()))
         return ThrowEvaluator(stored.boardFromImage, stored.profile, pose, timedModel).also {
             evaluator = it
             evaluatorKey = key

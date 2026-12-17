@@ -1,0 +1,68 @@
+# Prüfdatei aus der App (throws.csv), Sitzung 20261217-101434
+# image;reference;dart;field;note
+calib_0001.jpg;;;empty;
+img_0002.jpg;calib_0001.jpg;rot;S1;vom Spieler gewählt
+img_0003.jpg;img_0002.jpg;rot;S5;bestätigt
+img_0004.jpg;img_0003.jpg;rot;S19;vom Spieler gewählt
+img_0005.jpg;;;empty;
+img_0006.jpg;img_0005.jpg;rot;S5;bestätigt
+img_0007.jpg;img_0006.jpg;rot;S18;vom Spieler gewählt
+img_0008.jpg;img_0007.jpg;rot;S1;bestätigt
+img_0009.jpg;;;empty;
+img_0010.jpg;img_0009.jpg;rot;T5;vom Spieler gewählt
+img_0011.jpg;img_0010.jpg;rot;T20;bestätigt
+img_0012.jpg;img_0011.jpg;rot;S4;bestätigt
+img_0013.jpg;;;empty;
+img_0014.jpg;img_0013.jpg;rot;S9;bestätigt
+img_0015.jpg;img_0014.jpg;rot;S3;vom Spieler gewählt
+img_0016.jpg;img_0015.jpg;rot;SB;bestätigt
+img_0017.jpg;;;empty;
+img_0018.jpg;img_0017.jpg;rot;T7;vom Spieler gewählt
+img_0019.jpg;img_0018.jpg;rot;T17;bestätigt
+img_0020.jpg;img_0019.jpg;rot;T11;bestätigt
+img_0021.jpg;;;empty;
+img_0022.jpg;img_0021.jpg;rot;DB;bestätigt
+img_0023.jpg;img_0022.jpg;rot;S7;bestätigt
+img_0024.jpg;img_0023.jpg;rot;S18;vom Spieler gewählt
+img_0025.jpg;;;empty;
+img_0026.jpg;img_0025.jpg;rot;S4;bestätigt
+img_0027.jpg;img_0026.jpg;rot;S12;vom Spieler gewählt
+img_0028.jpg;img_0027.jpg;rot;S7;vom Spieler gewählt
+img_0029.jpg;;;empty;
+img_0030.jpg;img_0029.jpg;silber-rot;S1;bestätigt
+img_0031.jpg;img_0030.jpg;silber-rot;S7;vom Spieler gewählt
+img_0032.jpg;img_0031.jpg;silber-rot;T11;bestätigt
+img_0033.jpg;;;empty;
+img_0034.jpg;img_0033.jpg;silber-rot;T18;vom Spieler gewählt
+img_0035.jpg;img_0034.jpg;silber-rot;S1;vom Spieler gewählt
+img_0036.jpg;img_0035.jpg;silber-rot;S5;bestätigt
+img_0037.jpg;img_0036.jpg;silber-rot;unknown;kein neuer Dart (Spieler)
+img_0037.jpg;;;empty;
+img_0038.jpg;img_0037.jpg;silber-rot;S1;bestätigt
+img_0039.jpg;img_0038.jpg;silber-rot;T7;bestätigt
+img_0040.jpg;img_0039.jpg;silber-rot;S8;vom Spieler gewählt
+img_0041.jpg;;;empty;
+img_0042.jpg;img_0041.jpg;blau-gelb;T13;bestätigt
+img_0043.jpg;img_0042.jpg;blau-gelb;S20;vom Spieler gewählt
+img_0044.jpg;img_0043.jpg;blau-gelb;S12;vom Spieler gewählt
+img_0045.jpg;;;empty;
+img_0046.jpg;img_0045.jpg;blau-gelb;S18;vom Spieler gewählt
+img_0047.jpg;img_0046.jpg;blau-gelb;S8;vom Spieler gewählt
+img_0048.jpg;img_0047.jpg;blau-gelb;S9;bestätigt
+img_0049.jpg;img_0048.jpg;blau-gelb;unknown;GESCHÄTZT ohne Auswahl (Miss)
+img_0050.jpg;;;empty;
+img_0051.jpg;img_0050.jpg;blau-gelb;S20;vom Spieler gewählt
+img_0052.jpg;img_0051.jpg;blau-gelb;S20;vom Spieler gewählt
+img_0053.jpg;img_0052.jpg;blau-gelb;S12;vom Spieler gewählt
+img_0054.jpg;;;empty;
+img_0055.jpg;img_0054.jpg;blau-gelb;S7;vom Spieler gewählt
+img_0056.jpg;img_0055.jpg;blau-gelb;S7;vom Spieler gewählt
+img_0057.jpg;img_0056.jpg;blau-gelb;S14;vom Spieler gewählt
+img_0058.jpg;;;empty;
+img_0059.jpg;img_0058.jpg;blau-gelb;S19;bestätigt
+img_0060.jpg;img_0059.jpg;blau-gelb;D16;bestätigt
+img_0061.jpg;img_0060.jpg;blau-gelb;D8;bestätigt
+img_0062.jpg;;;empty;
+img_0063.jpg;img_0062.jpg;blau-gelb;S5;bestätigt
+img_0064.jpg;img_0063.jpg;blau-gelb;S4;bestätigt
+img_0065.jpg;img_0064.jpg;blau-gelb;T4;bestätigt

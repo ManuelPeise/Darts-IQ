@@ -1,0 +1,81 @@
+# Prüfdatei aus der App (throws.csv), Sitzung 20261217-095235
+# image;reference;dart;field;note
+calib_0001.jpg;;;empty;
+img_0002.jpg;calib_0001.jpg;rot;S20;vom Spieler gewählt
+img_0003.jpg;img_0002.jpg;rot;S4;bestätigt
+img_0004.jpg;img_0003.jpg;rot;S12;vom Spieler gewählt
+img_0005.jpg;;;empty;
+img_0006.jpg;img_0005.jpg;rot;S20;bestätigt
+img_0007.jpg;img_0006.jpg;rot;S16;bestätigt
+img_0008.jpg;img_0007.jpg;rot;S15;bestätigt
+img_0009.jpg;;;empty;
+img_0010.jpg;img_0009.jpg;rot;S17;vom Spieler gewählt
+img_0011.jpg;img_0010.jpg;rot;S7;vom Spieler gewählt
+img_0012.jpg;img_0011.jpg;rot;S16;bestätigt
+calib_0014.jpg;;;empty;
+img_0015.jpg;calib_0014.jpg;rot;S3;bestätigt
+img_0016.jpg;img_0015.jpg;rot;S12;bestätigt
+img_0017.jpg;img_0016.jpg;rot;S5;bestätigt
+img_0018.jpg;;;empty;
+img_0019.jpg;img_0018.jpg;rot;S20;bestätigt
+img_0020.jpg;img_0019.jpg;rot;S18;vom Spieler gewählt
+img_0021.jpg;img_0020.jpg;rot;Miss;vom Spieler gewählt
+img_0022.jpg;;;empty;
+img_0023.jpg;img_0022.jpg;rot;S1;bestätigt
+img_0024.jpg;img_0023.jpg;rot;S5;bestätigt
+img_0025.jpg;img_0024.jpg;rot;S20;bestätigt
+img_0026.jpg;;;empty;
+img_0027.jpg;img_0026.jpg;silber-rot;S12;bestätigt
+img_0028.jpg;img_0027.jpg;silber-rot;S18;vom Spieler gewählt
+img_0029.jpg;img_0028.jpg;silber-rot;S3;bestätigt
+img_0030.jpg;;;empty;
+img_0031.jpg;img_0030.jpg;silber-rot;S13;vom Spieler gewählt
+img_0032.jpg;img_0031.jpg;silber-rot;S6;bestätigt
+img_0033.jpg;img_0032.jpg;silber-rot;S13;vom Spieler gewählt
+img_0034.jpg;;;empty;
+img_0035.jpg;img_0034.jpg;silber-rot;S3;bestätigt
+img_0036.jpg;img_0035.jpg;silber-rot;S4;bestätigt
+img_0037.jpg;img_0036.jpg;silber-rot;S13;bestätigt
+calib_0039.jpg;;;empty;
+img_0040.jpg;calib_0039.jpg;silber-rot;unknown;kein neuer Dart (Spieler)
+calib_0043.jpg;;;empty;
+img_0044.jpg;calib_0043.jpg;silber-rot;unknown;Keine gültige Kalibrierung
+calib_0045.jpg;;;empty;
+img_0046.jpg;calib_0045.jpg;silber-rot;S1;bestätigt
+img_0047.jpg;img_0046.jpg;silber-rot;S5;bestätigt
+img_0048.jpg;img_0047.jpg;silber-rot;S17;bestätigt
+img_0049.jpg;;;empty;
+img_0050.jpg;img_0049.jpg;silber-rot;S8;vom Spieler gewählt
+img_0051.jpg;img_0050.jpg;silber-rot;SB;bestätigt
+img_0052.jpg;img_0051.jpg;silber-rot;S8;vom Spieler gewählt
+img_0053.jpg;;;empty;
+img_0054.jpg;img_0053.jpg;silber-rot;S20;bestätigt
+img_0055.jpg;img_0054.jpg;silber-rot;S4;bestätigt
+img_0056.jpg;img_0055.jpg;silber-rot;S11;BESTÄTIGT, ungeprüft
+img_0057.jpg;;;empty;
+img_0058.jpg;img_0057.jpg;blau-gelb;S9;bestätigt
+img_0059.jpg;img_0058.jpg;blau-gelb;S20;vom Spieler gewählt
+img_0060.jpg;img_0059.jpg;blau-gelb;S6;vom Spieler gewählt
+img_0061.jpg;;;empty;
+img_0062.jpg;img_0061.jpg;blau-gelb;S7;vom Spieler gewählt
+img_0063.jpg;img_0062.jpg;blau-gelb;S7;vom Spieler gewählt
+img_0064.jpg;img_0063.jpg;blau-gelb;S16;bestätigt
+img_0065.jpg;;;empty;
+img_0066.jpg;img_0065.jpg;blau-gelb;S10;vom Spieler gewählt
+img_0067.jpg;img_0066.jpg;blau-gelb;T4;bestätigt
+img_0068.jpg;img_0067.jpg;blau-gelb;S19;bestätigt
+img_0069.jpg;;;empty;
+img_0070.jpg;img_0069.jpg;blau-gelb;S9;bestätigt
+img_0071.jpg;img_0070.jpg;blau-gelb;S8;vom Spieler gewählt
+img_0072.jpg;img_0071.jpg;blau-gelb;S10;vom Spieler gewählt
+img_0073.jpg;;;empty;
+img_0075.jpg;calib_0074.jpg;blau-gelb;unknown;Keine gültige Kalibrierung
+img_0077.jpg;calib_0076.jpg;blau-gelb;unknown;Keine gültige Kalibrierung
+calib_0078.jpg;;;empty;
+img_0079.jpg;calib_0078.jpg;blau-gelb;S13;vom Spieler gewählt
+img_0080.jpg;img_0079.jpg;blau-gelb;S13;bestätigt
+img_0081.jpg;img_0080.jpg;blau-gelb;S14;bestätigt
+img_0082.jpg;;;empty;
+img_0083.jpg;img_0082.jpg;blau-gelb;S1;bestätigt
+img_0084.jpg;img_0083.jpg;blau-gelb;S12;vom Spieler gewählt
+img_0085.jpg;img_0084.jpg;blau-gelb;S1;bestätigt

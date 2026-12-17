@@ -19,7 +19,8 @@ param(
         "20261214-140322", "20261214-172133",
         "20261215-161338:img_0001-img_0095",   # rechts (bis 0057) und links (0061-0095)
         "20261215-161338:img_0096-img_0124",   # links, nur Test
-        "20261216-163908"                      # rechts
+        "20261216-163908",                     # rechts
+        "20261217-081117"                      # links, 3 Dart-Sets
     ),
     # Diese Sitzungen bzw. Teile werden nur zum Testen verwendet (nie im Training)
     [string[]]$TestSessions = @("20261214-140322", "20261215-161338:img_0096-img_0124"),

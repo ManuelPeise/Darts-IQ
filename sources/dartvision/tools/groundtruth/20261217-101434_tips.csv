@@ -1,0 +1,68 @@
+# PRÜFSATZ (Test, nie Training) – Sitzung 20261217-101434, Position rechts, Zoom 1,5×, Kalibrierung calib_0001
+# image;reference;dart;field;note;tip_x;tip_y;board_x;board_y;visibility
+calib_0001.jpg;;;empty;
+img_0002.jpg;calib_0001.jpg;rot;S1;;1800.5;1339.4;27.87;55.75;sichtbar
+img_0003.jpg;img_0002.jpg;rot;S5;;1751.3;1606.1;-25.81;66.14;sichtbar
+img_0004.jpg;img_0003.jpg;rot;S19;;2731.4;1727.0;-51.15;-106.49;sichtbar
+img_0005.jpg;;;empty;
+img_0006.jpg;img_0005.jpg;rot;S5;;1491.1;1601.2;-24.91;111.44;sichtbar
+img_0007.jpg;img_0006.jpg;rot;S18;;1474.3;981.3;93.24;105.18;sichtbar
+img_0008.jpg;img_0007.jpg;rot;S1;;1653.6;1286.6;37.93;79.75;sichtbar
+img_0009.jpg;;;empty;
+img_0010.jpg;img_0009.jpg;rot;T5;;1564.5;1565.4;-17.40;98.16;sichtbar
+img_0011.jpg;img_0010.jpg;rot;T20;;1550.3;1505.4;-5.10;99.79;sichtbar
+img_0012.jpg;img_0011.jpg;rot;S4;;1839.4;1138.5;65.45;48.20;sichtbar
+img_0013.jpg;;;empty;
+img_0014.jpg;img_0013.jpg;rot;S9;;1903.6;1828.7;-74.19;40.58;sichtbar
+img_0015.jpg;img_0014.jpg;rot;S3;;2789.0;1546.2;-12.91;-112.87;sichtbar
+img_0016.jpg;img_0015.jpg;rot;SB;;2149.5;1435.9;9.10;-2.71;sichtbar
+img_0017.jpg;;;empty;
+img_0018.jpg;img_0017.jpg;rot;T7;;2649.8;1715.5;-48.69;-91.88;sichtbar
+img_0019.jpg;img_0018.jpg;rot;T17;;2713.8;1354.9;25.16;-96.59;sichtbar
+img_0020.jpg;img_0019.jpg;rot;T11;;2109.8;1950.1;-102.04;3.14;sichtbar
+img_0021.jpg;;;empty;
+img_0022.jpg;img_0021.jpg;rot;DB;;2133.3;1481.5;-0.01;-0.06;sichtbar
+img_0023.jpg;img_0022.jpg;rot;S7;;2361.9;1588.3;-21.81;-39.91;sichtbar
+img_0024.jpg;img_0023.jpg;rot;S18;;1580.5;1088.2;74.46;89.55;sichtbar
+img_0025.jpg;;;empty;
+img_0026.jpg;img_0025.jpg;rot;S4;;1754.5;1104.8;71.50;61.70;sichtbar
+img_0027.jpg;img_0026.jpg;rot;S12;;1670.2;1700.4;-45.97;81.32;sichtbar
+img_0028.jpg;img_0027.jpg;rot;S7;;2377.4;1654.1;-35.64;-43.20;sichtbar
+img_0029.jpg;;;empty;
+img_0030.jpg;img_0029.jpg;silber-rot;S1;;1800.7;1425.1;11.12;56.30;sichtbar
+img_0031.jpg;img_0030.jpg;silber-rot;S7;;2497.0;1766.0;-59.83;-65.56;sichtbar
+img_0032.jpg;img_0031.jpg;silber-rot;T11;;2151.0;1960.0;-104.33;-4.48;sichtbar
+img_0033.jpg;;;empty;
+img_0034.jpg;img_0033.jpg;silber-rot;T18;;1675.2;1100.7;72.23;74.44;sichtbar
+img_0035.jpg;img_0034.jpg;silber-rot;S1;verdeckt, kein Punkt markiert;;;;;verdeckt
+img_0036.jpg;img_0035.jpg;silber-rot;S5;;1693.0;1604.4;-25.49;76.29;sichtbar
+img_0037.jpg;;;empty;
+img_0038.jpg;img_0037.jpg;silber-rot;S1;;1412.1;1254.1;44.00;119.28;sichtbar
+img_0039.jpg;img_0038.jpg;silber-rot;T7;;2626.0;1750.9;-56.43;-88.27;sichtbar
+img_0040.jpg;img_0039.jpg;silber-rot;S8;;2227.8;1910.6;-92.73;-18.37;sichtbar
+img_0041.jpg;;;empty;
+img_0042.jpg;img_0041.jpg;blau-gelb;T13;;1912.5;974.1;94.53;35.81;sichtbar
+img_0043.jpg;img_0042.jpg;blau-gelb;S20;;1937.8;1462.2;3.78;33.21;sichtbar
+img_0044.jpg;img_0043.jpg;blau-gelb;unknown;unklar: neuer Dart verdeckt, Punkt geschätzt im Flight (S18), App/Spieler S12
+img_0045.jpg;;;empty;
+img_0046.jpg;;;empty;
+img_0047.jpg;img_0046.jpg;blau-gelb;S8;;2267.2;2089.7;-135.54;-26.80;sichtbar
+img_0048.jpg;img_0047.jpg;blau-gelb;S9;;1760.1;1881.0;-86.21;66.99;sichtbar
+img_0049.jpg;;;empty;
+img_0050.jpg;;;empty;
+img_0051.jpg;img_0050.jpg;blau-gelb;S20;;1695.3;1437.0;8.73;74.24;sichtbar
+img_0052.jpg;img_0051.jpg;blau-gelb;S20;verdeckt, kein Punkt markiert;;;;;verdeckt
+img_0053.jpg;img_0052.jpg;blau-gelb;S12;verdeckt, kein Punkt markiert;;;;;verdeckt
+img_0054.jpg;;;empty;
+img_0055.jpg;;;empty;
+img_0056.jpg;img_0055.jpg;blau-gelb;S7;;2374.5;1651.9;-35.19;-42.67;sichtbar
+img_0057.jpg;img_0056.jpg;blau-gelb;S14;verdeckt, kein Punkt markiert;;;;;verdeckt
+img_0058.jpg;;;empty;
+img_0059.jpg;img_0058.jpg;blau-gelb;S19;;2557.2;1553.4;-14.49;-73.20;sichtbar
+img_0060.jpg;img_0059.jpg;blau-gelb;D16;;2570.9;2129.5;-145.15;-84.67;sichtbar
+img_0061.jpg;img_0060.jpg;blau-gelb;D8;;2308.1;2192.2;-161.25;-35.39;sichtbar
+img_0062.jpg;;;empty;
+img_0063.jpg;img_0062.jpg;blau-gelb;S5;;1341.7;1791.4;-66.18;141.46;sichtbar
+img_0064.jpg;img_0063.jpg;blau-gelb;S4;;1836.6;1081.5;75.70;48.34;sichtbar
+img_0065.jpg;img_0064.jpg;blau-gelb;T4;;1712.9;1077.0;76.48;68.17;sichtbar
+img_0066.jpg;;;empty;

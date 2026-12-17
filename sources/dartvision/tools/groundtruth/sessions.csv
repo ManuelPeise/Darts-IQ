@@ -1,0 +1,12 @@
+# Sitzungen der Wurferkennung: Seite und Zweck. Der Zweck wird VOR dem Werfen festgelegt und nie nachträglich geändert.
+# Zweck: training = darf ins Training; test = nur zur Messung, nie ins Training und nie zum Abstimmen von Regeln
+# session;side;purpose;note
+20261214-140322;rechts;test;17 Würfe, erster Testsatz
+20261214-172133;rechts;training;
+20261215-161338;beide;training/test;rechts img_0001-0057 Training, links img_0061-0095 Training, links ab img_0096 Test (aufgeteilt am 16.12.)
+20261216-163908;rechts;training;
+20261217-081117;links;training;3 Dart-Sets
+20261217-101434;rechts;test;Prüfsatz 17.12., festgelegt vor dem Werfen
+20261217-095235;links;test;Prüfsatz 17.12., festgelegt vor dem Werfen
+(nächste Sitzung rechts, ohne Zoom);rechts;test;Prüfsatz 2, festgelegt am 17.12. vor dem Werfen
+(nächste Sitzung links, ohne Zoom);links;test;Prüfsatz 2, festgelegt am 17.12. vor dem Werfen

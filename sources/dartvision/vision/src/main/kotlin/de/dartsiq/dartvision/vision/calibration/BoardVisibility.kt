@@ -29,7 +29,8 @@ data class VisibilityReport(
 /** Prüft Abstand, Vollständigkeit, Blickwinkel und Sichtbarkeit anhand einer Kalibrierung. */
 object BoardVisibility {
     /** Vorläufige Grenzen – werden mit der Dart-Erkennung (Phase 3) festgelegt. */
-    const val MIN_PX_PER_MM = 2.5
+    /** Hinweis ab hier (17.12. von 2,5 gesenkt: ohne Zoom darf die Scheibe kleiner sein; Genauigkeit sinkt etwas). */
+    const val MIN_PX_PER_MM = 2.0
     const val MIN_ASPECT = 0.55
     const val MIN_COVERAGE = 0.7
 

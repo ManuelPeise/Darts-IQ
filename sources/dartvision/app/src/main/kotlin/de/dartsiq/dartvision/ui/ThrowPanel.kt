@@ -72,7 +72,8 @@ fun ThrowPanel(
             if (state.busy) CircularProgressIndicator(Modifier.padding(start = 8.dp).height(16.dp).width(16.dp), strokeWidth = 2.dp)
         }
         Text(state.info, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-        if (!state.hasEmpty && state.round.isNotEmpty()) {
+        if (state.round.isNotEmpty()) {
+            // Auch nach dem Ziehen, falls die leere Scheibe nicht erkannt wurde (Eingabe über die Spiegelung)
             AssistChip(onClick = onMarkEmpty, label = { Text("Scheibe ist leer (letztes Foto als Leerbild)") })
         }
 

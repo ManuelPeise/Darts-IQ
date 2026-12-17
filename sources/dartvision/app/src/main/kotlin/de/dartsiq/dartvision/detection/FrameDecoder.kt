@@ -28,6 +28,12 @@ object FrameDecoder {
         return o.outWidth to o.outHeight
     }
 
+    /**
+     * Wirksame Brennweite (35-mm-Äquivalent) bei digitalem Zoom [zoom]: 23 mm · Zoom, falls EXIF den Zoom nicht
+     * schon enthält (größerer Wert gewinnt).
+     */
+    fun effectiveFocal35(jpeg: ByteArray, zoom: Double): Double = maxOf(focal35(jpeg), 23.0 * zoom)
+
     /** Brennweite (35-mm-Äquivalent) aus EXIF, sonst 23 mm (S24-Hauptkamera). */
     fun focal35(jpeg: ByteArray): Double = try {
         ExifInterface(ByteArrayInputStream(jpeg)).getAttributeInt(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, 0)

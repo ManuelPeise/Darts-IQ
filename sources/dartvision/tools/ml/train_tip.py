@@ -5,11 +5,16 @@ import argparse, os, sys, math, time, json, warnings
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F, cv2
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 W, H, AX, AY = 96, 192, 48, 48
+# Bereich der Größenänderung beim Training. 17.12. mit 0,6–1,6 getestet: kaum weniger GESCHÄTZT, aber größere
+# Ausreißer bei BESTÄTIGT (bis 23 mm) -> zurück auf ±10 % (ohne Zoom nicht nötig)
+SCALE_MIN, SCALE_MAX = 0.9, 1.1
 
 def sample_crop(patch, rng, train=True, s=None, jx=0.0, rot=0.0):
     """Ausschnitt so, als hätte die Erkennung den Anker s px oberhalb der Spitze (entlang der Achse) gefunden."""
     if train:
-        s = rng.uniform(-30, 130); jx = rng.uniform(-12, 12); rot = rng.uniform(-12, 12); sc = rng.uniform(0.9, 1.1)
+        s = rng.uniform(-30, 130); jx = rng.uniform(-12, 12); rot = rng.uniform(-12, 12)
+        # Größe: leicht veränderter Kameraabstand (gleich verteilt im Log)
+        sc = math.exp(rng.uniform(math.log(SCALE_MIN), math.log(SCALE_MAX)))
     else:
         sc = 1.0
     c = 192.0
@@ -79,7 +84,7 @@ def export_onnx(net, path):
     net = net.cpu().eval()
     warnings.filterwarnings('ignore', message='.*dynamic_axes.*')
     torch.onnx.export(net, torch.zeros(1, 3, H, W), path, input_names=['crop'], output_names=['tip_xy', 'confidence'],
-                      opset_version=17, dynamic_axes={'crop': {0: 'n'}, 'tip_xy': {0: 'n'}, 'confidence': {0: 'n'}})
+                      opset_version=18, dynamic_axes={'crop': {0: 'n'}, 'tip_xy': {0: 'n'}, 'confidence': {0: 'n'}})
     # Gewichte in dieselbe Datei schreiben (eine Datei für die App statt .onnx + .onnx.data)
     import onnx
     model = onnx.load(path)

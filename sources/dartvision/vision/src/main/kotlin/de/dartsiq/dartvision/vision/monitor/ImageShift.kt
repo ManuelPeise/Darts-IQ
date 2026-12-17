@@ -52,10 +52,13 @@ object EmptyBoardCheck {
     const val PIXEL_THRESHOLD = 30
 
     /**
-     * Höchstens so viele veränderte Pixel gelten noch als leer. Gemessen (Sitzung 20261214-140322, Vergleich mit dem
-     * letzten Leerbild): leer 0–1, ein Dart 52–90.
+     * Höchstens so viele veränderte Pixel gelten noch als leer. Gemessen mit dem relativen Kontrast (Sitzung
+     * 20261216-163908, Vergleich mit dem letzten Leerbild): leer 0–3, auch bei ±15 % Helligkeit 0–8; ein Dart 98–229.
      */
     const val MAX_CHANGED_PIXELS = 20
+
+    /** Fenster (Pixel der Vorschau) für den örtlichen Mittelwert des relativen Kontrasts. */
+    private const val WINDOW = 9
 
     /**
      * Zählt Pixel, die von ALLEN Referenzpixeln der 3×3-Nachbarschaft um mehr als [threshold] abweichen.
@@ -65,12 +68,15 @@ object EmptyBoardCheck {
         require(reference.width == current.width && reference.height == current.height) { "Vorschaugrößen verschieden" }
         val w = reference.width
         val h = reference.height
+        // Relativer Kontrast statt Helligkeit: Tageslicht bei gesperrter Belichtung ändert das ganze Bild, nicht den Kontrast
+        val ref = relativeContrast(reference)
+        val cur = relativeContrast(current)
         var n = 0
         for (y in 1 until h - 1) for (x in 1 until w - 1) {
-            val c = current.data[y * w + x].toInt() and 0xFF
+            val c = cur[y * w + x]
             var minDiff = Int.MAX_VALUE
             for (dy in -1..1) for (dx in -1..1) {
-                val r = reference.data[(y + dy) * w + x + dx].toInt() and 0xFF
+                val r = ref[(y + dy) * w + x + dx]
                 val d = if (c > r) c - r else r - c
                 if (d < minDiff) minDiff = d
             }
@@ -81,6 +87,30 @@ object EmptyBoardCheck {
 
     fun isEmpty(reference: LumaThumbnail, current: LumaThumbnail): Boolean =
         changedPixels(reference, current) <= MAX_CHANGED_PIXELS
+
+    /** 128 · Wert / (örtlicher Mittelwert + 8): unabhängig von gleichmäßigen Helligkeitsänderungen. */
+    internal fun relativeContrast(t: LumaThumbnail): IntArray {
+        val w = t.width
+        val h = t.height
+        val r = WINDOW / 2
+        fun reflect(i: Int, n: Int): Int = if (i < 0) -i else if (i >= n) 2 * n - 2 - i else i
+        // Box-Mittel, getrennt nach Zeilen und Spalten (Rand gespiegelt wie OpenCV)
+        val rows = DoubleArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            var s = 0
+            for (k in -r..r) s += t.data[y * w + reflect(x + k, w)].toInt() and 0xFF
+            rows[y * w + x] = s.toDouble()
+        }
+        val out = IntArray(w * h)
+        val area = (WINDOW * WINDOW).toDouble()
+        for (y in 0 until h) for (x in 0 until w) {
+            var s = 0.0
+            for (k in -r..r) s += rows[reflect(y + k, h) * w + x]
+            val v = t.data[y * w + x].toInt() and 0xFF
+            out[y * w + x] = Math.round(128.0 * v / (s / area + 8.0)).toInt()
+        }
+        return out
+    }
 }
 
 /** Verschiebung des aktuellen Bildes gegenüber der Referenz in Vorschau-Pixeln. */
