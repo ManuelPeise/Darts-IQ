@@ -389,6 +389,8 @@ class CameraController(
                 }
                 if (captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime())) {
                     lastCaptured = current
+                    val shot = "img_%04d.jpg".format(_state.value.savedCount)
+                    scope.launch { recordStability(shot, current, stableMs) }
                     if (empty) {
                         beeper.double()
                         emptyReference = current
@@ -398,6 +400,46 @@ class CameraController(
                     }
                 }
                 stableMs = 0
+            }
+        }
+    }
+
+    /** Nachkontrolle je Auto-Foto (nur Messung): Zeilen für stability.csv. */
+    private val stabilityRows = ArrayList<String>()
+
+    /**
+     * Prüft nach der Aufnahme, ob sich die Vorschau gegenüber dem Zeitpunkt der Auslösung noch verändert hat
+     * (Dart schwang nach, Hand im Bild). Schreibt eine Zeile in stability.csv; ändert nichts am Ablauf.
+     */
+    private suspend fun recordStability(
+        shot: String,
+        atTrigger: de.dartsiq.dartvision.vision.monitor.LumaThumbnail,
+        stableMs: Long,
+    ) {
+        val start = thumbnail
+        var waited = 0L
+        while (thumbnail === start && waited < 2000) {
+            delay(20)
+            waited += 20
+        }
+        val next = thumbnail ?: return
+        if (next === start) return
+        val changed = withContext(Dispatchers.Default) {
+            de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(atTrigger, next)
+        }
+        val text = synchronized(stabilityRows) {
+            stabilityRows += listOf(shot, AUTO_STILL_MS, THUMBNAIL_EVERY_FRAMES, stableMs, changed,
+                if (changed <= AUTO_STABLE_MAX_CHANGED) "ruhig" else "VERAENDERT").joinToString(";")
+            "# Nachkontrolle Auto-Foto: Vorschau bei Auslösung gegen die erste Vorschau nach der Aufnahme " +
+                "(changed_px > $AUTO_STABLE_MAX_CHANGED = Bild hat sich noch bewegt)\r\n" +
+                "# image;still_ms;thumbnail_every_frames;stable_ms;changed_px;bewertung\r\n" +
+                stabilityRows.joinToString("") { it + "\r\n" }
+        }
+        withContext(Dispatchers.IO) {
+            try {
+                store.replaceText("stability.csv", "text/csv", text)
+            } catch (e: Exception) {
+                android.util.Log.e("DartVision", "stability.csv konnte nicht geschrieben werden", e)
             }
         }
     }
@@ -546,11 +588,15 @@ class CameraController(
         const val MODE_CALIBRATION = "calibration"
         const val MODE_AUTO = "auto"
         const val AUTO_TICK_MS = 100L
-        const val AUTO_STILL_MS = 1200L
+        /**
+         * Ruhezeit vor dem Auto-Foto. 18.12.: 1200 → 600 ms; dafür Vorschau doppelt so oft (alle 5 statt 10 Frames),
+         * damit in der kürzeren Zeit gleich viele Vergleiche stattfinden. Nachkontrolle in stability.csv.
+         */
+        const val AUTO_STILL_MS = 600L
 
         /** Zwei aufeinanderfolgende Vorschauen gelten als stabil, wenn höchstens so viele Pixel abweichen. */
         const val AUTO_STABLE_MAX_CHANGED = 5
-        const val THUMBNAIL_EVERY_FRAMES = 10
+        const val THUMBNAIL_EVERY_FRAMES = 5
         const val SERIES_INTERVAL_MS = 700L
 
         /** Zoom-Grenzen: 1× Hauptkamera; mehr als leichter Zoom ist reiner Bildausschnitt bzw. Linsenwechsel. */
