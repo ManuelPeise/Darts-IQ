@@ -41,4 +41,10 @@ data class DetectionParams(
     val modelMaxLateralPx: Double = 12.0,
     /** … und höchstens so weit (mm senkrecht zur Scheibe) vor dem Barrel-Ende. */
     val modelMaxAlongMm: Double = 45.0,
+    /**
+     * Entnahme (Darts gezogen statt geworfen): „nur Neues“ findet nichts und der veränderte Bereich ist nachher dem
+     * Leerbild viel ähnlicher als vorher (Verhältnis der mittleren Abweichung zum Leerbild nachher/vorher unter
+     * diesem Wert). 18.12.2026, alle Sitzungen: Entnahmen 0,04–0,33, echte Würfe ohne „nur Neues“ ≥ 0,99.
+     */
+    val removalRatioMax: Double = 0.6,
 )

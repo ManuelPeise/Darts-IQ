@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,8 @@ fun CameraScreen(
     val calibrationState by calibration.state.collectAsState()
     val calibrationStatus by calibration.status.collectAsState()
     val throwState by throws.state.collectAsState()
+    // Spielscreen oder Einrichten/Testmodus (Auswahl, Korrektur, Steuerung); Kamera bleibt in beiden gebunden
+    var game by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
     // Zeitmessung: Zeitpunkt, zu dem das Ergebnis des letzten Wurfs gezeichnet wird
     val lastImage = throwState.round.lastOrNull()?.image
@@ -73,6 +76,32 @@ fun CameraScreen(
                 }.also { controller.bind(lifecycleOwner, it) }
             },
         )
+
+        if (game) {
+            val stored = when (val st = calibrationStatus) {
+                is CalibrationStatus.Valid -> st.stored
+                is CalibrationStatus.Uncertain -> st.stored
+                else -> null
+            }
+            GameScreen(
+                state = throwState,
+                profile = stored?.profile,
+                statusText = when {
+                    stored == null -> "Keine Kalibrierung – bitte einrichten"
+                    !state.isAutoCaptureOn -> "Auto-Foto aus – bitte einrichten"
+                    calibrationStatus is CalibrationStatus.Uncertain -> "Kamera evtl. verschoben – Kalibrierung prüfen"
+                    else -> "Bereit"
+                },
+                statusOk = stored != null && state.isAutoCaptureOn && calibrationStatus is CalibrationStatus.Valid,
+                onSetup = { game = false },
+            )
+            return@Box
+        }
+
+        Button(
+            onClick = { game = true },
+            modifier = Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(12.dp),
+        ) { Text("Spiel") }
 
         Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
             StatusPanel(state, calibrationStatus)

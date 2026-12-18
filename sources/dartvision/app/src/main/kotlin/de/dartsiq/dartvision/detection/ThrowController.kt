@@ -40,7 +40,16 @@ data class ThrowEntry(
     val durationMs: Long = 0,
     /** Hinweis, wenn nicht ausgewertet werden konnte. */
     val message: String? = null,
+    /** Ereignis ohne Wurf, z. B. [EVENT_REMOVAL]; null bei Würfen. */
+    val event: String? = null,
 ) {
+    val isRemoval: Boolean get() = event == EVENT_REMOVAL
+
+    companion object {
+        /** Darts gezogen: kein Wurf, kein Score, Spielstand bleibt. */
+        const val EVENT_REMOVAL = "NO_THROW_REMOVAL"
+    }
+
     /** Feld, das zählt: Korrektur des Spielers, sonst erkanntes Feld. */
     val finalLabel: String? get() = confirmed ?: result?.field?.label
     val needsChoice: Boolean get() = confirmed == null && result?.status == HitStatus.ESTIMATED
@@ -201,11 +210,16 @@ class ThrowController(
                 current.timing?.mark(ThrowTiming.T_DECODED)
                 timedModel?.totalMs = 0
                 val stageTimer = de.dartsiq.dartvision.vision.detection.StageTimer()
-                val result = ev.evaluate(fBefore, fCurrent, emptyFrame, stageTimer)
+                val outcome = ev.evaluateOutcome(fBefore, fCurrent, emptyFrame, stageTimer)
+                val result = (outcome as? de.dartsiq.dartvision.vision.detection.ThrowOutcome.Hit)?.evaluation
+                val removal = outcome as? de.dartsiq.dartvision.vision.detection.ThrowOutcome.Removal
+                if (removal != null) {
+                    android.util.Log.i("DartVision", "${current.name}: Entnahme erkannt (Verhältnis %.2f) – kein Wurf".format(java.util.Locale.ROOT, removal.ratio))
+                }
                 current.timing?.apply {
                     mark(ThrowTiming.T_EVALUATED)
                     stages = stageTimer.millis()
-                    outcome = result?.result?.field?.label ?: "kein Dart"
+                    this.outcome = if (removal != null) ThrowEntry.EVENT_REMOVAL else result?.result?.field?.label ?: "kein Dart"
                 }
                 timing = "Lesen %.1f s · Erkennung %.1f s · Modell %.2f s".format(
                     java.util.Locale.ROOT, (decoded - start) / 1000.0,
@@ -217,7 +231,12 @@ class ThrowController(
                 ThrowEntry(
                     current.name, before.name, emptyShot?.name, dartSet, result?.result, result?.detection,
                     durationMs = System.currentTimeMillis() - start,
-                    message = if (result == null) "Kein neuer Dart gefunden" else null,
+                    message = when {
+                        removal != null -> "Darts gezogen – kein Wurf"
+                        result == null -> "Kein neuer Dart gefunden"
+                        else -> null
+                    },
+                    event = if (removal != null) ThrowEntry.EVENT_REMOVAL else null,
                 )
             }
         } catch (e: Exception) {
@@ -293,6 +312,12 @@ class ThrowController(
 
     private suspend fun add(entry: ThrowEntry) {
         all += entry
+        if (entry.isRemoval) {
+            // Kein Wurf: Runde und Spielstand bleiben, nur Hinweis und Protokoll
+            _state.update { it.copy(total = all.size, info = entry.message ?: "Darts gezogen") }
+            writeLog()
+            return
+        }
         _state.update {
             it.copy(
                 round = it.round + entry,
@@ -338,7 +363,7 @@ object ThrowLog {
             val r = e.result
             val d = e.detection
             fun f(v: Double?) = v?.let { "%.2f".format(java.util.Locale.ROOT, it) } ?: ""
-            val status = when (r?.status) {
+            val status = e.event ?: when (r?.status) {
                 HitStatus.CONFIRMED -> "BESTÄTIGT"
                 HitStatus.ESTIMATED -> "GESCHÄTZT"
                 null -> ""

@@ -67,7 +67,15 @@ class DartDetector(
     private class Blurred(val r: ByteArray, val g: ByteArray, val b: ByteArray)
 
     /** Ergebnis beider Verfahren: [plain] = größte Veränderung, [fresh] = nur Neues (null ohne Leerbild). */
-    data class Pair2(val plain: DartDetection?, val fresh: DartDetection?)
+    data class Pair2(
+        val plain: DartDetection?,
+        val fresh: DartDetection?,
+        /**
+         * Mittlere Abweichung zum Leerbild im veränderten Bereich, nachher geteilt durch vorher (null ohne Leerbild
+         * oder ohne Veränderung). Klein = Bild ist wieder wie das Leerbild = Darts gezogen.
+         */
+        val removalRatio: Double? = null,
+    )
 
     /** Zwischenergebnisse für die nächsten Würfe: Maske je ROI, geglättete Bilder (das Bild „nachher“ ist beim nächsten Wurf „vorher“). */
     private var maskKey: String? = null
@@ -89,7 +97,8 @@ class DartDetector(
         val mask = timed(StageTimer.MASK) { maskCache?.takeIf { maskKey == key } ?: boardMask(roi).also { maskCache = it; maskKey = key } }
         val n = roi.w * roi.h
         val base = timed(StageTimer.DIFF) { ByteArray(n) { if ((diff[it].toInt() and 0xFF) > params.diffThreshold && mask[it]) 1 else 0 } }
-        val plain = locate(timed(StageTimer.COMPONENTS) { open(base.copyOf(), roi) }, diff, roi)
+        val opened = timed(StageTimer.COMPONENTS) { open(base.copyOf(), roi) }
+        val plain = locate(opened, diff, roi)
         if (empty == null) return Pair2(plain, null)
 
         val be = blurred(empty)
@@ -101,7 +110,19 @@ class DartDetector(
             if (base[it].toInt() != 0 && (dNew[it].toInt() and 0xFF) > params.diffThreshold && old[it].toInt() == 0) 1 else 0
         }
         val fresh = locate(timed(StageTimer.COMPONENTS) { open(m, roi) }, diff, roi)
-        return Pair2(plain, fresh)
+        // Entnahme-Kennzahl im veränderten Bereich (wie tools/reference/removal_check.py)
+        var sNew = 0L
+        var sOld = 0L
+        var cnt = 0
+        for (i in 0 until n) {
+            if (opened[i].toInt() != 0) {
+                sNew += dNew[i].toInt() and 0xFF
+                sOld += dOld[i].toInt() and 0xFF
+                cnt++
+            }
+        }
+        val ratio = if (cnt > 0) (sNew.toDouble() / cnt) / max(sOld.toDouble() / cnt, 1e-6) else null
+        return Pair2(plain, fresh, ratio)
     }
 
     private fun open(bin: ByteArray, roi: Roi) = dilate(erode(bin, roi.w, roi.h), roi.w, roi.h)

@@ -8,6 +8,14 @@ import kotlin.math.abs
 /** Erkannter und bewerteter Wurf. */
 data class ThrowEvaluation(val detection: DartDetection, val result: ThrowResult)
 
+/** Ergebnis eines Auto-Fotos: Wurf, kein neuer Dart oder Entnahme (Darts gezogen, kein Wurf). */
+sealed interface ThrowOutcome {
+    data class Hit(val evaluation: ThrowEvaluation) : ThrowOutcome
+    object NoDart : ThrowOutcome
+    /** Darts wurden gezogen: kein Wurf, kein Score ([ratio] siehe DetectionParams.removalRatioMax). */
+    data class Removal(val ratio: Double) : ThrowOutcome
+}
+
 /**
  * Ganze Kette für einen Wurf (Umsetzung von detect_and_classify / apply_model in tools/detect_reference.py):
  * Dart mit zwei Verfahren suchen, Spitze optional per Modell bestimmen und gegen die klassische Geometrie prüfen,
@@ -38,7 +46,25 @@ class ThrowEvaluator(
     fun evaluate(before: RgbFrame, after: RgbFrame, empty: RgbFrame?, timer: StageTimer? = null): ThrowEvaluation? {
         this.timer = timer
         detector.timer = timer
+        return evaluateFound(detector.detect(before, after, empty), before, after, empty)
+    }
+
+    /**
+     * Wie [evaluate], erkennt aber zusätzlich Entnahmen: „nur Neues“ findet nichts und das Bild ist im veränderten
+     * Bereich wieder wie das Leerbild. Dann wird kein Wurf erzeugt (und das Modell nicht gerechnet).
+     */
+    fun evaluateOutcome(before: RgbFrame, after: RgbFrame, empty: RgbFrame?, timer: StageTimer? = null): ThrowOutcome {
+        this.timer = timer
+        detector.timer = timer
         val found = detector.detect(before, after, empty)
+        val ratio = found.removalRatio
+        if (empty != null && found.plain != null && found.fresh == null && ratio != null && ratio < params.removalRatioMax) {
+            return ThrowOutcome.Removal(ratio)
+        }
+        return evaluateFound(found, before, after, empty)?.let { ThrowOutcome.Hit(it) } ?: ThrowOutcome.NoDart
+    }
+
+    private fun evaluateFound(found: DartDetector.Pair2, before: RgbFrame, after: RgbFrame, empty: RgbFrame?): ThrowEvaluation? {
         val plain = found.plain?.let { applyModel(it, after) }
         val fresh = found.fresh?.let { applyModel(it, after) }
         val gray = timed(StageTimer.GRAY) { before.gray() }
