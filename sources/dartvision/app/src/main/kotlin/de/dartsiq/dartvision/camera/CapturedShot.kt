@@ -8,6 +8,8 @@ class CapturedShot(
     /** Auto-Foto: Scheibe als leer erkannt (null, wenn kein Leerbild zum Vergleich vorlag). */
     val boardEmpty: Boolean?,
     val isCalibration: Boolean,
+    /** Zeitmessung (nur Auto-Fotos), wird in der Wurferkennung fortgeschrieben. */
+    val timing: de.dartsiq.dartvision.detection.ThrowTiming? = null,
 ) {
     val name: String get() = "$baseName.jpg"
 }

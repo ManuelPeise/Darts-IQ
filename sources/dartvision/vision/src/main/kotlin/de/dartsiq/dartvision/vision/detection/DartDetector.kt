@@ -55,6 +55,14 @@ class DartDetector(
 ) {
     private class Roi(val x0: Int, val y0: Int, val w: Int, val h: Int)
 
+    /** Zeitmessung der Schritte (nur Messung, null = aus). */
+    var timer: StageTimer? = null
+
+    private inline fun <T> timed(stage: String, block: () -> T): T {
+        val t = timer ?: return block()
+        return t.time(stage, block)
+    }
+
     /** Geglättete Farbkanäle eines Bildes im ROI (je 8 Bit). */
     private class Blurred(val r: ByteArray, val g: ByteArray, val b: ByteArray)
 
@@ -73,26 +81,26 @@ class DartDetector(
         blurCache.keys.retainAll(setOfNotNull(before, after, empty).let { s -> java.util.Collections.newSetFromMap(java.util.IdentityHashMap<RgbFrame, Boolean>()).apply { addAll(s) } })
         fun blurred(f: RgbFrame): Blurred {
             blurCache[f]?.takeIf { it.first == key }?.let { return it.second }
-            return blur(f, roi).also { blurCache[f] = key to it }
+            return timed(StageTimer.BLUR) { blur(f, roi) }.also { blurCache[f] = key to it }
         }
         val bb = blurred(before)
         val ba = blurred(after)
-        val diff = maxDiff(bb, ba, roi)
-        val mask = maskCache?.takeIf { maskKey == key } ?: boardMask(roi).also { maskCache = it; maskKey = key }
+        val diff = timed(StageTimer.DIFF) { maxDiff(bb, ba, roi) }
+        val mask = timed(StageTimer.MASK) { maskCache?.takeIf { maskKey == key } ?: boardMask(roi).also { maskCache = it; maskKey = key } }
         val n = roi.w * roi.h
-        val base = ByteArray(n) { if ((diff[it].toInt() and 0xFF) > params.diffThreshold && mask[it]) 1 else 0 }
-        val plain = locate(open(base.copyOf(), roi), diff, roi)
+        val base = timed(StageTimer.DIFF) { ByteArray(n) { if ((diff[it].toInt() and 0xFF) > params.diffThreshold && mask[it]) 1 else 0 } }
+        val plain = locate(timed(StageTimer.COMPONENTS) { open(base.copyOf(), roi) }, diff, roi)
         if (empty == null) return Pair2(plain, null)
 
         val be = blurred(empty)
-        val dOld = maxDiff(bb, be, roi)
-        val dNew = maxDiff(ba, be, roi)
+        val dOld = timed(StageTimer.DIFF) { maxDiff(bb, be, roi) }
+        val dNew = timed(StageTimer.DIFF) { maxDiff(ba, be, roi) }
         var old = ByteArray(n) { if ((dOld[it].toInt() and 0xFF) > params.diffThreshold) 1 else 0 }
-        old = dilateSquare(old, roi.w, roi.h, params.oldDartMarginPx)
+        old = timed(StageTimer.MASK) { dilateSquare(old, roi.w, roi.h, params.oldDartMarginPx) }
         val m = ByteArray(n) {
             if (base[it].toInt() != 0 && (dNew[it].toInt() and 0xFF) > params.diffThreshold && old[it].toInt() == 0) 1 else 0
         }
-        val fresh = locate(open(m, roi), diff, roi)
+        val fresh = locate(timed(StageTimer.COMPONENTS) { open(m, roi) }, diff, roi)
         return Pair2(plain, fresh)
     }
 
@@ -101,9 +109,10 @@ class DartDetector(
     private fun locate(bin: ByteArray, diff: ByteArray, roi: Roi): DartDetection? {
         val n = roi.w * roi.h
         val labels = IntArray(n)
-        val comps = components(bin, roi.w, roi.h, labels)
+        val comps = timed(StageTimer.COMPONENTS) { components(bin, roi.w, roi.h, labels) }
         val keep = comps.filter { it.area > params.minArea }
         if (keep.isEmpty()) return null
+        val axisStart = System.nanoTime()
         val big = keep.maxBy { it.area }
         val anchor0 = Point2(big.sumX / big.area + roi.x0, big.sumY / big.area + roi.y0)
         var anchor = anchor0
@@ -207,9 +216,10 @@ class DartDetector(
         val barrel = anchor + u * lo + perp * median(lowPerp)
 
         // Höchstlänge: Bildlänge einer maxTipMm langen, senkrecht stehenden Spitze an dieser Stelle
+        timer?.add(StageTimer.AXIS, System.nanoTime() - axisStart)
         val maxExt = ceil(pose.perpendicularLengthPx(barrel, params.maxTipMm)).toInt()
         val pxPerMm = maxExt / params.maxTipMm
-        val track = trackTip(diff, roi, barrel, u, perp, maxExt)
+        val track = timed(StageTimer.TRACK) { trackTip(diff, roi, barrel, u, perp, maxExt) }
         return DartDetection(
             barrel = barrel, tip = track.tip, axis = u, extensionPx = track.extension, maxExtensionPx = maxExt,
             endRidge = track.endRidge, areaPx = keep.sumOf { it.area }, pxPerMm = pxPerMm,

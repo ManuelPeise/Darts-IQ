@@ -24,16 +24,24 @@ class ThrowEvaluator(
         boardFromImage, pose, profile.doubleOuterMm + SEARCH_MARGIN_MM, params,
     )
     private val classifier = ThrowClassifier(boardFromImage, profile, params)
+    private var timer: StageTimer? = null
+
+    private inline fun <T> timed(stage: String, block: () -> T): T {
+        val t = timer ?: return block()
+        return t.time(stage, block)
+    }
 
     /**
      * [empty]: Leerbild der Runde; null, wenn das Bild vorher selbst das Leerbild ist (erster Dart) oder keines vorliegt.
-     * Rückgabe null: kein neuer Dart gefunden.
+     * Rückgabe null: kein neuer Dart gefunden. [timer]: optionale Zeitmessung der Schritte (ändert nichts am Ergebnis).
      */
-    fun evaluate(before: RgbFrame, after: RgbFrame, empty: RgbFrame?): ThrowEvaluation? {
+    fun evaluate(before: RgbFrame, after: RgbFrame, empty: RgbFrame?, timer: StageTimer? = null): ThrowEvaluation? {
+        this.timer = timer
+        detector.timer = timer
         val found = detector.detect(before, after, empty)
         val plain = found.plain?.let { applyModel(it, after) }
         val fresh = found.fresh?.let { applyModel(it, after) }
-        val gray = before.gray()
+        val gray = timed(StageTimer.GRAY) { before.gray() }
 
         if (empty == null) return plain?.let { ThrowEvaluation(it, classify(it, gray)) }
         if (plain == null && fresh == null) return null
@@ -55,7 +63,7 @@ class ThrowEvaluator(
     }
 
     private fun classify(det: DartDetection, gray: GrayFrame): ThrowResult {
-        val c = classifier.classify(det.tip, gray, det)
+        val c = timed(StageTimer.CLASSIFY) { classifier.classify(det.tip, gray, det) }
         if (det.modelProblems.isEmpty()) return c
         // Modell und klassische Geometrie passen nicht zusammen: nicht bestätigen, Auswahl großzügig
         val choices = HashSet(classifier.fieldsAround(c.boardMm, params.uncertaintyCalibrationMm))
@@ -66,8 +74,9 @@ class ThrowEvaluator(
     private fun applyModel(det: DartDetection, after: RgbFrame): DartDetection {
         val model = tipModel ?: return det
         val crop = TipCrop(det.barrel, det.axis)
-        val pred = model.predict(crop.input(after))
-        val tip = crop.toImage(pred.x, pred.y)
+        val input = timed(StageTimer.CROP) { crop.input(after) }
+        val pred = timed(StageTimer.ONNX) { model.predict(input) }
+        val tip = timed(StageTimer.TIP_COORDS) { crop.toImage(pred.x, pred.y) }
         // Gegenprüfung: Modell-Spitze muss auf der Achse und vor dem Barrel-Ende liegen
         val u = det.axis
         val perp = Point2(-u.y, u.x)

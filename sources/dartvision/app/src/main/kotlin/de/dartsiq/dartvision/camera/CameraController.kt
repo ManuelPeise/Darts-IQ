@@ -387,7 +387,7 @@ class CameraController(
                     put("changedPixelsVsLastCapture", changedSinceLast)
                     if (changedVsEmpty != null) put("changedPixelsVsEmpty", changedVsEmpty)
                 }
-                if (captureOne(MODE_AUTO, extra)) {
+                if (captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime())) {
                     lastCaptured = current
                     if (empty) {
                         beeper.double()
@@ -406,7 +406,12 @@ class CameraController(
         _state.update { it.copy(error = null) }
     }
 
-    private suspend fun captureOne(mode: String, extra: Map<String, Any> = emptyMap()): Boolean = captureMutex.withLock {
+    private suspend fun captureOne(
+        mode: String,
+        extra: Map<String, Any> = emptyMap(),
+        /** Zeitpunkt, zu dem die Ruhe erkannt wurde (Start der Zeitmessung, nur Auto-Foto). */
+        stillAtNs: Long? = null,
+    ): Boolean = captureMutex.withLock {
         val capture = imageCapture ?: return@withLock false
         val index = _state.value.savedCount + 1
         val name = "img_%04d".format(index)
@@ -414,6 +419,7 @@ class CameraController(
         _state.update { it.copy(isCapturing = true) }
         try {
             val bytes = takeJpeg(capture)
+            val jpegAt = System.nanoTime()
             withContext(Dispatchers.IO) {
                 val uri = store.create("$name.jpg", "image/jpeg")
                 store.openOutput(uri).use { it.write(bytes) }
@@ -424,7 +430,14 @@ class CameraController(
                 it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg")
             }
             if (mode == MODE_AUTO) {
-                _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = extra["boardEmpty"] as? Boolean, isCalibration = false))
+                val timing = de.dartsiq.dartvision.detection.ThrowTiming("$name.jpg").apply {
+                    stillAtNs?.let { mark(de.dartsiq.dartvision.detection.ThrowTiming.T_STILL, it) }
+                    mark(de.dartsiq.dartvision.detection.ThrowTiming.T_JPEG, jpegAt)
+                    mark(de.dartsiq.dartvision.detection.ThrowTiming.T_SAVED)
+                    framesAnalysed = frameCounter.toLong()
+                    mark(de.dartsiq.dartvision.detection.ThrowTiming.T_EMITTED)
+                }
+                _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = extra["boardEmpty"] as? Boolean, isCalibration = false, timing = timing))
             }
             true
         } catch (e: Exception) {

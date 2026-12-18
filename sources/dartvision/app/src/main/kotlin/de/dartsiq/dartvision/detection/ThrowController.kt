@@ -86,7 +86,10 @@ class ThrowController(
     private val _state = MutableStateFlow(ThrowUiState(modelName = model?.name))
     val state: StateFlow<ThrowUiState> = _state.asStateFlow()
 
-    private class Shot(val name: String, val jpeg: ByteArray)
+    private class Shot(val name: String, val jpeg: ByteArray, val timing: ThrowTiming? = null)
+
+    /** Zeitmessung je Auto-Foto (Protokoll timing.csv). */
+    private val timings = ArrayList<ThrowTiming>()
 
     private var empty: Shot? = null
     private var previous: Shot? = null
@@ -98,7 +101,12 @@ class ThrowController(
     private var evaluator: ThrowEvaluator? = null
 
     init {
-        scope.launch { camera.shots.collect { handle(it) } }
+        scope.launch {
+            camera.shots.collect {
+                it.timing?.mark(ThrowTiming.T_RECEIVED)
+                handle(it)
+            }
+        }
     }
 
     fun setDartSet(set: String) = _state.update { it.copy(dartSet = set) }
@@ -137,7 +145,7 @@ class ThrowController(
     }
 
     private suspend fun handle(shot: CapturedShot) = mutex.withLock {
-        val s = Shot(shot.name, shot.jpeg)
+        val s = Shot(shot.name, shot.jpeg, shot.timing)
         when {
             shot.isCalibration && shot.boardEmpty != true -> {
                 // Neu kalibriert, aber Darts in der Scheibe: Runde läuft weiter, Leerbild bleibt
@@ -190,8 +198,15 @@ class ThrowController(
                 val fBefore = frame(before)
                 val fCurrent = frame(current)
                 val decoded = System.currentTimeMillis()
+                current.timing?.mark(ThrowTiming.T_DECODED)
                 timedModel?.totalMs = 0
-                val result = ev.evaluate(fBefore, fCurrent, emptyFrame)
+                val stageTimer = de.dartsiq.dartvision.vision.detection.StageTimer()
+                val result = ev.evaluate(fBefore, fCurrent, emptyFrame, stageTimer)
+                current.timing?.apply {
+                    mark(ThrowTiming.T_EVALUATED)
+                    stages = stageTimer.millis()
+                    outcome = result?.result?.field?.label ?: "kein Dart"
+                }
                 timing = "Lesen %.1f s · Erkennung %.1f s · Modell %.2f s".format(
                     java.util.Locale.ROOT, (decoded - start) / 1000.0,
                     (System.currentTimeMillis() - decoded - (timedModel?.totalMs ?: 0)) / 1000.0, (timedModel?.totalMs ?: 0) / 1000.0,
@@ -211,6 +226,41 @@ class ThrowController(
         }
         _state.update { it.copy(busy = false) }
         add(entry)
+        current.timing?.let {
+            it.mark(ThrowTiming.T_PUBLISHED)
+            timings += it
+            writeTiming()
+        }
+    }
+
+    /**
+     * Ergebnis eines Wurfs ist auf dem Bildschirm sichtbar (erster Frame nach der Aktualisierung).
+     * Zeitpunkt wird sofort genommen, gespeichert wird im Hintergrund.
+     */
+    fun markDisplayed(image: String) {
+        val now = System.nanoTime()
+        scope.launch {
+            mutex.withLock {
+                val t = timings.lastOrNull { it.image == image } ?: return@withLock
+                if (ThrowTiming.T_DISPLAYED in t.stamps) return@withLock
+                t.mark(ThrowTiming.T_DISPLAYED, now)
+                val rt = Runtime.getRuntime()
+                t.heapMb = (rt.totalMemory() - rt.freeMemory()) / 1048576.0
+                android.util.Log.i("DartVision-Timing", t.row())
+                writeTiming()
+            }
+        }
+    }
+
+    private suspend fun writeTiming() {
+        val text = ThrowTiming.format(timings)
+        withContext(Dispatchers.IO) {
+            try {
+                camera.writeSessionText(ThrowTiming.FILE_NAME, "text/csv", text)
+            } catch (e: Exception) {
+                android.util.Log.e("DartVision", "timing.csv konnte nicht geschrieben werden", e)
+            }
+        }
     }
 
     /** Misst die Rechenzeit des Modells (Summe je Wurf). */

@@ -53,6 +53,15 @@ fun CameraScreen(
     val calibrationStatus by calibration.status.collectAsState()
     val throwState by throws.state.collectAsState()
 
+    // Zeitmessung: Zeitpunkt, zu dem das Ergebnis des letzten Wurfs gezeichnet wird
+    val lastImage = throwState.round.lastOrNull()?.image
+    androidx.compose.runtime.LaunchedEffect(lastImage) {
+        if (lastImage != null) {
+            androidx.compose.runtime.withFrameNanos { }
+            throws.markDisplayed(lastImage)
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
