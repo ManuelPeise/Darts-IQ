@@ -2,6 +2,9 @@ package de.dartsiq.dartvision.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +20,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,23 +42,38 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.dartsiq.dartvision.detection.FieldLabels
 import de.dartsiq.dartvision.detection.ThrowEntry
 import de.dartsiq.dartvision.detection.ThrowUiState
 import de.dartsiq.dartvision.geometry.BoardDimensions
+import de.dartsiq.dartvision.geometry.BoardField
 import de.dartsiq.dartvision.geometry.BoardProfile
+import de.dartsiq.dartvision.geometry.BoardRing
 import de.dartsiq.dartvision.geometry.Point2
 import de.dartsiq.dartvision.vision.detection.HitStatus
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Anzeige eines Darts auf dem Spielscreen. Alles stammt aus der Erkennung (Feld, Punkte über BoardField.score,
- * Position in Scheiben-mm, Status) – der Spielscreen berechnet nichts selbst.
+ * Anzeige eines Darts auf dem Spielscreen. Feld, Punkte (BoardField.score), Position und Status stammen aus der
+ * Erkennung bzw. aus der Bestätigung/Korrektur des Spielers – der Spielscreen berechnet keine eigenen Punkte.
  */
-data class DartView(val label: String, val score: Int, val boardMm: Point2, val confirmed: Boolean)
+data class DartView(
+    val image: String,
+    val label: String,
+    val score: Int,
+    val boardMm: Point2,
+    /** Von der Erkennung bestätigt oder vom Spieler bestätigt/korrigiert. */
+    val confirmed: Boolean,
+    /** Vom Spieler bestätigt oder korrigiert. */
+    val byPlayer: Boolean,
+)
 
 /**
  * Spielstand für die Anzeige. Vorerst lokal aus den Würfen der Runde; später liefert ihn das Darts-IQ-Backend
@@ -70,7 +95,33 @@ data class ScoreboardState(
 
         private fun ThrowEntry.toDartView(): DartView? {
             val r = result ?: return null
-            return DartView(r.field.label, r.field.score, r.boardMm, r.status == HitStatus.CONFIRMED)
+            val c = confirmed
+            if (c == FieldLabels.NO_DART) return null
+            val field = c?.let { fieldOfLabel(it) } ?: r.field
+            return DartView(
+                image = image,
+                label = field.label,
+                score = field.score,
+                boardMm = correctedMm ?: r.boardMm,
+                confirmed = c != null || r.status == HitStatus.CONFIRMED,
+                byPlayer = c != null,
+            )
+        }
+
+        /** Feld zu einer Bezeichnung wie „T20“, „SB“, „Miss“ (Umkehrung von BoardField.label). */
+        fun fieldOfLabel(label: String): BoardField? = when (val l = FieldLabels.normalize(label)) {
+            null -> null
+            "Miss" -> BoardField(BoardRing.MISS, 0)
+            "SB" -> BoardField(BoardRing.OUTER_BULL, 0)
+            "DB" -> BoardField(BoardRing.DOUBLE_BULL, 0)
+            else -> {
+                val ring = when (l[0]) {
+                    'T' -> BoardRing.TRIPLE
+                    'D' -> BoardRing.DOUBLE
+                    else -> BoardRing.SINGLE
+                }
+                BoardField(ring, l.substring(1).toInt())
+            }
         }
     }
 }
@@ -80,8 +131,14 @@ private val BoardCream = Color(0xFFE9DFC4)
 private val BoardRed = Color(0xFFD9363E)
 private val BoardGreen = Color(0xFF2FBF71)
 private val WireColor = Color(0xFFB8B8B8)
+private val DartBlue = Color(0xFF2A7FFF)
+private val Muted = Color(0xFF9AA4AE)
 
-/** Spielscreen: Punkte des letzten Darts groß, Feld und Status, Scheibe mit den Darts der Runde, Rundensumme. */
+/**
+ * Spielscreen: Punkte des ausgewählten (standardmäßig letzten) Darts groß, Feld und Status, Scheibe mit den Darts
+ * der Runde, Rundensumme. Ein Dart lässt sich bestätigen oder korrigieren: Markierung auf der Scheibe verschieben
+ * (Feld ergibt sich aus der Lage über BoardField.at mit dem kalibrierten Profil) oder „Kein Dart“.
+ */
 @Composable
 fun GameScreen(
     state: ThrowUiState,
@@ -89,10 +146,23 @@ fun GameScreen(
     statusText: String,
     statusOk: Boolean,
     onSetup: () -> Unit,
+    /** Neue Runde von Hand (Rückfallebene, wenn das Ziehen nicht erkannt wurde). */
+    onNewRound: () -> Unit,
+    /** Bestätigen bzw. korrigieren: Bild, Feld, korrigierte Lage (null = Lage der Erkennung). */
+    onConfirm: (image: String, label: String, boardMm: Point2?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val prof = profile ?: BoardProfile.NOMINAL
     val board = ScoreboardState.fromRound(state)
-    val last = board.roundDarts.lastOrNull()
+    var selectedImage by remember { mutableStateOf<String?>(null) }
+    // Korrektur läuft: Lage der verschobenen Markierung (mm), sonst null
+    var editImage by remember { mutableStateOf<String?>(null) }
+    var editMm by remember { mutableStateOf<Point2?>(null) }
+
+    val selected = board.roundDarts.firstOrNull { it.image == selectedImage } ?: board.roundDarts.lastOrNull()
+    val editing = editImage != null && editMm != null && board.roundDarts.any { it.image == editImage }
+    val editField = if (editing) BoardField.at(editMm!!, prof) else null
+
     Column(
         modifier
             .fillMaxSize()
@@ -105,42 +175,78 @@ fun GameScreen(
             Box(Modifier.size(10.dp).clip(CircleShape).background(if (statusOk) Accent else Warning))
             Spacer(Modifier.width(8.dp))
             Text(statusText, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = onNewRound) { Text("Neue Runde") }
+            Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = onSetup) { Text("Einrichten") }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
-        // Letzter Dart: Punkte im Mittelpunkt, darunter Feld und Status
-        Text(
-            last?.score?.toString() ?: "–",
-            color = Color.White,
-            fontSize = 120.sp,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 120.sp,
-        )
+        // Punkte im Mittelpunkt (bei Korrektur: Vorschau des neuen Felds)
+        val showScore = editField?.score ?: selected?.score
+        val showLabel = editField?.label ?: selected?.label
+        Text(showScore?.toString() ?: "–", color = Color.White, fontSize = 110.sp, fontWeight = FontWeight.Bold, lineHeight = 110.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(last?.label ?: "Warte auf Wurf", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
-            if (last != null) {
+            Text(showLabel ?: "Warte auf Wurf", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
+            if (!editing && selected != null) {
                 Spacer(Modifier.width(12.dp))
-                StatusChip(last.confirmed)
+                StatusChip(selected)
             }
         }
-        if (state.info.isNotBlank()) {
-            Text(state.info, color = Color(0xFF9AA4AE), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(8.dp))
+
+        // Bestätigen / Korrigieren
+        if (editing) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    onConfirm(editImage!!, editField!!.label, editMm)
+                    editImage = null; editMm = null
+                }) { Text("Übernehmen") }
+                OutlinedButton(onClick = {
+                    onConfirm(editImage!!, FieldLabels.NO_DART, null)
+                    editImage = null; editMm = null
+                }) { Text("Kein Dart") }
+                OutlinedButton(onClick = { editImage = null; editMm = null }) { Text("Abbrechen") }
+            }
+            Text("Markierung auf der Scheibe ziehen oder an die richtige Stelle tippen", color = Muted, fontSize = 13.sp,
+                modifier = Modifier.padding(top = 4.dp))
+        } else if (selected != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!selected.confirmed) {
+                    Button(
+                        onClick = { onConfirm(selected.image, selected.label, null) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                    ) { Text("Bestätigen") }
+                }
+                OutlinedButton(onClick = { editImage = selected.image; editMm = selected.boardMm }) { Text("Korrigieren") }
+            }
+        } else if (state.info.isNotBlank()) {
+            Text(state.info, color = Muted, fontSize = 13.sp)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            DartBoard(profile ?: BoardProfile.NOMINAL, board.roundDarts, Modifier.aspectRatio(1f))
+            DartBoard(
+                profile = prof,
+                darts = board.roundDarts,
+                highlight = (if (editing) editImage else selected?.image),
+                editMm = if (editing) editMm else null,
+                onEdit = { editMm = it },
+                modifier = Modifier.aspectRatio(1f),
+            )
         }
 
-        Spacer(Modifier.height(12.dp))
-        RoundRow(board)
+        Spacer(Modifier.height(8.dp))
+        RoundRow(board, selected?.image) { if (!editing) selectedImage = it }
     }
 }
 
 @Composable
-private fun StatusChip(confirmed: Boolean) {
-    val (color, text) = if (confirmed) Accent to "Bestätigt" else Warning to "Geschätzt"
+private fun StatusChip(d: DartView) {
+    val (color, text) = when {
+        d.byPlayer -> DartBlue to "Bestätigt (Spieler)"
+        d.confirmed -> Accent to "Bestätigt"
+        else -> Warning to "Geschätzt"
+    }
     Text(
         text,
         color = Color.Black,
@@ -151,7 +257,7 @@ private fun StatusChip(confirmed: Boolean) {
 }
 
 @Composable
-private fun RoundRow(board: ScoreboardState) {
+private fun RoundRow(board: ScoreboardState, selectedImage: String?, onSelect: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -159,31 +265,80 @@ private fun RoundRow(board: ScoreboardState) {
     ) {
         for (i in 0 until 3) {
             val d = board.roundDarts.getOrNull(i)
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(d?.label ?: "–", color = if (d == null) Color.Gray else if (d.confirmed) Color.White else Warning, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Text(d?.score?.toString() ?: "", color = Color(0xFF9AA4AE), fontSize = 14.sp)
+            val sel = d != null && d.image == selectedImage
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (sel) Color(0xFF26303A) else Color.Transparent)
+                    .then(if (d != null) Modifier.clickable { onSelect(d.image) } else Modifier)
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    d?.label ?: "–",
+                    color = if (d == null) Color.Gray else if (d.confirmed) Color.White else Warning,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(d?.score?.toString() ?: "", color = Muted, fontSize = 14.sp)
             }
         }
         Column(Modifier.weight(1.2f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(board.roundTotal.toString(), color = Accent, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Text(board.remaining?.let { "Rest $it" } ?: "Runde", color = Color(0xFF9AA4AE), fontSize = 14.sp)
+            Text(board.remaining?.let { "Rest $it" } ?: "Runde", color = Muted, fontSize = 14.sp)
         }
     }
 }
 
+/** Umrechnung Scheiben-mm ↔ Pixel der gezeichneten Scheibe (x nach rechts, y nach oben, 20 oben). */
+private class BoardMapping(profile: BoardProfile, w: Float, h: Float) {
+    val outerMm = profile.doubleOuterMm + 28.0 // Rand für die Zahlen
+    val scale = (min(w, h) / 2f) / outerMm.toFloat()
+    val c = Offset(w / 2f, h / 2f)
+    fun toPx(p: Point2) = Offset(c.x + (p.x * scale).toFloat(), c.y - (p.y * scale).toFloat())
+    fun toMm(o: Offset) = Point2(((o.x - c.x) / scale).toDouble(), (-(o.y - c.y) / scale).toDouble())
+}
+
 /**
  * Maßstabsgetreue Scheibe aus dem kalibrierten Profil (Bandlagen dieser Scheibe), Darts an ihrer Position in
- * Scheiben-mm (x nach rechts, y nach oben, 20 oben). Geschätzte Darts hohl und gestrichelt.
+ * Scheiben-mm. Geschätzte Darts hohl und gestrichelt. Mit [editMm] wird die Korrektur-Markierung gezeichnet und per
+ * Ziehen (relativ, damit der Finger sie nicht verdeckt) oder Tippen verschoben.
  */
 @Composable
-fun DartBoard(profile: BoardProfile, darts: List<DartView>, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val outerMm = profile.doubleOuterMm + 28.0 // Rand für die Zahlen
-        val scale = (size.minDimension / 2f) / outerMm.toFloat()
-        val c = Offset(size.width / 2f, size.height / 2f)
-        fun toPx(p: Point2) = Offset(c.x + (p.x * scale).toFloat(), c.y - (p.y * scale).toFloat())
+fun DartBoard(
+    profile: BoardProfile,
+    darts: List<DartView>,
+    modifier: Modifier = Modifier,
+    highlight: String? = null,
+    editMm: Point2? = null,
+    onEdit: (Point2) -> Unit = {},
+) {
+    val current by rememberUpdatedState(editMm)
+    val edit by rememberUpdatedState(onEdit)
+    val editing = editMm != null
+    fun mapping(s: IntSize) = BoardMapping(profile, s.width.toFloat(), s.height.toFloat())
+    Canvas(
+        modifier
+            .pointerInput(editing, profile) {
+                if (editing) detectTapGestures { edit(mapping(size).toMm(it)) }
+            }
+            .pointerInput(editing, profile) {
+                if (editing) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        val m = mapping(size)
+                        val p = current ?: return@detectDragGestures
+                        edit(Point2(p.x + drag.x / m.scale, p.y - drag.y / m.scale))
+                    }
+                }
+            },
+    ) {
+        val m = BoardMapping(profile, size.width, size.height)
+        val scale = m.scale
+        val c = m.c
 
-        drawCircle(BoardBlack, radius = (outerMm * scale).toFloat(), center = c)
+        drawCircle(BoardBlack, radius = (m.outerMm * scale).toFloat(), center = c)
         val sectorDeg = Math.toDegrees(BoardDimensions.SECTOR_ANGLE).toFloat()
         fun ringWedges(radiusMm: Double, even: Color, odd: Color) {
             val r = (radiusMm * scale).toFloat()
@@ -207,7 +362,6 @@ fun DartBoard(profile: BoardProfile, darts: List<DartView>, modifier: Modifier =
         drawCircle(BoardGreen, radius = (BoardDimensions.OUTER_BULL_RADIUS * scale).toFloat(), center = c)
         drawCircle(BoardRed, radius = (BoardDimensions.DOUBLE_BULL_RADIUS * scale).toFloat(), center = c)
 
-        // Drähte
         val wire = 1.dp.toPx()
         for (r in listOf(profile.doubleOuterMm, profile.doubleInnerMm, profile.tripleOuterMm, profile.tripleInnerMm,
             BoardDimensions.OUTER_BULL_RADIUS, BoardDimensions.DOUBLE_BULL_RADIUS)) {
@@ -215,24 +369,37 @@ fun DartBoard(profile: BoardProfile, darts: List<DartView>, modifier: Modifier =
         }
         for (i in 0 until BoardDimensions.SECTOR_COUNT) {
             val a = BoardDimensions.wireAngle(i)
-            drawLine(WireColor, toPx(Point2(BoardDimensions.OUTER_BULL_RADIUS * cos(a), BoardDimensions.OUTER_BULL_RADIUS * sin(a))),
-                toPx(Point2(profile.doubleOuterMm * cos(a), profile.doubleOuterMm * sin(a))), wire)
+            drawLine(WireColor, m.toPx(Point2(BoardDimensions.OUTER_BULL_RADIUS * cos(a), BoardDimensions.OUTER_BULL_RADIUS * sin(a))),
+                m.toPx(Point2(profile.doubleOuterMm * cos(a), profile.doubleOuterMm * sin(a))), wire)
         }
         drawNumbers(profile, scale, c)
 
-        // Darts der Runde: letzter größer; bestätigt gefüllt, geschätzt hohl und gestrichelt
-        darts.forEachIndexed { i, d ->
-            val p = toPx(d.boardMm)
-            val r = if (i == darts.lastIndex) 9.dp.toPx() else 6.dp.toPx()
+        // Darts der Runde: hervorgehobener größer; bestätigt gefüllt, geschätzt hohl und gestrichelt
+        for (d in darts) {
+            if (editMm != null && d.image == highlight) continue
+            val p = m.toPx(d.boardMm)
+            val r = if (d.image == highlight) 9.dp.toPx() else 6.dp.toPx()
             if (d.confirmed) {
                 drawCircle(Color.White, radius = r + 2.dp.toPx(), center = p)
-                drawCircle(Color(0xFF2A7FFF), radius = r, center = p)
+                drawCircle(if (d.byPlayer) Accent else DartBlue, radius = r, center = p)
             } else {
                 drawCircle(Color.Black, radius = r + 2.dp.toPx(), center = p, style = Stroke(4.dp.toPx()))
                 drawCircle(Warning, radius = r + 2.dp.toPx(), center = p,
                     style = Stroke(3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f))))
                 drawCircle(Warning, radius = 2.dp.toPx(), center = p)
             }
+        }
+        // Korrektur-Markierung: Fadenkreuz
+        if (editMm != null) {
+            val p = m.toPx(editMm)
+            val r = 14.dp.toPx()
+            drawCircle(Color.Black, radius = r, center = p, style = Stroke(5.dp.toPx()))
+            drawCircle(Color.White, radius = r, center = p, style = Stroke(2.5.dp.toPx()))
+            drawLine(Color.White, Offset(p.x - r * 1.6f, p.y), Offset(p.x - r * 0.5f, p.y), 2.dp.toPx())
+            drawLine(Color.White, Offset(p.x + r * 0.5f, p.y), Offset(p.x + r * 1.6f, p.y), 2.dp.toPx())
+            drawLine(Color.White, Offset(p.x, p.y - r * 1.6f), Offset(p.x, p.y - r * 0.5f), 2.dp.toPx())
+            drawLine(Color.White, Offset(p.x, p.y + r * 0.5f), Offset(p.x, p.y + r * 1.6f), 2.dp.toPx())
+            drawCircle(Color.White, radius = 2.dp.toPx(), center = p)
         }
     }
 }

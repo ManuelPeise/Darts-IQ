@@ -94,6 +94,8 @@ fun CameraScreen(
                 },
                 statusOk = stored != null && state.isAutoCaptureOn && calibrationStatus is CalibrationStatus.Valid,
                 onSetup = { game = false },
+                onConfirm = throws::confirm,
+                onNewRound = throws::newRound,
             )
             return@Box
         }

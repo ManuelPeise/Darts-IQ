@@ -42,6 +42,8 @@ data class ThrowEntry(
     val message: String? = null,
     /** Ereignis ohne Wurf, z. B. [EVENT_REMOVAL]; null bei Würfen. */
     val event: String? = null,
+    /** Vom Spieler auf der Scheibe korrigierte Lage (Scheiben-mm), null = Lage der Erkennung. */
+    val correctedMm: de.dartsiq.dartvision.geometry.Point2? = null,
 ) {
     val isRemoval: Boolean get() = event == EVENT_REMOVAL
 
@@ -140,13 +142,43 @@ class ThrowController(
         }
     }
 
+    /** Neue Runde angefordert, aber das letzte Foto zeigt noch Darts: das nächste Auto-Foto wird Leerbild. */
+    private var pendingEmpty = false
+
+    /**
+     * „Neue Runde“ im Spielscreen (Rückfallebene, wenn das Ziehen nicht als leere Scheibe erkannt wurde).
+     * War das letzte Foto kein Wurf (Entnahme, kein neuer Dart), zeigt es die gezogene Scheibe und wird Leerbild.
+     * War es ein Wurf, ist das Ziehen noch nicht fotografiert: dann wird das nächste Auto-Foto Leerbild.
+     * Würfe werden dabei nie als „kein Dart“ markiert.
+     */
+    fun newRound() {
+        scope.launch {
+            mutex.withLock {
+                val last = previous
+                val entry = last?.let { l -> all.lastOrNull { it.image == l.name } }
+                val lastIsThrow = entry != null && entry.result != null && !entry.isRemoval && entry.confirmed != FieldLabels.NO_DART
+                if (last != null && !lastIsThrow) {
+                    empty = last
+                    pendingEmpty = false
+                    frames.clear()
+                    camera.latestThumbnail()?.let { camera.setEmptyReference(it, confirmed = true) }
+                    _state.update { it.copy(round = emptyList(), hasEmpty = true, info = "Neue Runde – ${last.name} ist Leerbild") }
+                } else {
+                    pendingEmpty = true
+                    _state.update { it.copy(round = emptyList(), info = "Neue Runde – nächstes Foto wird Leerbild (Darts ziehen)") }
+                }
+                android.util.Log.i("DartVision", "Neue Runde von Hand (letztes Foto ${last?.name}, Wurf: $lastIsThrow)")
+            }
+        }
+    }
+
     /** Feld eines Wurfs festlegen (Auswahl bei GESCHÄTZT oder Korrektur); wird als Trainingsdatum gespeichert. */
-    fun confirm(image: String, label: String) {
+    fun confirm(image: String, label: String, boardMm: de.dartsiq.dartvision.geometry.Point2? = null) {
         scope.launch {
             mutex.withLock {
                 val i = all.indexOfFirst { it.image == image }
                 if (i < 0) return@withLock
-                all[i] = all[i].copy(confirmed = label)
+                all[i] = all[i].copy(confirmed = label, correctedMm = boardMm)
                 publish()
                 writeLog()
             }
@@ -156,6 +188,15 @@ class ThrowController(
     private suspend fun handle(shot: CapturedShot) = mutex.withLock {
         val s = Shot(shot.name, shot.jpeg, shot.timing)
         when {
+            pendingEmpty && !shot.isCalibration -> {
+                // Neue Runde von Hand: dieses Foto zeigt die gezogene Scheibe
+                pendingEmpty = false
+                empty = s
+                previous = s
+                frames.clear()
+                camera.latestThumbnail()?.let { camera.setEmptyReference(it, confirmed = true) }
+                _state.update { it.copy(round = emptyList(), hasEmpty = true, info = "${s.name} als Leerbild übernommen – neue Runde") }
+            }
             shot.isCalibration && shot.boardEmpty != true -> {
                 // Neu kalibriert, aber Darts in der Scheibe: Runde läuft weiter, Leerbild bleibt
                 previous = s
@@ -354,7 +395,7 @@ class ThrowController(
 object ThrowLog {
     const val FILE_NAME = "throws.csv"
     const val HEADER = "image;reference;empty;dart_set;field;status;choices;confirmed;tip_x;tip_y;barrel_x;barrel_y;" +
-        "axis_x;axis_y;board_x;board_y;model_conf;ms;notes"
+        "axis_x;axis_y;board_x;board_y;model_conf;ms;notes;corrected_x;corrected_y"
 
     fun format(entries: List<ThrowEntry>, modelName: String?): String = buildString {
         append("# DartVision Würfe, Modell ${modelName ?: "klassisch"}; confirmed = vom Spieler gewählt/korrigiert\r\n")
@@ -378,7 +419,7 @@ object ThrowLog {
                     d?.axis?.y?.let { "%.4f".format(java.util.Locale.ROOT, it) }.orEmpty(),
                     f(r?.boardMm?.x), f(r?.boardMm?.y),
                     d?.modelConfidence?.let { "%.3f".format(java.util.Locale.ROOT, it) }.orEmpty(),
-                    e.durationMs.toString(), notes,
+                    e.durationMs.toString(), notes, f(e.correctedMm?.x), f(e.correctedMm?.y),
                 ).joinToString(";"),
             ).append("\r\n")
         }
