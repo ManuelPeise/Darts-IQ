@@ -1,0 +1,17 @@
+﻿seite;nr;sektor;feld;draht_ring;ringseite;draht_sektor;richtung;staerke;flight_zeigt_nach;aussen_ring_1;aussen_ring_2;aussen_sektor_1;aussen_sektor_2;bemerkung;sitzung;bild
+rechts;1;20;T20;triple_aussen;innen;20|1;gerade;-;-;;;;;;;;;
+rechts;2;6;T6;triple_aussen;innen;6|10;gerade;-;-;;;;;;;;;
+rechts;3;3;T3;triple_aussen;innen;17|3;gerade;-;-;;;;;;;;;
+rechts;4;11;T11;triple_aussen;innen;8|11;gerade;-;-;;;;;;;;;
+rechts;5;20;T20;triple_aussen;innen;20|1;zur Kamera;deutlich;rechts;;;;;;;;;
+rechts;6;6;T6;triple_aussen;innen;6|10;von der Kamera weg;deutlich;links;;;;;;;;;
+rechts;7;3;T3;triple_aussen;innen;17|3;seitlich oben;deutlich;oben;;;;;;;;;
+rechts;8;11;T11;triple_aussen;innen;8|11;seitlich unten;deutlich;unten;;;;;;;;;
+links;1;20;T20;triple_aussen;innen;20|1;gerade;-;-;;;;;;;;;
+links;2;6;T6;triple_aussen;innen;6|10;gerade;-;-;;;;;;;;;
+links;3;3;T3;triple_aussen;innen;17|3;gerade;-;-;;;;;;;;;
+links;4;11;T11;triple_aussen;innen;8|11;gerade;-;-;;;;;;;;;
+links;5;20;T20;triple_aussen;innen;20|1;zur Kamera;deutlich;links;;;;;;;;;
+links;6;6;T6;triple_aussen;innen;6|10;von der Kamera weg;deutlich;rechts;;;;;;;;;
+links;7;3;T3;triple_aussen;innen;17|3;seitlich oben;deutlich;oben;;;;;;;;;
+links;8;11;T11;triple_aussen;innen;8|11;seitlich unten;deutlich;unten;;;;;;;;;

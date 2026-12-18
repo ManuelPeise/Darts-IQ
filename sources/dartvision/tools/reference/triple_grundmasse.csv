@@ -1,0 +1,20 @@
+﻿mass;wo;wert_1;wert_2;wert_3;bemerkung
+hoehe_aussen_T20;T20 Höhe: äußere Schenkel über beide Triple-Drähte, radial, Mitte des Felds;;;;
+hoehe_innen_T20;T20 Höhe: innere Schenkel zwischen den Triple-Drähten, radial, Mitte des Felds;;;;
+breite_aussen_T20;T20 Breite: äußere Schenkel über beide Sektordrähte (20|1 und 5|20), Mitte des Triple-Bands;;;;
+breite_innen_T20;T20 Breite: innere Schenkel zwischen den Sektordrähten, Mitte des Triple-Bands;;;;
+hoehe_aussen_T6;T6 Höhe: äußere Schenkel über beide Triple-Drähte, radial, Mitte des Felds;;;;
+hoehe_innen_T6;T6 Höhe: innere Schenkel zwischen den Triple-Drähten, radial, Mitte des Felds;;;;
+breite_aussen_T6;T6 Breite: äußere Schenkel über beide Sektordrähte (13|6 und 6|10), Mitte des Triple-Bands;;;;
+breite_innen_T6;T6 Breite: innere Schenkel zwischen den Sektordrähten, Mitte des Triple-Bands;;;;
+hoehe_aussen_T3;T3 Höhe: äußere Schenkel über beide Triple-Drähte, radial, Mitte des Felds;;;;
+hoehe_innen_T3;T3 Höhe: innere Schenkel zwischen den Triple-Drähten, radial, Mitte des Felds;;;;
+breite_aussen_T3;T3 Breite: äußere Schenkel über beide Sektordrähte (17|3 und 3|19), Mitte des Triple-Bands;;;;
+breite_innen_T3;T3 Breite: innere Schenkel zwischen den Sektordrähten, Mitte des Triple-Bands;;;;
+hoehe_aussen_T11;T11 Höhe: äußere Schenkel über beide Triple-Drähte, radial, Mitte des Felds;;;;
+hoehe_innen_T11;T11 Höhe: innere Schenkel zwischen den Triple-Drähten, radial, Mitte des Felds;;;;
+breite_aussen_T11;T11 Breite: äußere Schenkel über beide Sektordrähte (8|11 und 11|14), Mitte des Triple-Bands;;;;
+breite_innen_T11;T11 Breite: innere Schenkel zwischen den Sektordrähten, Mitte des Triple-Bands;;;;
+drahtbreite_ring;äußerer Triple-Draht bei T20, unten am Sisal;;;;
+drahtbreite_sektor;Draht 20|1 im Triple, unten am Sisal;;;;
+spitze_durchmesser;Stahlspitze direkt über dem Sisal (Dart steckt), Wert 2 um 90° gedreht;;;;
