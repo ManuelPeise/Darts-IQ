@@ -135,16 +135,28 @@ class DartDetector(
         }
 
         // Korridor am Schaft ausrichten: Gerade durch die Hälfte der Punkte zur Spitze hin, schrittweise
+        // (Arrays statt Listen: gleiche Rechenschritte in gleicher Reihenfolge, nur ohne verpackte Zahlen)
         val u0 = u
+        val selBuf = IntArray(nAll)
         for (iter in 0 until params.shaftFitIterations) {
             val pp = Point2(-u.y, u.x)
-            val sel = (0 until nAll).filter { abs((ax[it] - anchor.x) * pp.x + (ay[it] - anchor.y) * pp.y) < params.axisCorridorPx }
-            if (sel.size < 200) break
-            val t = sel.map { (ax[it] - anchor.x) * u.x + (ay[it] - anchor.y) * u.y }
+            var ns = 0
+            for (i in 0 until nAll) {
+                if (abs((ax[i] - anchor.x) * pp.x + (ay[i] - anchor.y) * pp.y) < params.axisCorridorPx) selBuf[ns++] = i
+            }
+            if (ns < 200) break
+            val t = DoubleArray(ns) { (ax[selBuf[it]] - anchor.x) * u.x + (ay[selBuf[it]] - anchor.y) * u.y }
             val med = median(t)
-            val half = sel.indices.filter { t[it] < med }.map { sel[it] }
-            if (half.size < 100) break
-            val fit = principalAxis(half.map { ax[it] }, half.map { ay[it] }, u0) ?: break
+            val hx = DoubleArray(ns)
+            val hy = DoubleArray(ns)
+            var nh = 0
+            for (j in 0 until ns) {
+                if (t[j] < med) {
+                    hx[nh] = ax[selBuf[j]]; hy[nh] = ay[selBuf[j]]; nh++
+                }
+            }
+            if (nh < 100) break
+            val fit = principalAxis(hx, hy, nh, u0) ?: break
             if (fit.l1 < 4.0 * fit.l2 || Math.toDegrees(acos(min(1.0, fit.dir.x * u0.x + fit.dir.y * u0.y))) > params.maxAxisDeviationDeg) break
             anchor = fit.center
             u = fit.dir
@@ -152,43 +164,56 @@ class DartDetector(
         var perp = Point2(-u.y, u.x)
 
         // Pixel im Korridor um die Achse, relativ zum Anker
-        var px = ArrayList<Double>()
-        var py = ArrayList<Double>()
+        var np = 0
+        val cx = DoubleArray(nAll)
+        val cy = DoubleArray(nAll)
         for (k in 0 until nAll) {
             val dx = ax[k] - anchor.x
             val dy = ay[k] - anchor.y
             if (abs(dx * perp.x + dy * perp.y) < params.axisCorridorPx) {
-                px += dx
-                py += dy
+                cx[np] = dx; cy[np] = dy; np++
             }
         }
-        if (px.isEmpty()) return null
-        var tt = px.indices.map { px[it] * u.x + py[it] * u.y }
+        if (np == 0) return null
+        var px = cx.copyOf(np)
+        var py = cy.copyOf(np)
+        var tt = DoubleArray(np) { px[it] * u.x + py[it] * u.y }
         // Kleine, abgetrennte Gruppen am vorderen Ende (Schatten, Spiegelung) verwerfen
         if (params.gapTrimPx > 0) {
             for (rep in 0 until 3) {
-                val ts = tt.sorted()
+                val ts = tt.copyOf().also { it.sort() }
                 val small = max(params.gapTrimMinPx, (params.gapTrimFraction * ts.size).toInt())
                 var last = -1
                 for (i in 0 until min(small, ts.size - 1)) if (ts[i + 1] - ts[i] > params.gapTrimPx) last = i
                 if (last < 0) break
-                val cut = ts[last + 1]
-                val keepIdx = tt.indices.filter { tt[it] >= cut }
-                px = ArrayList(keepIdx.map { px[it] })
-                py = ArrayList(keepIdx.map { py[it] })
-                tt = keepIdx.map { tt[it] }
+                val cutAt = ts[last + 1]
+                var nk = 0
+                for (i in tt.indices) if (tt[i] >= cutAt) nk++
+                val kx = DoubleArray(nk)
+                val ky = DoubleArray(nk)
+                val kt = DoubleArray(nk)
+                var j = 0
+                for (i in tt.indices) {
+                    if (tt[i] >= cutAt) {
+                        kx[j] = px[i]; ky[j] = py[i]; kt[j] = tt[i]; j++
+                    }
+                }
+                px = kx; py = ky; tt = kt
             }
         }
         var lo = percentile(tt, 0.3)
 
         // Tatsächliche Dartrichtung aus dem schlanken Ende (Darts stecken schräg); die Kameralage bestimmt nur das Ende
-        val near = tt.indices.filter { tt[it] < lo + params.localAxisLengthPx }
-        if (near.size > 50) {
+        var nNear = 0
+        val near = IntArray(tt.size)
+        for (i in tt.indices) if (tt[i] < lo + params.localAxisLengthPx) near[nNear++] = i
+        if (nNear > 50) {
             var mx = 0.0; var my = 0.0
-            for (i in near) { mx += px[i]; my += py[i] }
-            mx /= near.size; my /= near.size
+            for (q in 0 until nNear) { val i = near[q]; mx += px[i]; my += py[i] }
+            mx /= nNear; my /= nNear
             var sxx = 0.0; var sxy = 0.0; var syy = 0.0
-            for (i in near) {
+            for (q in 0 until nNear) {
+                val i = near[q]
                 val a = px[i] - mx; val b = py[i] - my
                 sxx += a * a; sxy += a * b; syy += b * b
             }
@@ -208,11 +233,18 @@ class DartDetector(
             if (ratioOk && Math.toDegrees(acos(dot)) < params.maxAxisDeviationDeg) {
                 u = Point2(ex, ey)
                 perp = Point2(-u.y, u.x)
-                tt = px.indices.map { px[it] * u.x + py[it] * u.y }
+                val uu = u
+                tt = DoubleArray(px.size) { px[it] * uu.x + py[it] * uu.y }
                 lo = percentile(tt, 0.3)
             }
         }
-        val lowPerp = tt.indices.filter { tt[it] < lo + 60 }.map { px[it] * perp.x + py[it] * perp.y }
+        var nLow = 0
+        for (i in tt.indices) if (tt[i] < lo + 60) nLow++
+        val lowPerp = DoubleArray(nLow)
+        run {
+            var j = 0
+            for (i in tt.indices) if (tt[i] < lo + 60) lowPerp[j++] = px[i] * perp.x + py[i] * perp.y
+        }
         val barrel = anchor + u * lo + perp * median(lowPerp)
 
         // Höchstlänge: Bildlänge einer maxTipMm langen, senkrecht stehenden Spitze an dieser Stelle
@@ -231,12 +263,16 @@ class DartDetector(
     private class AxisFit(val center: Point2, val dir: Point2, val l1: Double, val l2: Double)
 
     /** Hauptachse einer Punktmenge (wie SVD der zentrierten Punkte), Richtung zu [orient] hin ausgerichtet. */
-    private fun principalAxis(xs: List<Double>, ys: List<Double>, orient: Point2): AxisFit? {
-        if (xs.isEmpty()) return null
-        val mx = xs.average()
-        val my = ys.average()
+    private fun principalAxis(xs: DoubleArray, ys: DoubleArray, n: Int, orient: Point2): AxisFit? {
+        if (n == 0) return null
+        var sx = 0.0
+        var sy = 0.0
+        for (i in 0 until n) sx += xs[i]
+        for (i in 0 until n) sy += ys[i]
+        val mx = sx / n
+        val my = sy / n
         var sxx = 0.0; var sxy = 0.0; var syy = 0.0
-        for (i in xs.indices) {
+        for (i in 0 until n) {
             val a = xs[i] - mx; val b = ys[i] - my
             sxx += a * a; sxy += a * b; syy += b * b
         }
@@ -344,7 +380,7 @@ class DartDetector(
         val n = roi.w * roi.h
         val out = Array(3) { ByteArray(n) }
         val shifts = intArrayOf(16, 8, 0)
-        java.util.stream.IntStream.range(0, 3).parallel().forEach { c -> channel(f, roi, shifts[c], out[c], IntArray(n)) }
+        java.util.stream.IntStream.range(0, 3).parallel().forEach { c -> channel(f, roi, shifts[c], out[c]) }
         return Blurred(out[0], out[1], out[2])
     }
 
@@ -360,31 +396,33 @@ class DartDetector(
     }
 
     /** Ein Farbkanal, 5×5-Gauß ([1,4,6,4,1]/16, Rand gespiegelt wie BORDER_REFLECT_101), gerundet auf 8 Bit. */
-    private fun channel(f: RgbFrame, roi: Roi, shift: Int, out: ByteArray, tmp: IntArray) {
+    private fun channel(f: RgbFrame, roi: Roi, shift: Int, out: ByteArray) {
         val w = roi.w
         val h = roi.h
-        val k = intArrayOf(1, 4, 6, 4, 1)
-        fun px(x: Int, y: Int): Int {
-            val xx = reflect(x + roi.x0 - f.x0, f.width)
-            val yy = reflect(y + roi.y0 - f.y0, f.height)
-            return (f.pixels[yy * f.width + xx] shr shift) and 0xFF
-        }
-        for (y in 0 until h) for (x in 0 until w) {
-            var s = 0
-            for (j in 0..4) s += k[j] * px(x + j - 2, y)
-            tmp[y * w + x] = s // ×16
-        }
-        for (y in 0 until h) for (x in 0 until w) {
-            var s = 0
-            for (j in 0..4) {
-                val yy = y + j - 2
-                s += k[j] * if (yy in 0 until h) tmp[yy * w + x] else {
-                    var t = 0
-                    for (i in 0..4) t += k[i] * px(x + i - 2, yy)
-                    t
-                }
+        val pix = f.pixels
+        val fw = f.width
+        // Gespiegelte Spalten (x − 2 … x + 2) und Zeilen (−2 … h + 1) einmal vorberechnen; ganzzahlig wie bisher
+        val col = IntArray(w + 4) { reflect(it - 2 + roi.x0 - f.x0, f.width) }
+        // Waagerechte Summen (×16) für die Zeilen −2 … h + 1 des ROI
+        val ext = IntArray((h + 4) * w)
+        for (ey in 0 until h + 4) {
+            val row = reflect(ey - 2 + roi.y0 - f.y0, f.height) * fw
+            val o = ey * w
+            for (x in 0 until w) {
+                ext[o + x] = ((pix[row + col[x]] shr shift) and 0xFF) +
+                    4 * ((pix[row + col[x + 1]] shr shift) and 0xFF) +
+                    6 * ((pix[row + col[x + 2]] shr shift) and 0xFF) +
+                    4 * ((pix[row + col[x + 3]] shr shift) and 0xFF) +
+                    ((pix[row + col[x + 4]] shr shift) and 0xFF)
             }
-            out[y * w + x] = ((s + 128) shr 8).toByte()
+        }
+        for (y in 0 until h) {
+            val o = y * w
+            for (x in 0 until w) {
+                val i = o + x
+                val s = ext[i] + 4 * ext[i + w] + 6 * ext[i + 2 * w] + 4 * ext[i + 3 * w] + ext[i + 4 * w]
+                out[i] = ((s + 128) shr 8).toByte()
+            }
         }
     }
 
@@ -402,18 +440,26 @@ class DartDetector(
 
     /** 3×3-Erosion/-Dilatation; Pixel außerhalb zählen nicht (wie OpenCV-Standardrand). */
     private fun morph(src: ByteArray, w: Int, h: Int, erode: Boolean): ByteArray {
-        val out = ByteArray(w * h)
-        for (y in 0 until h) for (x in 0 until w) {
-            var v = if (erode) 1 else 0
-            loop@ for (dy in -1..1) for (dx in -1..1) {
-                val xx = x + dx
-                val yy = y + dy
-                if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue
-                val s = src[yy * w + xx].toInt()
-                if (erode && s == 0) { v = 0; break@loop }
-                if (!erode && s != 0) { v = 1; break@loop }
+        // Binärbild: Erosion = UND, Dilatation = ODER über die gültigen Nachbarn; zerlegbar in Zeile und Spalte
+        val tmp = ByteArray(w * h)
+        for (y in 0 until h) {
+            val o = y * w
+            for (x in 0 until w) {
+                val c = src[o + x].toInt() != 0
+                val l = if (x > 0) src[o + x - 1].toInt() != 0 else erode
+                val r = if (x < w - 1) src[o + x + 1].toInt() != 0 else erode
+                tmp[o + x] = if (if (erode) c && l && r else c || l || r) 1 else 0
             }
-            out[y * w + x] = v.toByte()
+        }
+        val out = ByteArray(w * h)
+        for (y in 0 until h) {
+            val o = y * w
+            for (x in 0 until w) {
+                val c = tmp[o + x].toInt() != 0
+                val a = if (y > 0) tmp[o - w + x].toInt() != 0 else erode
+                val b = if (y < h - 1) tmp[o + w + x].toInt() != 0 else erode
+                out[o + x] = if (if (erode) c && a && b else c || a || b) 1 else 0
+            }
         }
         return out
     }
@@ -502,6 +548,17 @@ class DartDetector(
         }
 
         fun median(values: List<Double>): Double = if (values.isEmpty()) 0.0 else percentile(values, 50.0)
+
+        fun percentile(values: DoubleArray, q: Double): Double {
+            val s = values.copyOf()
+            s.sort()
+            val pos = q / 100.0 * (s.size - 1)
+            val i = floor(pos).toInt()
+            val f = pos - i
+            return if (i + 1 < s.size) s[i] * (1 - f) + s[i + 1] * f else s[i]
+        }
+
+        fun median(values: DoubleArray): Double = if (values.isEmpty()) 0.0 else percentile(values, 50.0)
 
         /** Rundung wie Python round() (zur geraden Zahl bei .5). */
         fun pyRound(v: Double): Int = Math.rint(v).toInt()
