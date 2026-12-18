@@ -35,6 +35,27 @@ sys.path.insert(0, HERE)
 import calibrate_reference as cal  # noqa: E402
 import detect_reference as dr  # noqa: E402
 
+sys.path.insert(0, os.path.join(HERE, 'reference'))
+_CURRENT = {}   # Kalibrierung des gerade ausgewerteten Bildes (für zuschaltbare Zusatzschritte)
+
+
+def enable_tip_offset(radius_mm):
+    """Zusatzschritt Spitzenversatz (tools/reference/tip_offset.py) hinter das Spitzen-Modell hängen.
+    detect_reference.py bleibt unverändert; die Modellspitze wird als tip_model mitgeführt."""
+    import tip_offset
+    original = dr.apply_model
+
+    def wrapped(det, after):
+        det = original(det, after)
+        if det is None or 'model_conf' not in det:
+            return det
+        r = tip_offset.correct(_CURRENT['board'], det['tip'], det['axis'], radius_mm)
+        det = dict(det)
+        det.update(tip_model=np.asarray(det['tip'], float), tip=r['tip_img'], tip_offset_mm=r['offset_mm'],
+                   tilt_deg=r['tilt_deg'])
+        return det
+    dr.apply_model = wrapped
+
 VERSION = 1
 GT_DIR = os.path.join(HERE, 'groundtruth')
 SESSIONS_CSV = os.path.join(GT_DIR, 'sessions.csv')
@@ -177,6 +198,9 @@ def run(a):
         model_info = dict(kind='modell', file=os.path.basename(a.model),
                           sha256=hashlib.sha256(open(a.model, 'rb').read()).hexdigest(),
                           trained_on=model_training_sessions(a.model))
+        if a.tip_radius:
+            enable_tip_offset(a.tip_radius)
+            model_info['tip_offset_radius_mm'] = a.tip_radius
 
     out = os.path.join(OUT_DIR, a.name)
     os.makedirs(out, exist_ok=True)
@@ -238,6 +262,7 @@ def run(a):
             en = last_empty.get(t['image'])
             empty = img(en) if en and en != t['reference'] else None
             gray = dr.cv2.cvtColor(before, dr.cv2.COLOR_BGR2GRAY).astype(np.float32)
+            _CURRENT['board'] = board
             det, c = dr.detect_and_classify(board, before, after, mask, empty, gray)
             row.update(calib=calib_name, calib_rings_rms=cres['rings']['rms'], calib_wires_rms=cres['wires']['rms'])
             if det is None:
@@ -255,6 +280,10 @@ def run(a):
                        model_conf=det.get('model_conf'), along_barrel_mm=det.get('along_mm'),
                        px_per_mm=det.get('px_per_mm') or (det['max_extension'] / dr.MAX_TIP_MM if det.get('max_extension') else None),
                        notes=' | '.join(c['notes']))
+            if det.get('tip_model') is not None:
+                tm = det['tip_model']
+                row.update(tip_model_x=float(tm[0]), tip_model_y=float(tm[1]),
+                           offset_mm=det.get('tip_offset_mm'), tilt_deg=det.get('tilt_deg'))
             if 'tip_mm' in t:
                 gt_mm = np.asarray(t['tip_mm'], float)
                 # Gemessen wird die Position NACH der Drahtkorrektur (das, was als Koordinate ausgegeben würde)
@@ -322,7 +351,7 @@ def git_rev():
 FIELDS = ['session', 'side', 'image', 'expected', 'visibility', 'dart_set', 'outcome', 'field', 'status', 'field_ok',
           'in_choices', 'points_gt', 'points_det', 'boundary_mm', 'choices', 'err_mm', 'err_raw_mm', 'err_x', 'err_y',
           'err_along', 'err_cross', 'err_px', 'gt_x', 'gt_y', 'board_x', 'board_y', 'tip_x', 'tip_y', 'px_per_mm',
-          'model_conf', 'along_barrel_mm', 'field_from_gt_tip', 'calib', 'calib_rings_rms', 'calib_wires_rms', 'notes']
+          'model_conf', 'along_barrel_mm', 'tip_model_x', 'tip_model_y', 'offset_mm', 'tilt_deg', 'field_from_gt_tip', 'calib', 'calib_rings_rms', 'calib_wires_rms', 'notes']
 
 
 def write_rows(path, rows):
@@ -485,6 +514,8 @@ def main():
     g.add_argument('--model', help='Spitzen-Modell (ONNX)')
     g.add_argument('--classic', action='store_true', help='ohne Modell (klassische Spitzenverfolgung)')
     r.add_argument('--sessions', nargs='*', help='nur diese Prüfsitzungen')
+    r.add_argument('--tip-radius', type=float, default=0.0,
+                   help='Zusatzschritt Spitzenversatz mit diesem Spitzenradius in mm (0 = aus)')
     r.add_argument('--resume', action='store_true', help='bereits gemessene Würfe dieses Laufs übernehmen')
     r.add_argument('--budget', type=float, default=0, help='nach so vielen Sekunden anhalten (0 = ohne Grenze)')
     d = sub.add_parser('diff', help='zwei Läufe Wurf für Wurf vergleichen')
