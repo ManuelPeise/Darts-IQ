@@ -1,0 +1,23 @@
+# Eck-Darts: Spitze berührt BEIDE genannten Drähte (beim DB nur den Inner-Bull-Draht, genau oben in Richtung 20).
+# Je Position zweimal: stecken, Foto abwarten, ziehen, leeres Foto abwarten, erneut stecken. bild = Bildname des Fotos mit Dart.
+# Einmal messen und in die letzten Zeilen eintragen: Drahtbreite am Fuß (Ring, Sektor) und Spitzendurchmesser direkt am Sisal.
+seite;sitzung;position;wiederholung;bild;feld;draht_ring;draht_sektor;bemerkung
+rechts;;1;1;;T20;triple_aussen;20|1;Spitze im T20, Ecke außen rechts
+rechts;;1;2;;T20;triple_aussen;20|1;
+rechts;;2;1;;D20;double_innen;5|20;Spitze im D20, Ecke innen links
+rechts;;2;2;;D20;double_innen;5|20;
+rechts;;3;1;;S20;triple_aussen;5|20;Spitze im äußeren S20 direkt über dem Triple, Ecke links
+rechts;;3;2;;S20;triple_aussen;5|20;
+rechts;;4;1;;DB;inner_bull;;Spitze im DB, berührt den Inner-Bull-Draht genau oben (Richtung 20)
+rechts;;4;2;;DB;inner_bull;;
+links;;1;1;;T20;triple_aussen;20|1;
+links;;1;2;;T20;triple_aussen;20|1;
+links;;2;1;;D20;double_innen;5|20;
+links;;2;2;;D20;double_innen;5|20;
+links;;3;1;;S20;triple_aussen;5|20;
+links;;3;2;;S20;triple_aussen;5|20;
+links;;4;1;;DB;inner_bull;;
+links;;4;2;;DB;inner_bull;;
+mass;;;;;drahtbreite_ring;;;wert_1=  wert_2=
+mass;;;;;drahtbreite_sektor;;;wert_1=  wert_2=
+mass;;;;;spitze_durchmesser;;;wert_1=  wert_2=

@@ -1,0 +1,5 @@
+# Messschieber: Lage einzelner Darts. aussen = Außenmaß über Stahlspitze (direkt am Sisal) und Draht (äußere Messschenkel), mm, zweimal gemessen
+# draht_sektor z. B. 20|1 (Draht zwischen 20 und 1); draht_ring: triple_innen|triple_aussen|double_innen|double_aussen|outer_bull|inner_bull
+# feld = Feld, in dem der Dart steckt (z. B. T20, S1, D5, SB)
+seite;sitzung;bild;dart_set;feld;draht_sektor;aussen_sektor_1;aussen_sektor_2;draht_ring;aussen_ring_1;aussen_ring_2;bemerkung
+rechts;;;;;;;;;;;

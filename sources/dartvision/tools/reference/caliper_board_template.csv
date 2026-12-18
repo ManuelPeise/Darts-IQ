@@ -1,0 +1,25 @@
+# Messschieber: Maße der Scheibe. Werte in mm, je Maß zwei Messungen. richtung = Sektor/Draht, an dem gemessen wurde
+mass;richtung;wert_1;wert_2;bemerkung
+double_band_breite;20;;;
+double_band_breite;6;;;
+double_band_breite;3;;;
+double_band_breite;11;;;
+triple_band_breite;20;;;
+triple_band_breite;6;;;
+triple_band_breite;3;;;
+triple_band_breite;11;;;
+triple_aussen_bis_double_innen;20;;;
+triple_aussen_bis_double_innen;6;;;
+triple_aussen_bis_double_innen;3;;;
+triple_aussen_bis_double_innen;11;;;
+outer_bull_durchmesser;20-3;;;
+outer_bull_durchmesser;6-11;;;
+inner_bull_durchmesser;20-3;;;
+inner_bull_durchmesser;6-11;;;
+double_aussen_durchmesser_massband;20-3;;;
+double_aussen_durchmesser_massband;6-11;;;
+drahtdicke_ring;20;;;
+drahtdicke_ring;6;;;
+drahtdicke_sektor;20|1;;;
+spitze_durchmesser;dart_set=rot;;;
+spitze_durchmesser;dart_set=blau-gelb;;;

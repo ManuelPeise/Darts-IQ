@@ -1,0 +1,21 @@
+seite	sitzung	position	wiederholung	bild	feld	draht_ring	draht_sektor	wert_1_mm	wert_2_mm	bemerkung
+rechts		1	1		T20	triple_aussen	20|1			Spitze im T20, berührt äußeren Triple-Draht und Draht 20|1
+rechts		1	2		T20	triple_aussen	20|1			
+rechts		2	1		D20	double_innen	5|20			Spitze im D20, berührt inneren Double-Draht und Draht 5|20
+rechts		2	2		D20	double_innen	5|20			
+rechts		3	1		S20	triple_aussen	5|20			Spitze im äußeren S20, berührt äußeren Triple-Draht und Draht 5|20
+rechts		3	2		S20	triple_aussen	5|20			
+rechts		4	1		DB	inner_bull				Spitze im DB, berührt Inner-Bull-Draht genau oben
+rechts		4	2		DB	inner_bull				
+links		1	1		T20	triple_aussen	20|1			
+links		1	2		T20	triple_aussen	20|1			
+links		2	1		D20	double_innen	5|20			
+links		2	2		D20	double_innen	5|20			
+links		3	1		S20	triple_aussen	5|20			
+links		3	2		S20	triple_aussen	5|20			
+links		4	1		DB	inner_bull				
+links		4	2		DB	inner_bull				
+mass					drahtbreite_ring			1	1	Triple- und Double-Drähte (Angabe Benutzer 18.12.)
+mass					drahtbreite_bull			2	2	Outer-Bull- und Inner-Bull-Draht (Angabe Benutzer 18.12.)
+mass					drahtbreite_sektor			1	1	Sektordrähte (Angabe Benutzer 18.12.)
+mass					spitze_durchmesser			2	2	Stahlspitze direkt über dem Sisal
