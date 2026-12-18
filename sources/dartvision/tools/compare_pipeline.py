@@ -63,7 +63,10 @@ DATA_DIR = os.path.join(ROOT, 'DartVision')
 OUT_DIR = os.path.join(ROOT, 'prev', 'compare')
 
 # Prüfsätze mit Teilbereich (Sitzung -> (erstes, letztes Bild, Seite)); Seite None = aus sessions.csv
-TEST_RANGES = {'20261215-161338': ('img_0096.jpg', None, 'links')}
+TEST_RANGES = {'20261215-161338': ('img_0096.jpg', None, 'links'),
+               # 18.12.: blanke Spitzen, Testteil vor der Annotation festgelegt
+               '20261218-155647': ('img_0100.jpg', None, 'rechts'),
+               '20261218-162637': ('img_0075.jpg', None, 'links')}
 # mm: ab diesem Fehler gilt eine Spitze als falsch lokalisiert
 WRONG_MM = 3.0
 
