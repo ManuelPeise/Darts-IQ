@@ -1,0 +1,19 @@
+﻿seite;sitzung;nr;bild;sektor;feld;draht_ring;ringseite;draht_sektor;neigung_soll;richtung;bemerkung;hinweis
+rechts;20261218-091922;1;img_0004.jpg;6;T6;triple_aussen;innen;13|6;gerade;-;;Spitze im Triple, Ecke am äußeren Triple-Draht und Draht 13|6
+rechts;20261218-091922;2;img_0006.jpg;6;D6;double_innen;aussen;6|10;10-15°;oben;;Spitze im Double, Ecke am inneren Double-Draht und Draht 6|10 – Flight nach OBEN geneigt
+rechts;20261218-091922;3;img_0008.jpg;6;S6;triple_aussen;aussen;6|10;10-15°;seitlich;;Spitze im äußeren Single direkt über dem Triple, Ecke an Draht 6|10 – Flight nach RECHTS (vom Bull weg) geneigt
+rechts;20261218-091922;4;img_0009.jpg;3;T3;triple_innen;aussen;17|3;gerade;-;;Spitze im Triple, Ecke am inneren Triple-Draht und Draht 17|3
+rechts;20261218-091922;5;img_0010.jpg;3;D3;double_innen;aussen;3|19;10-15°;unten;;Spitze im Double, Ecke am inneren Double-Draht und Draht 3|19 – Flight nach UNTEN geneigt
+rechts;20261218-091922;6;img_0011.jpg;3;S3;triple_innen;innen;3|19;10-15°;seitlich;;Spitze im inneren Single direkt innerhalb des inneren Triple-Drahts, Ecke an Draht 3|19 – Flight nach RECHTS (Richtung 17) geneigt
+rechts;20261218-091922;7;img_0012.jpg;11;T11;triple_aussen;innen;8|11;gerade;-;;Spitze im Triple, Ecke am äußeren Triple-Draht und Draht 8|11
+rechts;20261218-091922;8;img_0013.jpg;11;D11;double_innen;aussen;11|14;10-15°;unten;;Spitze im Double, Ecke am inneren Double-Draht und Draht 11|14 – Flight nach UNTEN geneigt
+rechts;20261218-091922;9;img_0014.jpg;11;S11;triple_innen;innen;8|11;10-15°;oben;;Spitze im inneren Single, Ecke am inneren Triple-Draht und Draht 8|11 – Flight nach OBEN geneigt
+links;20261218-092528;1;img_0006.jpg;6;T6;triple_aussen;innen;13|6;gerade;-;;Spitze im Triple, Ecke am äußeren Triple-Draht und Draht 13|6
+links;20261218-092528;2;img_0007.jpg;6;D6;double_innen;aussen;6|10;10-15°;oben;;Spitze im Double, Ecke am inneren Double-Draht und Draht 6|10 – Flight nach OBEN geneigt
+links;20261218-092528;3;img_0008.jpg;6;S6;triple_aussen;aussen;6|10;10-15°;seitlich;;Spitze im äußeren Single direkt über dem Triple, Ecke an Draht 6|10 – Flight nach RECHTS (vom Bull weg) geneigt
+links;20261218-092528;4;img_0009.jpg;3;T3;triple_innen;aussen;17|3;gerade;-;;Spitze im Triple, Ecke am inneren Triple-Draht und Draht 17|3
+links;20261218-092528;5;img_0010.jpg;3;D3;double_innen;aussen;3|19;10-15°;unten;;Spitze im Double, Ecke am inneren Double-Draht und Draht 3|19 – Flight nach UNTEN geneigt
+links;20261218-092528;6;img_0011.jpg;3;S3;triple_innen;innen;3|19;10-15°;seitlich;;Spitze im inneren Single direkt innerhalb des inneren Triple-Drahts, Ecke an Draht 3|19 – Flight nach RECHTS (Richtung 17) geneigt
+links;20261218-092528;7;img_0012.jpg;11;T11;triple_aussen;innen;8|11;gerade;-;;Spitze im Triple, Ecke am äußeren Triple-Draht und Draht 8|11
+links;20261218-092528;8;img_0013.jpg;11;D11;double_innen;aussen;11|14;10-15°;unten;;Spitze im Double, Ecke am inneren Double-Draht und Draht 11|14 – Flight nach UNTEN geneigt
+links;20261218-092528;9;img_0014.jpg;11;S11;triple_innen;innen;8|11;10-15°;oben;;Spitze im inneren Single, Ecke am inneren Triple-Draht und Draht 8|11 – Flight nach OBEN geneigt
