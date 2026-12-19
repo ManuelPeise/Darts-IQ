@@ -4,6 +4,7 @@ import de.dartsiq.dartvision.vision.calibration.AutoZoom
 import android.content.Context
 import android.graphics.Bitmap
 import de.dartsiq.dartvision.camera.CameraController
+import de.dartsiq.dartvision.diagnostics.CalibrationTiming
 import de.dartsiq.dartvision.geometry.Point2
 import de.dartsiq.dartvision.vision.calibration.BoardCalibration
 import de.dartsiq.dartvision.vision.calibration.BoardVisibility
@@ -61,7 +62,12 @@ sealed interface CalibrationStatus {
  *   Zoomänderung entsperren, auf Ruhe warten und neu kalibrieren
  * Bewegung im Bild (Würfe, Ziehen) löst keine Kalibrierung aus – nur ein Versatz des ganzen Bildes.
  */
-class CalibrationController(context: Context, private val camera: CameraController) {
+class CalibrationController(
+    context: Context,
+    private val camera: CameraController,
+    /** Leistungsmessung: Dauer und Ergebnis jedes Kalibrierlaufs. */
+    private val onMeasured: (CalibrationTiming, String) -> Unit = { _, _ -> },
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val runner = CalibrationRunner()
     private val store = CalibrationStore(context)
@@ -126,16 +132,37 @@ class CalibrationController(context: Context, private val camera: CameraControll
 
     /** Foto aufnehmen, kalibrieren und bei Erfolg speichern. */
     private suspend fun calibrate(): Result = calibrationMutex.withLock {
+        val timing = CalibrationTiming()
+        val start = System.nanoTime()
+        val result = calibrateLocked(timing)
+        timing.totalMs = msSince(start)
+        onMeasured(
+            timing,
+            when (result) {
+                is Result.Ok -> if (result.saved) "ok" else "ungenau"
+                is Result.Error -> result.message
+            },
+        )
+        result
+    }
+
+    private fun msSince(startNs: Long) = (System.nanoTime() - startNs) / 1e6
+
+    private suspend fun calibrateLocked(timing: CalibrationTiming): Result {
         val reference = camera.latestThumbnail()
         val zoom = camera.state.value.zoomRatio
-        val shot = camera.captureForCalibration() ?: return@withLock Result.Error("Foto konnte nicht aufgenommen werden.")
+        val captureStart = System.nanoTime()
+        val shot = camera.captureForCalibration() ?: return Result.Error("Foto konnte nicht aufgenommen werden.")
+        timing.captureMs = msSince(captureStart)
         val up = shot.upInImage
-            ?: return@withLock Result.Error("Lage des Handys unbekannt (liegt es flach?). Handy aufrecht ins Stativ setzen.")
-        try {
+            ?: return Result.Error("Lage des Handys unbekannt (liegt es flach?). Handy aufrecht ins Stativ setzen.")
+        return try {
+            val computeStart = System.nanoTime()
             val outcome = withContext(Dispatchers.Default) { runner.run(shot.jpeg, Point2(up.first, up.second)) }
+            timing.computeMs = msSince(computeStart)
             val c = outcome.calibration
             if (!c.isAcceptable) {
-                return@withLock Result.Ok(outcome, shot.name, saved = false)
+                return Result.Ok(outcome, shot.name, saved = false)
             }
             val stored = StoredCalibration(
                 boardFromImage = c.boardFromImage,
@@ -151,7 +178,9 @@ class CalibrationController(context: Context, private val camera: CameraControll
                 shotName = shot.name,
                 reference = reference,
             )
+            val saveStart = System.nanoTime()
             withContext(Dispatchers.IO) { store.save(stored, outcome.preview) }
+            timing.saveMs = msSince(saveStart)
             setActive(stored, shot.boardEmpty)
             _status.value = CalibrationStatus.Valid(stored, 0.0, activeWarnings)
             Result.Ok(outcome, shot.name, saved = true)

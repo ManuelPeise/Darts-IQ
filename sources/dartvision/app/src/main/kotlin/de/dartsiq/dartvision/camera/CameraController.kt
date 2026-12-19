@@ -84,7 +84,11 @@ class CameraController(
     private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
     private var lumaBuffer = ByteArray(0)
+    @Volatile
     private var frameCounter = 0
+
+    /** Analysierte Vorschau-Frames seit dem Start (nur für die Leistungsmessung). */
+    val analysedFrames: Int get() = frameCounter
 
     @Volatile
     private var thumbnail: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null

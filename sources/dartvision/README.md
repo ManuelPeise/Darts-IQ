@@ -49,6 +49,21 @@ vorgesetzt, nur Fehler verschieben, verdeckte Darts markieren und exportieren wi
 Neues Modell in die App übernehmen: `tools\ml\.venv\Scripts\python.exe tools\ml\export_app_model.py` (neuestes Modell),
 danach App neu bauen.
 
+## Leistungsmessung
+
+Jede Sitzung enthält neben `timing.csv` (Zeiten je Wurf) zwei weitere Protokolle:
+
+- `perf_events.csv`: App-Version, Build-Art, Modell, Meilensteine des App-Starts, Dauer jeder Kalibrierung
+- `perf_samples.csv`: alle 10 s CPU, Speicher, Temperatur, Akku, Analyse-Frames und UI-Reaktion
+
+```powershell
+python tools\reference\timing_report.py DartVision\<Sitzung>
+python tools\reference\perf_report.py DartVision\<Sitzung>
+```
+
+Aussagekräftig ist nur ein Release-Build (`.\gradlew.bat installRelease`); Debug-Builds rechnen deutlich langsamer.
+Für einen Kaltstart die App vorher ganz schließen; die Abfrage der Kameraberechtigung verfälscht die Startzeit.
+
 ## Voraussetzungen
 
 - Android Studio (aktuelle Version mit Unterstützung für AGP 9.3), JDK 17 oder neuer (in Android Studio enthalten)
