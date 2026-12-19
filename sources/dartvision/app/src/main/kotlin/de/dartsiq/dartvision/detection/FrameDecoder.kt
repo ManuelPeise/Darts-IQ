@@ -28,6 +28,23 @@ object FrameDecoder {
         return o.outWidth to o.outHeight
     }
 
+    /** Kleines Graustufenbild des ganzen Fotos, vergleichbar mit der Vorschau des Analyse-Streams. */
+    fun thumbnail(jpeg: ByteArray): de.dartsiq.dartvision.vision.monitor.LumaThumbnail? {
+        val o = BitmapFactory.Options().apply { inSampleSize = 4 }
+        val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, o) ?: return null
+        try {
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            val luma = ByteArray(px.size) {
+                val p = px[it]
+                ((((p shr 16) and 0xFF) * 4899 + ((p shr 8) and 0xFF) * 9617 + (p and 0xFF) * 1868 + 8192) shr 14).toByte()
+            }
+            return de.dartsiq.dartvision.vision.monitor.LumaThumbnail.fromLuma(luma, bmp.width, bmp.height, bmp.width)
+        } finally {
+            bmp.recycle()
+        }
+    }
+
     /**
      * Wirksame Brennweite (35-mm-Äquivalent) bei digitalem Zoom [zoom]: 23 mm · Zoom, falls EXIF den Zoom nicht
      * schon enthält (größerer Wert gewinnt).

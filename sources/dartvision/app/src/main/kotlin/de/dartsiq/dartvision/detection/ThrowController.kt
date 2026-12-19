@@ -13,6 +13,10 @@ import de.dartsiq.dartvision.vision.detection.HitStatus
 import de.dartsiq.dartvision.vision.detection.RgbFrame
 import de.dartsiq.dartvision.vision.detection.ThrowEvaluator
 import de.dartsiq.dartvision.vision.detection.ThrowResult
+import de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck
+import de.dartsiq.dartvision.vision.monitor.LumaThumbnail
+import de.dartsiq.dartvision.vision.monitor.PhotoCheck
+import de.dartsiq.dartvision.vision.monitor.PhotoContent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -97,7 +101,15 @@ class ThrowController(
     private val _state = MutableStateFlow(ThrowUiState(modelName = model?.name))
     val state: StateFlow<ThrowUiState> = _state.asStateFlow()
 
-    private class Shot(val name: String, val jpeg: ByteArray, val timing: ThrowTiming? = null)
+    private class Shot(
+        val name: String,
+        val jpeg: ByteArray,
+        val timing: ThrowTiming? = null,
+        val thumbnail: LumaThumbnail? = null,
+    )
+
+    /** Entscheidung je Auto-Foto (Wurf, Hand, leer) mit Messwerten, Protokoll photo_check.csv. */
+    private val photoChecks = ArrayList<String>()
 
     /** Zeitmessung je Auto-Foto (Protokoll timing.csv). */
     private val timings = ArrayList<ThrowTiming>()
@@ -170,29 +182,93 @@ class ThrowController(
         }
     }
 
-    private suspend fun handle(shot: CapturedShot) = mutex.withLock {
-        val s = Shot(shot.name, shot.jpeg, shot.timing)
-        when {
-            !shot.isCalibration && shot.boardEmpty != true && camera.emptyRequested -> {
-                // Foto lief noch, als „Scheibe leer“ gemeldet wurde: kein Wurf, das Leerbild folgt
-                previous = s
+    private suspend fun handle(shot: CapturedShot) {
+        val thumbnail = withContext(Dispatchers.Default) {
+            try {
+                FrameDecoder.thumbnail(shot.jpeg)
+            } catch (e: Exception) {
+                android.util.Log.e("DartVision", "Vorschau von ${shot.name} nicht lesbar", e)
+                null
             }
-            shot.isCalibration && shot.boardEmpty != true -> {
-                // Neu kalibriert, aber Darts in der Scheibe: Runde läuft weiter, Leerbild bleibt
-                previous = s
-                frames.clear()
-                _state.update { it.copy(info = "Neu kalibriert (Darts in der Scheibe) – Runde läuft weiter") }
-            }
-            shot.isCalibration || shot.boardEmpty == true -> {
-                empty = s
-                previous = s
-                _state.update {
-                    it.copy(round = emptyList(), hasEmpty = true, info = if (shot.isCalibration) "Leere Scheibe (Kalibrierung) – bereit" else "Leere Scheibe – neue Runde")
-                }
-                frames.clear()
-            }
-            else -> evaluate(s)
         }
+        mutex.withLock {
+            val s = Shot(shot.name, shot.jpeg, shot.timing, thumbnail)
+            if (shot.isCalibration) handleCalibration(s, shot.boardEmpty == true) else handleAuto(s, shot)
+        }
+    }
+
+    private fun handleCalibration(s: Shot, boardEmpty: Boolean) {
+        if (boardEmpty) {
+            startRound(s, "Leere Scheibe (Kalibrierung) – bereit")
+        } else {
+            // Neu kalibriert, aber Darts in der Scheibe: Runde läuft weiter, Leerbild bleibt
+            previous = s
+            frames.clear()
+            _state.update { it.copy(info = "Neu kalibriert (Darts in der Scheibe) – Runde läuft weiter") }
+        }
+    }
+
+    private suspend fun handleAuto(s: Shot, shot: CapturedShot) {
+        val vsPrevious = changed(previous?.thumbnail, s.thumbnail)
+        val vsEmpty = changed(empty?.thumbnail, s.thumbnail)
+        val content = PhotoCheck.classify(vsPrevious, vsEmpty)
+        val decision = when {
+            // Dem Spieler glauben: Nach einem Lichtwechsel passt kein früheres Bild mehr
+            shot.emptyRequested -> {
+                startRound(s, "Leere Scheibe – neue Runde", shot)
+                "leer_angefordert"
+            }
+            content == PhotoContent.EMPTY -> {
+                if (shot.boardEmpty != true) camera.acceptEmpty(shot.preview)
+                startRound(s, "Leere Scheibe – neue Runde", shot)
+                "leer"
+            }
+            shot.boardEmpty == true && content == PhotoContent.HAND && (vsEmpty ?: 0) > PhotoCheck.HAND_MIN_CHANGED -> {
+                // Scheibe war leer, aber während der Aufnahme kam eine Hand ins Bild: Leerbild wiederholen
+                camera.setPulling(true)
+                camera.requestEmptyBoard()
+                "hand_im_leerbild"
+            }
+            shot.boardEmpty == true -> {
+                startRound(s, "Leere Scheibe – neue Runde", shot)
+                "leer_vorschau"
+            }
+            // Foto lief noch, als „Scheibe leer“ gemeldet wurde: kein Wurf, das Leerbild folgt
+            camera.emptyRequested -> "ignoriert"
+            shot.duringPull -> "ziehen"
+            content == PhotoContent.HAND -> {
+                camera.setPulling(true)
+                _state.update { it.copy(info = "Darts werden gezogen – warte auf leere Scheibe") }
+                "hand"
+            }
+            else -> {
+                evaluate(s)
+                "wurf"
+            }
+        }
+        photoChecks += listOf(s.name, vsPrevious ?: "", vsEmpty ?: "", decision).joinToString(";")
+        val text = "# Entscheidung je Auto-Foto; veränderte Pixel des Fotos gegen das vorige Foto bzw. das Leerbild\r\n" +
+            "# image;vs_previous;vs_empty;decision\r\n" + photoChecks.joinToString("") { it + "\r\n" }
+        withContext(Dispatchers.IO) {
+            try {
+                camera.writeSessionText("photo_check.csv", "text/csv", text)
+            } catch (e: Exception) {
+                android.util.Log.e("DartVision", "photo_check.csv konnte nicht geschrieben werden", e)
+            }
+        }
+    }
+
+    private suspend fun changed(reference: LumaThumbnail?, current: LumaThumbnail?): Int? =
+        if (reference == null || current == null) null
+        else withContext(Dispatchers.Default) { EmptyBoardCheck.changedPixels(reference, current) }
+
+    /** [s] zeigt die leere Scheibe. Auto-Fotos ([shot]) frischen dabei die Kalibrierung auf, falls das Bild gewandert ist. */
+    private fun startRound(s: Shot, info: String, shot: CapturedShot? = null) {
+        empty = s
+        previous = s
+        frames.clear()
+        _state.update { it.copy(round = emptyList(), hasEmpty = true, info = info) }
+        if (shot != null) calibration.refreshFrom(shot)
     }
 
     private suspend fun evaluate(current: Shot) {
@@ -322,6 +398,8 @@ class ThrowController(
         val key = "${stored.createdAtUtc}/${stored.shotName}"
         evaluator?.takeIf { evaluatorKey == key }?.let { return it }
         val pose = CameraPose(stored.boardFromImage, w, h, FrameDecoder.effectiveFocal35(jpeg, stored.zoomRatio.toDouble()))
+        // Neue Kalibrierung: anderer Bildausschnitt, zwischengespeicherte Bilder passen nicht mehr
+        frames.clear()
         return ThrowEvaluator(stored.boardFromImage, stored.profile, pose, timedModel).also {
             evaluator = it
             evaluatorKey = key
@@ -334,6 +412,7 @@ class ThrowController(
     private suspend fun add(entry: ThrowEntry) {
         all += entry
         if (entry.isRemoval) {
+            camera.setPulling(true)
             // Kein Wurf: Runde und Spielstand bleiben, nur Hinweis und Protokoll
             _state.update { it.copy(total = all.size, info = entry.message ?: "Darts gezogen") }
             writeLog()

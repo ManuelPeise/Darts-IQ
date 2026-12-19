@@ -109,7 +109,22 @@ class CameraController(
         if (awaitingFreshBoard && reference != null) {
             lastCaptured = reference
             awaitingFreshBoard = false
+            if (_state.value.isAutoCaptureOn) beeper.double() // bereit
         }
+        if (reference != null) setPulling(false)
+    }
+
+    /** „Darts werden gezogen“ setzen bzw. beenden. */
+    fun setPulling(pulling: Boolean) {
+        if (_state.value.isPulling != pulling) _state.update { it.copy(isPulling = pulling) }
+    }
+
+    /** Das fertige Foto zeigt die leere Scheibe, obwohl die Vorschau [preview] das nicht erkannt hat. */
+    fun acceptEmpty(preview: de.dartsiq.dartvision.vision.monitor.LumaThumbnail?) {
+        if (preview == null || awaitingFreshBoard) return
+        lastCaptured = preview
+        setEmptyReference(preview, confirmed = true)
+        beeper.double()
     }
 
     /** Vorschau zum letzten Auto-Foto; Änderungen dagegen lösen das nächste aus. */
@@ -130,6 +145,7 @@ class CameraController(
         emptyReference = null
         sessionHasEmpty = false
         lastCaptured = null
+        setPulling(false)
     }
 
     /** Der Spieler hat gemeldet, dass die Scheibe leer ist; das nächste ruhige Bild wird das Leerbild. */
@@ -154,13 +170,14 @@ class CameraController(
 
     private suspend fun captureEmptyBoard(current: de.dartsiq.dartvision.vision.monitor.LumaThumbnail): Boolean {
         val extra = mapOf<String, Any>("boardEmpty" to true, "emptyRequested" to true)
-        if (!captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime())) return false
+        if (!captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime(), trigger = current)) return false
         // Während der Aufnahme unterbrochen: Das Bild ist schon wieder veraltet
         if (awaitingFreshBoard) return false
         lastCaptured = current
         emptyReference = current
         sessionHasEmpty = true
         emptyRequested = false
+        setPulling(false)
         beeper.double()
         return true
     }
@@ -410,6 +427,7 @@ class CameraController(
             var requestSeen = false
             var previous: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
             var stableMs = 0L
+            var handPreviews = 0
             while (true) {
                 delay(AUTO_TICK_MS)
                 val s = _state.value
@@ -418,6 +436,7 @@ class CameraController(
                 if (awaitingFreshBoard) {
                     previous = null
                     stableMs = 0
+                    handPreviews = 0
                     continue
                 }
                 if (emptyRequested != requestSeen) {
@@ -440,6 +459,16 @@ class CameraController(
                         de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(prev, current)
                     } > AUTO_STABLE_MAX_CHANGED
                     stableMs = if (moving || !s.isStill) 0L else stableMs + AUTO_TICK_MS
+                    // Hand an der Scheibe: viel größere Veränderung als durch einen Dart, in zwei Vorschauen nacheinander
+                    val before = lastCaptured
+                    val hand = moving && prev != null && before != null && !s.isPulling && withContext(Dispatchers.Default) {
+                        de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(before, current)
+                    } > de.dartsiq.dartvision.vision.monitor.PhotoCheck.HAND_MIN_CHANGED
+                    handPreviews = if (hand) handPreviews + 1 else 0
+                    if (handPreviews >= 2) {
+                        setPulling(true)
+                        handPreviews = 0
+                    }
                 }
                 if (stableMs < AUTO_STILL_MS) continue
                 if (emptyRequested) {
@@ -465,8 +494,10 @@ class CameraController(
                     put("boardEmpty", empty)
                     put("changedPixelsVsLastCapture", changedSinceLast)
                     if (changedVsEmpty != null) put("changedPixelsVsEmpty", changedVsEmpty)
+                    if (_state.value.isPulling) put("duringPull", true)
                 }
-                if (captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime())) {
+                val pulling = _state.value.isPulling
+                if (captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime(), trigger = current)) {
                     lastCaptured = current
                     val shot = "img_%04d.jpg".format(_state.value.savedCount)
                     scope.launch { recordStability(shot, current, stableMs) }
@@ -474,7 +505,8 @@ class CameraController(
                         beeper.double()
                         emptyReference = current
                         sessionHasEmpty = true
-                    } else {
+                        setPulling(false)
+                    } else if (!pulling) {
                         beeper.single()
                     }
                 }
@@ -532,6 +564,8 @@ class CameraController(
         extra: Map<String, Any> = emptyMap(),
         /** Zeitpunkt, zu dem die Ruhe erkannt wurde (Start der Zeitmessung, nur Auto-Foto). */
         stillAtNs: Long? = null,
+        /** Vorschau bei der Auslösung (nur Auto-Foto). */
+        trigger: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null,
     ): Boolean = captureMutex.withLock {
         val capture = imageCapture ?: return@withLock false
         val index = _state.value.savedCount + 1
@@ -558,7 +592,15 @@ class CameraController(
                     framesAnalysed = frameCounter.toLong()
                     mark(de.dartsiq.dartvision.detection.ThrowTiming.T_EMITTED)
                 }
-                _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = extra["boardEmpty"] as? Boolean, isCalibration = false, timing = timing))
+                _shots.tryEmit(
+                    CapturedShot(
+                        name, bytes, boardEmpty = extra["boardEmpty"] as? Boolean, isCalibration = false, timing = timing,
+                        preview = trigger,
+                        upInImage = gravitySensor.gravity?.let { GravitySensor.upInImage(it, sensorRotationDegrees) },
+                        duringPull = extra["duringPull"] == true,
+                        emptyRequested = extra["emptyRequested"] == true,
+                    ),
+                )
             }
             true
         } catch (e: Exception) {

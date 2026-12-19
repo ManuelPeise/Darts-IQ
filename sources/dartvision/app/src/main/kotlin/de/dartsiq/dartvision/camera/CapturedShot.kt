@@ -10,6 +10,14 @@ class CapturedShot(
     val isCalibration: Boolean,
     /** Zeitmessung (nur Auto-Fotos), wird in der Wurferkennung fortgeschrieben. */
     val timing: de.dartsiq.dartvision.detection.ThrowTiming? = null,
+    /** Vorschau zum Zeitpunkt der Auslösung (nur Auto-Fotos). */
+    val preview: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null,
+    /** Richtung „oben“ im Rohbild laut Lagesensor (nur Auto-Fotos). */
+    val upInImage: Pair<Double, Double>? = null,
+    /** Bei der Auslösung wurde gerade gezogen. */
+    val duringPull: Boolean = false,
+    /** Vom Spieler bzw. der App angefordertes Leerbild. */
+    val emptyRequested: Boolean = false,
 ) {
     val name: String get() = "$baseName.jpg"
 }

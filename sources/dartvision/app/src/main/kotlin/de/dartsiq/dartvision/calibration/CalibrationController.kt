@@ -4,12 +4,15 @@ import de.dartsiq.dartvision.vision.calibration.AutoZoom
 import android.content.Context
 import android.graphics.Bitmap
 import de.dartsiq.dartvision.camera.CameraController
+import de.dartsiq.dartvision.camera.CapturedShot
 import de.dartsiq.dartvision.diagnostics.CalibrationTiming
 import de.dartsiq.dartvision.geometry.Point2
 import de.dartsiq.dartvision.vision.calibration.BoardCalibration
 import de.dartsiq.dartvision.vision.calibration.BoardVisibility
 import de.dartsiq.dartvision.vision.calibration.VisibilityReport
 import de.dartsiq.dartvision.vision.monitor.ImageShiftEstimator
+import de.dartsiq.dartvision.vision.monitor.LumaThumbnail
+import de.dartsiq.dartvision.vision.monitor.SettleDetector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,7 +60,7 @@ sealed interface CalibrationStatus {
 
 /**
  * Automatische Sperre und Kalibrierung:
- * - ohne gültige Kalibrierung: Automatik laufen lassen, nach 2 s ruhigem Bild sperren und kalibrieren
+ * - ohne gültige Kalibrierung: Automatik laufen lassen, bei wirklich ruhigem Bild ([SettleDetector]) sperren und kalibrieren
  * - mit Kalibrierung: sperren, laufend auf Kamerabewegung prüfen; bei bestätigter Bewegung oder
  *   Zoomänderung entsperren, auf Ruhe warten und neu kalibrieren
  * Bewegung im Bild (Würfe, Ziehen) löst keine Kalibrierung aus – nur ein Versatz des ganzen Bildes.
@@ -79,6 +82,7 @@ class CalibrationController(
     private val _status = MutableStateFlow<CalibrationStatus>(CalibrationStatus.None)
     val status: StateFlow<CalibrationStatus> = _status.asStateFlow()
 
+    private val settle = SettleDetector()
     private var active: StoredCalibration? = null
     private var activeWarnings: List<String> = emptyList()
 
@@ -86,7 +90,8 @@ class CalibrationController(
         active = stored
         // Zeigt das Kalibrierfoto die leere Scheibe, ist es die Referenz für die Leerbild-Erkennung
         if (boardEmpty) camera.setEmptyReference(stored?.reference)
-        activeWarnings = stored?.let { BoardVisibility.assess(it.toBoardCalibration()).warnings } ?: emptyList()
+        activeWarnings = (stored?.let { BoardVisibility.assess(it.toBoardCalibration()).warnings } ?: emptyList()) +
+            (if (settle.timedOut) listOf("Bild wurde nicht ganz ruhig – Stativ und Licht prüfen") else emptyList())
     }
 
     /** App im Hintergrund: Kamera steht, der Automatikablauf ruht. */
@@ -105,10 +110,55 @@ class CalibrationController(
     fun onReturn() {
         if (!paused) return
         paused = false
+        renew(RESUME_MESSAGE)
+    }
+
+    /**
+     * Auto-Foto ein/aus. Beim Einschalten wird erst neu kalibriert und das Leerbild erneuert: Seit der letzten
+     * Kalibrierung kann das Bild gewandert sein, dann wirkte schon die leere Scheibe wie ein Wurf.
+     */
+    fun setAutoCapture(on: Boolean) {
+        if (on) renew(START_MESSAGE)
+        camera.setAutoCapture(on)
+    }
+
+    private var renewMessage = RESUME_MESSAGE
+
+    private fun renew(message: String) {
+        renewMessage = message
         camera.expectFreshBoard()
         resumeAtFrames = camera.analysedFrames + RESUME_FRAMES
-        _status.value = CalibrationStatus.Waiting(RESUME_MESSAGE)
+        _status.value = CalibrationStatus.Waiting(message)
     }
+
+    /**
+     * Frischt die Kalibrierung aus einem Auto-Foto der leeren Scheibe auf, wenn das Bild seit der letzten
+     * Kalibrierung gewandert ist. Kein eigenes Foto und keine Unterbrechung: Die bisherige gilt, bis die neue fertig ist.
+     */
+    fun refreshFrom(shot: CapturedShot) {
+        val reference = active?.reference ?: return
+        val preview = shot.preview ?: return
+        val up = shot.upInImage ?: return
+        scope.launch {
+            if (!refreshAllowed()) return@launch
+            val shift = withContext(Dispatchers.Default) { ImageShiftEstimator.estimate(reference, preview) }
+            val shiftPx = shift.length * (active?.imageWidth ?: return@launch) / reference.width
+            if (shift.correlation < MIN_CORRELATION || shiftPx < REFRESH_SHIFT_PX) return@launch
+            calibrationMutex.withLock {
+                if (!refreshAllowed()) return@withLock
+                val timing = CalibrationTiming()
+                val start = System.nanoTime()
+                val result = calibrateFrom(
+                    shot.jpeg, up, shot.baseName, preview, camera.state.value.zoomRatio, boardEmpty = false, timing, ::refreshAllowed,
+                )
+                timing.totalMs = msSince(start)
+                onMeasured(timing, if (result is Result.Ok && result.saved) "aufgefrischt" else "auffrischen_verworfen")
+            }
+        }
+    }
+
+    private fun refreshAllowed() = !paused && resumeAtFrames == null &&
+        (_status.value is CalibrationStatus.Valid || _status.value is CalibrationStatus.Uncertain)
 
     private enum class Phase { NEED_CALIBRATION, MONITORING, BACKOFF }
 
@@ -177,13 +227,28 @@ class CalibrationController(
         timing.captureMs = msSince(captureStart)
         val up = shot.upInImage
             ?: return Result.Error("Lage des Handys unbekannt (liegt es flach?). Handy aufrecht ins Stativ setzen.")
+        return calibrateFrom(shot.jpeg, up, shot.name, reference, zoom, shot.boardEmpty, timing)
+    }
+
+    /** Kalibriert auf einem vorhandenen Foto; [stillWanted] wird vor dem Übernehmen geprüft. */
+    private suspend fun calibrateFrom(
+        jpeg: ByteArray,
+        up: Pair<Double, Double>,
+        shotName: String,
+        reference: LumaThumbnail?,
+        zoom: Float,
+        /** true: [reference] wird auch Leerbild-Referenz der Kamera. */
+        boardEmpty: Boolean,
+        timing: CalibrationTiming,
+        stillWanted: () -> Boolean = { true },
+    ): Result {
         return try {
             val computeStart = System.nanoTime()
-            val outcome = withContext(Dispatchers.Default) { runner.run(shot.jpeg, Point2(up.first, up.second)) }
+            val outcome = withContext(Dispatchers.Default) { runner.run(jpeg, Point2(up.first, up.second)) }
             timing.computeMs = msSince(computeStart)
             val c = outcome.calibration
             if (!c.isAcceptable) {
-                return Result.Ok(outcome, shot.name, saved = false)
+                return Result.Ok(outcome, shotName, saved = false)
             }
             val stored = StoredCalibration(
                 boardFromImage = c.boardFromImage,
@@ -196,15 +261,16 @@ class CalibrationController(
                 imageHeight = c.imageHeight,
                 zoomRatio = zoom,
                 createdAtUtc = Instant.now().toString(),
-                shotName = shot.name,
+                shotName = shotName,
                 reference = reference,
             )
+            if (!stillWanted()) return Result.Ok(outcome, shotName, saved = false)
             val saveStart = System.nanoTime()
             withContext(Dispatchers.IO) { store.save(stored, outcome.preview) }
             timing.saveMs = msSince(saveStart)
-            setActive(stored, shot.boardEmpty)
+            setActive(stored, boardEmpty)
             _status.value = CalibrationStatus.Valid(stored, 0.0, activeWarnings)
-            Result.Ok(outcome, shot.name, saved = true)
+            Result.Ok(outcome, shotName, saved = true)
         } catch (e: Exception) {
             Result.Error("Kalibrierung fehlgeschlagen: ${e.message}")
         } catch (e: OutOfMemoryError) {
@@ -236,7 +302,8 @@ class CalibrationController(
                 stillMs = 0
                 movedCount = 0
                 deferredMs = 0
-                waitMessage = RESUME_MESSAGE
+                waitMessage = renewMessage
+                settle.reset()
                 continue
             }
             val cam = camera.state.value
@@ -249,7 +316,8 @@ class CalibrationController(
                         // Automatik freigeben, damit sich Belichtung/Fokus an die neue Lage anpassen
                         camera.setLocked(false)
                     }
-                    if (stillMs < STILL_BEFORE_CALIBRATION_MS) {
+                    val preview = camera.latestThumbnail()
+                    if (!withContext(Dispatchers.Default) { settle.update(cam.motion, preview, TICK_MS) }) {
                         _status.value = CalibrationStatus.Waiting(waitMessage)
                         continue
                     }
@@ -262,9 +330,10 @@ class CalibrationController(
                     // Während der Kalibrierung unterbrochen: Ergebnis gilt nicht mehr
                     if (paused || resumeAtFrames != null) {
                         camera.expectFreshBoard()
-                        _status.value = CalibrationStatus.Waiting(RESUME_MESSAGE)
+                        _status.value = CalibrationStatus.Waiting(renewMessage)
                         continue
                     }
+                    settle.reset()
                     when (r) {
                         is Result.Ok -> if (r.saved) {
                             failuresInRow = 0
@@ -394,7 +463,6 @@ class CalibrationController(
 
     private companion object {
         const val TICK_MS = 250L
-        const val STILL_BEFORE_CALIBRATION_MS = 2000L
         const val STILL_BEFORE_LOCK_MS = 1000L
         const val LOCK_SETTLE_MS = 700L
         const val CHECK_INTERVAL_MS = 2000L
@@ -403,6 +471,13 @@ class CalibrationController(
 
         /** Analyse-Frames nach der Rückkehr, bis die Kamera als laufend gilt (ca. 0,3 s). */
         const val RESUME_FRAMES = 10
+
+        /**
+         * Ab diesem geschätzten Versatz wird auf der leeren Scheibe aufgefrischt. Die Schätzung liegt bei kleinen
+         * Werten zu niedrig: 1,0 entspricht etwa 1,6 px im Foto (rund 0,5 mm).
+         */
+        const val REFRESH_SHIFT_PX = 1.0
+        const val START_MESSAGE = "Spiel wird vorbereitet – Scheibe leer lassen, zwei Töne = bereit"
         const val RESUME_MESSAGE = "App war unterbrochen – bitte Scheibe leeren, es wird neu kalibriert"
 
         /** ca. 1 mm auf der Scheibe bei ~3,4 px/mm; vorläufige Grenze. */

@@ -91,11 +91,12 @@ fun CameraScreen(
                     calibrationStatus is CalibrationStatus.Calibrating -> (calibrationStatus as CalibrationStatus.Calibrating).message
                     calibrationStatus is CalibrationStatus.Failed -> (calibrationStatus as CalibrationStatus.Failed).message
                     stored == null -> "Keine Kalibrierung – bitte einrichten"
+                    state.isPulling -> "Darts werden gezogen – geht es nicht weiter, „Scheibe leer“ tippen"
                     !state.isAutoCaptureOn -> "Auto-Foto aus – bitte einrichten"
                     calibrationStatus is CalibrationStatus.Uncertain -> "Kamera evtl. verschoben – Kalibrierung prüfen"
                     else -> "Bereit"
                 },
-                statusOk = stored != null && state.isAutoCaptureOn && calibrationStatus is CalibrationStatus.Valid,
+                statusOk = stored != null && state.isAutoCaptureOn && !state.isPulling && calibrationStatus is CalibrationStatus.Valid,
                 onSetup = { game = false },
                 onConfirm = throws::confirm,
                 onNewRound = throws::newRound,
@@ -126,7 +127,7 @@ fun CameraScreen(
             onCapture = controller::captureSingle,
             onSeries = { controller.toggleSeries() },
             onCalibrate = calibration::start,
-            onAutoCapture = controller::setAutoCapture,
+            onAutoCapture = calibration::setAutoCapture,
             onDismissError = controller::clearError,
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
         )
@@ -147,7 +148,8 @@ private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, modi
         Row(verticalAlignment = Alignment.CenterVertically) {
             val (color, text) = when {
                 !state.isReady -> Color.Gray to "Kamera startet …"
-                state.isStill -> Accent to "Bild ruhig"
+                state.isSettled -> Accent to "Bild ruhig"
+                state.isStill -> Warning to "Fast ruhig"
                 else -> Warning to "Bewegung"
             }
             Box(Modifier.size(10.dp).clip(CircleShape).background(color))

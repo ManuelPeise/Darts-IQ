@@ -17,11 +17,16 @@ data class CameraState(
     val isSeriesRunning: Boolean = false,
     /** Automatisches Foto nach jeder Bewegung, sobald das Bild wieder ruhig ist. */
     val isAutoCaptureOn: Boolean = false,
+    /** Eine Hand war im Bild: Es wird gezogen, bis die Scheibe leer ist zählt kein Wurf. */
+    val isPulling: Boolean = false,
     val sessionName: String = "",
     val savedCount: Int = 0,
     val lastSaved: String? = null,
     val error: String? = null,
 ) {
+    /** Wirklich ruhig (wie vor der Kalibrierung verlangt). */
+    val isSettled: Boolean get() = motion <= de.dartsiq.dartvision.vision.monitor.SettleDetector.MAX_MEAN_MOTION
+
     /** Grobe Schwelle für ein ruhiges Bild; wird in Phase 3 anhand von Testdaten festgelegt. */
     val isStill: Boolean get() = motion < STILL_THRESHOLD
 
