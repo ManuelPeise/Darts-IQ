@@ -252,6 +252,7 @@ class ThrowController(
                 "wurf"
             }
         }
+        if (!camera.storesSession) return
         photoChecks += listOf(s.name, vsPrevious ?: "", vsEmpty ?: "", decision).joinToString(";")
         val text = "# Entscheidung je Auto-Foto; veränderte Pixel des Fotos gegen das vorige Foto bzw. das Leerbild\r\n" +
             "# image;vs_previous;vs_empty;decision\r\n" + photoChecks.joinToString("") { it + "\r\n" }
@@ -350,8 +351,10 @@ class ThrowController(
         add(entry)
         current.timing?.let {
             it.mark(ThrowTiming.T_PUBLISHED)
-            timings += it
-            writeTiming()
+            if (camera.storesSession) {
+                timings += it
+                writeTiming()
+            }
         }
     }
 
@@ -440,6 +443,7 @@ class ThrowController(
     }
 
     private suspend fun writeLog() {
+        if (!camera.storesSession) return
         val text = ThrowLog.format(all, model?.name)
         withContext(Dispatchers.IO) {
             try {

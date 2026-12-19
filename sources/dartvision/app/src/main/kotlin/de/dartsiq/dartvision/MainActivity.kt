@@ -9,6 +9,7 @@ import de.dartsiq.dartvision.calibration.CalibrationController
 import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.SettingsStore
+import de.dartsiq.dartvision.config.AppConfig
 import de.dartsiq.dartvision.detection.ThrowController
 import de.dartsiq.dartvision.diagnostics.PerfMonitor
 import de.dartsiq.dartvision.ui.CameraPermissionGate
@@ -25,13 +26,16 @@ class MainActivity : ComponentActivity() {
     private lateinit var controller: CameraController
     private lateinit var calibration: CalibrationController
     private lateinit var throws: ThrowController
-    private lateinit var perf: PerfMonitor
+    private val config = AppConfig.forBuild(BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME)
+
+    /** null, wenn dieser Build nicht misst. */
+    private var perf: PerfMonitor? = null
     private val perfScope: CoroutineScope = MainScope()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        perf = PerfMonitor(applicationContext)
-        perf.startMark("activity_erzeugt")
+        if (config.measurePerformance) perf = PerfMonitor(applicationContext)
+        perf?.startMark("activity_erzeugt")
         enableEdgeToEdge()
         // Display bleibt während der Nutzung an (Stativbetrieb)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -40,13 +44,13 @@ class MainActivity : ComponentActivity() {
             android.util.Log.e("DartVision", "OpenCV konnte nicht geladen werden")
         }
 
-        perf.startMark("opencv_geladen")
+        perf?.startMark("opencv_geladen")
 
-        controller = CameraController(applicationContext, SettingsStore(applicationContext))
-        calibration = CalibrationController(applicationContext, controller, perf::calibration)
+        controller = CameraController(applicationContext, SettingsStore(applicationContext), config)
+        calibration = CalibrationController(applicationContext, controller, config) { timing, result -> perf?.calibration(timing, result) }
         throws = ThrowController(applicationContext, controller, calibration)
-        perf.startMark("modell_geladen")
-        startPerfMonitor()
+        perf?.startMark("modell_geladen")
+        perf?.let { startPerfMonitor(it) }
 
         setContent {
             DartVisionTheme {
@@ -55,6 +59,7 @@ class MainActivity : ComponentActivity() {
                         controller = controller,
                         calibration = calibration,
                         throws = throws,
+                        versionLabel = config.versionLabel,
                         lifecycleOwner = this@MainActivity,
                     )
                 }
@@ -63,7 +68,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Leistungsmessung: laufende Werte und die Meilensteine bis zur ersten gültigen Kalibrierung. */
-    private fun startPerfMonitor() {
+    private fun startPerfMonitor(perf: PerfMonitor) {
         perf.start(
             window,
             object : PerfMonitor.Session {
@@ -72,6 +77,7 @@ class MainActivity : ComponentActivity() {
                 override fun write(name: String, text: String) = controller.writeSessionText(name, "text/csv", text)
             },
             throws.state.value.modelName,
+            config.buildName,
         )
         perfScope.launch {
             controller.state.first { it.isReady }
@@ -89,19 +95,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        perf.setForeground(true)
+        perf?.setForeground(true)
         calibration.onReturn()
     }
 
     override fun onStop() {
         calibration.onEnterBackground()
-        perf.setForeground(false)
+        perf?.setForeground(false)
         super.onStop()
     }
 
     override fun onDestroy() {
         perfScope.cancel()
-        perf.stop(window)
+        perf?.stop(window)
         throws.release()
         calibration.release()
         controller.release()

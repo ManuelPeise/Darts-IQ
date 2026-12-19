@@ -1,0 +1,64 @@
+package de.dartsiq.dartvision.config
+
+/**
+ * Einzige Stelle, die den Build-Typ kennt. Alle anderen Klassen bekommen nur die Einstellungen.
+ * Backend und Echtzeit sind bewusst unabhängig vom Build-Typ.
+ */
+data class AppConfig(
+    /** Build-Typ und Version, nur für Anzeige und Protokoll. */
+    val buildName: String,
+    val versionName: String,
+    /** Fotos, Metadaten und Protokolle je Sitzung unter Documents/DartVision speichern (Trainingsdaten). */
+    val storeSessions: Boolean,
+    /** CPU, Speicher, Temperatur und UI-Reaktion laufend messen; die Werte landen in der Sitzung. */
+    val measurePerformance: Boolean,
+    val backend: BackendConfig = BackendConfig(),
+    val timing: TimingConfig = TimingConfig(),
+) {
+    init {
+        require(!measurePerformance || storeSessions) { "Messwerte brauchen eine gespeicherte Sitzung" }
+    }
+
+    /** Für die Anzeige, z. B. „0.2.0 (internal)“; im Release nur die Version. */
+    val versionLabel: String get() = if (buildName == RELEASE) versionName else "$versionName ($buildName)"
+
+    companion object {
+        const val RELEASE = "release"
+        private val DEVELOPER_BUILDS = setOf("debug", "internal")
+
+        /** Unbekannte Build-Typen verhalten sich wie Release: lieber nichts speichern. */
+        fun forBuild(buildType: String, versionName: String): AppConfig {
+            val developer = buildType in DEVELOPER_BUILDS
+            return AppConfig(
+                buildName = buildType,
+                versionName = versionName,
+                storeSessions = developer,
+                measurePerformance = developer,
+            )
+        }
+    }
+}
+
+/** Verbindung zum Backend. Noch nicht verwendet; die App ist ohne sie vollständig lokal nutzbar. */
+data class BackendConfig(
+    val enabled: Boolean = false,
+    /** Adresse des Servers; wird nie fest eingetragen, sondern später beim Verbinden gesetzt. */
+    val baseUrl: String? = null,
+    /** Live-Änderungen (SignalR), zusätzlich zu [enabled]. */
+    val realtimeEnabled: Boolean = false,
+) {
+    init {
+        require(!enabled || !baseUrl.isNullOrBlank()) { "Backend ohne Adresse" }
+        require(!realtimeEnabled || enabled) { "Echtzeit nur mit Backend" }
+    }
+}
+
+/** Zeiten des Ablaufs. Grenzwerte der Erkennung bleiben in DetectionParams (mit der Python-Referenz abgeglichen). */
+data class TimingConfig(
+    /** Ruhezeit vor dem Auto-Foto. 18.12.: 1200 → 600 ms, Nachkontrolle in stability.csv. */
+    val autoCaptureStillMs: Long = 600,
+    /** Pause nach einer fehlgeschlagenen Kalibrierung bis zum nächsten Versuch. */
+    val calibrationRetryMs: Long = 10_000,
+    /** Abstand der Prüfungen, ob sich die Kamera bewegt hat. */
+    val shiftCheckMs: Long = 2000,
+)

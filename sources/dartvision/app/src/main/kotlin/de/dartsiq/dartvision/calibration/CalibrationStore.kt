@@ -2,15 +2,14 @@ package de.dartsiq.dartvision.calibration
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import org.json.JSONObject
 import java.io.File
 
 /**
- * Speichert die aktive Kalibrierung im App-Speicher (calibration/calibration.json + preview.jpg).
+ * Speichert die aktive Kalibrierung im App-Speicher (calibration/calibration.json, mit [storePreview] auch preview.jpg).
  * Es gibt genau eine aktive Kalibrierung; Room folgt mit Spielern und Wurfhistorie (Phase 5).
  */
-class CalibrationStore(context: Context) {
+class CalibrationStore(context: Context, private val storePreview: Boolean) {
     private val dir = File(context.filesDir, "calibration").apply { mkdirs() }
     private val jsonFile = File(dir, "calibration.json")
     private val previewFile = File(dir, "preview.jpg")
@@ -22,8 +21,6 @@ class CalibrationStore(context: Context) {
         null
     }
 
-    fun loadPreview(): Bitmap? = if (previewFile.exists()) BitmapFactory.decodeFile(previewFile.path) else null
-
     fun save(calibration: StoredCalibration, preview: Bitmap) {
         // Erst in temporäre Datei schreiben, dann umbenennen: keine halb geschriebene Kalibrierung
         val tmp = File(dir, "calibration.json.tmp")
@@ -31,6 +28,10 @@ class CalibrationStore(context: Context) {
         if (!tmp.renameTo(jsonFile)) {
             jsonFile.delete()
             tmp.renameTo(jsonFile)
+        }
+        if (!storePreview) {
+            previewFile.delete() // Rest einer früheren Version
+            return
         }
         previewFile.outputStream().use { preview.compress(Bitmap.CompressFormat.JPEG, 85, it) }
     }

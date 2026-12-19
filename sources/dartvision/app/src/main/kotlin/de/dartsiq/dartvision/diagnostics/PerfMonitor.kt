@@ -3,7 +3,6 @@ package de.dartsiq.dartvision.diagnostics
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ApplicationInfo
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Debug
@@ -92,12 +91,11 @@ class PerfMonitor(context: Context) {
     }
 
     /** Beginnt die laufende Messung und hält fest, welcher Stand gemessen wird. */
-    fun start(window: Window, target: Session, modelName: String?) {
+    fun start(window: Window, target: Session, modelName: String?, buildName: String) {
         session = target
         val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
-        val debuggable = appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         add("info", "app_version", info.versionName.orEmpty())
-        add("info", "build", if (debuggable) "debug" else "release")
+        add("info", "build", buildName)
         add("info", "modell", modelName ?: "klassisch")
         add("info", "geraet", "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
         window.addOnFrameMetricsAvailableListener(frameListener, Handler(frameThread.looper))

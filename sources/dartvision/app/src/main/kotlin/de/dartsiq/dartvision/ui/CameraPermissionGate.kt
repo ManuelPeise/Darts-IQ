@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun CameraPermissionGate(content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val appName = remember { context.applicationInfo.loadLabel(context.packageManager).toString() }
     var granted by remember {
         mutableStateOf(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -49,14 +50,14 @@ fun CameraPermissionGate(content: @Composable () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                "DartVision braucht Zugriff auf die Kamera, um die Dartscheibe zu erfassen.",
+                "$appName braucht Zugriff auf die Kamera, um die Dartscheibe zu erfassen.",
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge,
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                "Falls die Abfrage nicht mehr erscheint: Einstellungen → Apps → DartVision → Berechtigungen.",
+                "Falls die Abfrage nicht mehr erscheint: Einstellungen → Apps → $appName → Berechtigungen.",
                 color = Color.Gray,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,

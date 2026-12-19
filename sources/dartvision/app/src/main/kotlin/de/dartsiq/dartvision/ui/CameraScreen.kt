@@ -47,6 +47,7 @@ fun CameraScreen(
     controller: CameraController,
     calibration: CalibrationController,
     throws: ThrowController,
+    versionLabel: String,
     lifecycleOwner: LifecycleOwner,
 ) {
     val state by controller.state.collectAsState()
@@ -110,7 +111,7 @@ fun CameraScreen(
         ) { Text("Spiel") }
 
         Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
-            StatusPanel(state, calibrationStatus)
+            StatusPanel(state, calibrationStatus, storesSession = controller.storesSession)
             Spacer(Modifier.height(8.dp))
             ThrowPanel(
                 throwState,
@@ -129,6 +130,8 @@ fun CameraScreen(
             onCalibrate = calibration::start,
             onAutoCapture = calibration::setAutoCapture,
             onDismissError = controller::clearError,
+            storesSession = controller.storesSession,
+            versionText = "DartMetrics-Vision $versionLabel · Modell ${throwState.modelName ?: "fehlt"}",
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
         )
 
@@ -137,7 +140,7 @@ fun CameraScreen(
 }
 
 @Composable
-private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, modifier: Modifier = Modifier) {
+private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, storesSession: Boolean, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
@@ -191,8 +194,11 @@ private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, modi
             calibration.warnings.forEach { Text("⚠ $it", color = Warning, style = MaterialTheme.typography.bodySmall) }
         }
         Text(
-            "Sitzung ${state.sessionName} · ${state.savedCount} Bilder" +
-                (state.lastSaved?.let { " · zuletzt $it" } ?: ""),
+            if (storesSession) {
+                "Sitzung ${state.sessionName} · ${state.savedCount} Bilder" + (state.lastSaved?.let { " · zuletzt $it" } ?: "")
+            } else {
+                "Fotos werden nicht gespeichert"
+            },
             color = Color.LightGray,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -209,6 +215,9 @@ private fun ControlPanel(
     onCalibrate: () -> Unit,
     onAutoCapture: (Boolean) -> Unit,
     onDismissError: () -> Unit,
+    /** Ohne Speicherung sind Einzelfoto und Serie sinnlos und entfallen. */
+    storesSession: Boolean,
+    versionText: String,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -249,15 +258,17 @@ private fun ControlPanel(
                 enabled = state.isReady,
                 label = { Text(if (state.isLocked) "Entsperren" else "Sperren") },
             )
-            Button(
-                onClick = onCapture,
-                enabled = state.isReady && !state.isCapturing && !state.isSeriesRunning,
-                shape = CircleShape,
-                modifier = Modifier.size(72.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-            ) { Text("Foto") }
-            OutlinedButton(onClick = onSeries, enabled = state.isReady) {
-                Text(if (state.isSeriesRunning) "Serie stoppen" else "Serie starten")
+            if (storesSession) {
+                Button(
+                    onClick = onCapture,
+                    enabled = state.isReady && !state.isCapturing && !state.isSeriesRunning,
+                    shape = CircleShape,
+                    modifier = Modifier.size(72.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                ) { Text("Foto") }
+                OutlinedButton(onClick = onSeries, enabled = state.isReady) {
+                    Text(if (state.isSeriesRunning) "Serie stoppen" else "Serie starten")
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -281,6 +292,7 @@ private fun ControlPanel(
             enabled = state.isReady && !state.isCapturing && !state.isSeriesRunning,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Jetzt neu kalibrieren") }
+        Text(versionText, color = Color.Gray, style = MaterialTheme.typography.labelSmall)
     }
 }
 

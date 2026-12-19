@@ -12,16 +12,31 @@ android {
         applicationId = "de.dartsiq.dartvision"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+        manifestPlaceholders["appLabel"] = "DartMetrics-Vision"
     }
 
     buildTypes {
-        // Release zum Messen der Geschwindigkeit (Debug-Builds rechnen auf Android deutlich langsamer);
-        // mit dem Debug-Schlüssel signiert, damit installRelease ohne eigenen Schlüssel geht
+        // Was ein Build kann, steht nur in config/AppConfig.kt (über BuildConfig.BUILD_TYPE).
+        // Der kurze Name der Entwickler-Builds unterscheidet sie auf dem Startbildschirm, wo lange Namen gekürzt werden.
+        debug {
+            manifestPlaceholders["appLabel"] = "Debug DM-Vision"
+        }
+        // Spielbetrieb. Noch mit dem Debug-Schlüssel signiert; vor der Weitergabe an andere eigenen Schlüssel anlegen
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("debug")
+            // Nur 64-Bit-ARM (S24); die übrigen Plattformen machten rund 168 MB der APK aus
+            ndk { abiFilters += "arm64-v8a" }
+        }
+        // Messen und Trainingsbilder sammeln: rechnet so schnell wie Release, speichert und protokolliert wie Debug.
+        // Eigene App-Kennung, daher neben Release installierbar
+        create("internal") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".internal"
+            manifestPlaceholders["appLabel"] = "Intern DM-Vision"
+            matchingFallbacks += "release"
         }
     }
 
@@ -32,6 +47,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

@@ -1,4 +1,15 @@
-# DartVision (Android)
+# DartMetrics-Vision (Android)
+
+Name der App; Package (`de.dartsiq.dartvision`), Ordner und Ablage heißen weiter DartVision.
+
+| Build | Installieren | Zweck | Fotos und Protokolle |
+|---|---|---|---|
+| `internal` | `.\gradlew.bat installInternal` | Messen, Trainingsbilder sammeln (schnell wie Release) | ja |
+| `release` | `.\gradlew.bat installRelease` | Spielbetrieb | nein |
+| `debug` | `.\gradlew.bat installDebug` | Entwickeln, deutlich langsamer | ja |
+
+`internal` hat eine eigene App-Kennung und liegt neben den anderen; `debug` und `release` ersetzen sich gegenseitig.
+Was ein Build kann, steht zentral in `config/AppConfig.kt`.
 
 Automatische Dart-Erkennung mit einer Smartphone-Kamera, klassische Bildverarbeitung, alles lokal.
 Unabhängig von der Darts-IQ-Web-Anwendung. Branch: `experimental/#02-throw-detection-android`.
@@ -61,7 +72,7 @@ python tools\reference\timing_report.py DartVision\<Sitzung>
 python tools\reference\perf_report.py DartVision\<Sitzung>
 ```
 
-Aussagekräftig ist nur ein Release-Build (`.\gradlew.bat installRelease`); Debug-Builds rechnen deutlich langsamer.
+Zum Messen den Build `internal` verwenden: Release misst nicht, Debug-Builds rechnen deutlich langsamer.
 Für einen Kaltstart die App vorher ganz schließen; die Abfrage der Kameraberechtigung verfälscht die Startzeit.
 
 ## Voraussetzungen

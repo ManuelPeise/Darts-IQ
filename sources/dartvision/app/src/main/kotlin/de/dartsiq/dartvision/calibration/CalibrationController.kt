@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.CapturedShot
+import de.dartsiq.dartvision.config.AppConfig
 import de.dartsiq.dartvision.diagnostics.CalibrationTiming
 import de.dartsiq.dartvision.geometry.Point2
 import de.dartsiq.dartvision.vision.calibration.BoardCalibration
@@ -68,12 +69,13 @@ sealed interface CalibrationStatus {
 class CalibrationController(
     context: Context,
     private val camera: CameraController,
+    private val config: AppConfig,
     /** Leistungsmessung: Dauer und Ergebnis jedes Kalibrierlaufs. */
     private val onMeasured: (CalibrationTiming, String) -> Unit = { _, _ -> },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val runner = CalibrationRunner()
-    private val store = CalibrationStore(context)
+    private val store = CalibrationStore(context, config.storeSessions)
     private val calibrationMutex = Mutex()
 
     private val _state = MutableStateFlow<CalibrationUiState>(CalibrationUiState.Idle)
@@ -358,14 +360,14 @@ class CalibrationController(
                         } else {
                             resetZoomAfterFailure()
                             _status.value = CalibrationStatus.Failed(
-                                "Kalibrierung ungenau: ${r.outcome.calibration.rejectionReason} – neuer Versuch in ${BACKOFF_MS / 1000} s",
+                                "Kalibrierung ungenau: ${r.outcome.calibration.rejectionReason} – neuer Versuch in ${config.timing.calibrationRetryMs / 1000} s",
                             )
                             phase = Phase.BACKOFF
                             backoffMs = 0
                         }
                         is Result.Error -> {
                             resetZoomAfterFailure()
-                            _status.value = CalibrationStatus.Failed("${r.message} – neuer Versuch in ${BACKOFF_MS / 1000} s")
+                            _status.value = CalibrationStatus.Failed("${r.message} – neuer Versuch in ${config.timing.calibrationRetryMs / 1000} s")
                             phase = Phase.BACKOFF
                             backoffMs = 0
                         }
@@ -375,7 +377,7 @@ class CalibrationController(
 
                 Phase.BACKOFF -> {
                     backoffMs += TICK_MS
-                    if (backoffMs >= BACKOFF_MS) phase = Phase.NEED_CALIBRATION
+                    if (backoffMs >= config.timing.calibrationRetryMs) phase = Phase.NEED_CALIBRATION
                 }
 
                 Phase.MONITORING -> {
@@ -392,7 +394,7 @@ class CalibrationController(
                         continue
                     }
                     sinceCheckMs += TICK_MS
-                    if (sinceCheckMs < CHECK_INTERVAL_MS || !cam.isStill) continue
+                    if (sinceCheckMs < config.timing.shiftCheckMs || !cam.isStill) continue
                     sinceCheckMs = 0
 
                     val reference = stored.reference
@@ -409,7 +411,7 @@ class CalibrationController(
                         shiftPx > MAX_SHIFT_PX && shiftPx < SURE_SHIFT_PX && shift.correlation >= MIN_CORRELATION_FOR_SHIFT &&
                             !camera.looksEmpty(current) && deferredMs < MAX_DEFER_MS -> {
                             movedCount = 0
-                            deferredMs += CHECK_INTERVAL_MS
+                            deferredMs += config.timing.shiftCheckMs
                             _status.value = CalibrationStatus.Uncertain(
                                 stored, "Möglicher Versatz %.0f px – Prüfung nach dem Ziehen der Darts".format(Locale.ROOT, shiftPx),
                             )
@@ -465,8 +467,6 @@ class CalibrationController(
         const val TICK_MS = 250L
         const val STILL_BEFORE_LOCK_MS = 1000L
         const val LOCK_SETTLE_MS = 700L
-        const val CHECK_INTERVAL_MS = 2000L
-        const val BACKOFF_MS = 10_000L
         const val MOVED_CONFIRMATIONS = 2
 
         /** Analyse-Frames nach der Rückkehr, bis die Kamera als laufend gilt (ca. 0,3 s). */

@@ -25,6 +25,7 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
+import de.dartsiq.dartvision.config.AppConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,8 +59,9 @@ import kotlin.coroutines.resumeWithException
 class CameraController(
     private val context: Context,
     private val settings: SettingsStore,
+    private val config: AppConfig,
 ) {
-    private val store = CaptureStore(context)
+    private val store = CaptureStore(context, config.storeSessions)
     private val gravitySensor = GravitySensor(context)
     private var sensorRotationDegrees = 90
     private val metrics = FrameMetrics()
@@ -77,6 +79,9 @@ class CameraController(
 
     /** Auto-Fotos und Kalibrierfotos (JPEG im Speicher) für die Wurferkennung. */
     val shots: SharedFlow<CapturedShot> = _shots
+
+    /** Fotos und Protokolle dieser Sitzung werden gespeichert. */
+    val storesSession: Boolean get() = store.enabled
 
     /** Schreibt bzw. ersetzt eine Textdatei im Ordner der Sitzung (z. B. throws.csv). */
     fun writeSessionText(name: String, mimeType: String, text: String) = store.replaceText(name, mimeType, text)
@@ -164,7 +169,7 @@ class CameraController(
         emptyRequested = true
         if (_state.value.isAutoCaptureOn) return
         scope.launch {
-            delay(AUTO_STILL_MS)
+            delay(config.timing.autoCaptureStillMs)
             thumbnail?.let { captureEmptyBoard(it) }
             emptyRequested = false
         }
@@ -398,8 +403,7 @@ class CameraController(
             val bytes = takeJpeg(capture)
             val up = gravitySensor.gravity?.let { GravitySensor.upInImage(it, sensorRotationDegrees) }
             withContext(Dispatchers.IO) {
-                val uri = store.create("$name.jpg", "image/jpeg")
-                store.openOutput(uri).use { it.write(bytes) }
+                store.saveImage("$name.jpg", bytes)
                 store.writeText("$name.json", "application/json", metadata(name, index, MODE_CALIBRATION, before, snapshot()).toString(2))
             }
             _state.update { it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg") }
@@ -417,7 +421,7 @@ class CameraController(
 
     /**
      * Auto-Foto: ein Foto, sobald sich das Bild gegenüber dem letzten Foto dauerhaft verändert hat
-     * (neuer Dart, Darts gezogen) und [AUTO_STILL_MS] stabil ist. Vergleich verschiebungstolerant auf der
+     * (neuer Dart, Darts gezogen) und die Ruhezeit aus der Konfiguration lang stabil ist. Vergleich verschiebungstolerant auf der
      * Vorschau des Analyse-Streams – reagiert auch auf einen einzelnen Dart, der im Bildmittel kaum Bewegung erzeugt.
      */
     fun setAutoCapture(on: Boolean) {
@@ -474,7 +478,7 @@ class CameraController(
                         handPreviews = 0
                     }
                 }
-                if (stableMs < AUTO_STILL_MS) continue
+                if (stableMs < config.timing.autoCaptureStillMs) continue
                 if (emptyRequested) {
                     captureEmptyBoard(current)
                     stableMs = 0
@@ -510,7 +514,7 @@ class CameraController(
                 if (captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime(), trigger = current)) {
                     lastCaptured = current
                     val shot = "img_%04d.jpg".format(_state.value.savedCount)
-                    scope.launch { recordStability(shot, current, stableMs) }
+                    if (storesSession) scope.launch { recordStability(shot, current, stableMs) }
                     if (empty) {
                         beeper.double()
                         emptyReference = current
@@ -549,7 +553,7 @@ class CameraController(
             de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(atTrigger, next)
         }
         val text = synchronized(stabilityRows) {
-            stabilityRows += listOf(shot, AUTO_STILL_MS, THUMBNAIL_EVERY_FRAMES, stableMs, changed,
+            stabilityRows += listOf(shot, config.timing.autoCaptureStillMs, THUMBNAIL_EVERY_FRAMES, stableMs, changed,
                 if (changed <= AUTO_STABLE_MAX_CHANGED) "ruhig" else "VERAENDERT").joinToString(";")
             "# Nachkontrolle Auto-Foto: Vorschau bei Auslösung gegen die erste Vorschau nach der Aufnahme " +
                 "(changed_px > $AUTO_STABLE_MAX_CHANGED = Bild hat sich noch bewegt)\r\n" +
@@ -586,8 +590,7 @@ class CameraController(
             val bytes = takeJpeg(capture)
             val jpegAt = System.nanoTime()
             withContext(Dispatchers.IO) {
-                val uri = store.create("$name.jpg", "image/jpeg")
-                store.openOutput(uri).use { it.write(bytes) }
+                store.saveImage("$name.jpg", bytes)
             }
             val meta = metadata(name, index, mode, before, snapshot()).apply { extra.forEach { (k, v) -> put(k, v) } }
             withContext(Dispatchers.IO) { store.writeText("$name.json", "application/json", meta.toString(2)) }
@@ -723,11 +726,6 @@ class CameraController(
         /** Gewicht eines Frames im gleitenden Mittel der Bewegung (bei 30 Bildern/s rund 1 s). */
         const val MOTION_AVERAGE_WEIGHT = 0.03f
 
-        /**
-         * Ruhezeit vor dem Auto-Foto. 18.12.: 1200 → 600 ms; dafür Vorschau doppelt so oft (alle 5 statt 10 Frames),
-         * damit in der kürzeren Zeit gleich viele Vergleiche stattfinden. Nachkontrolle in stability.csv.
-         */
-        const val AUTO_STILL_MS = 600L
 
         /** Zwei aufeinanderfolgende Vorschauen gelten als stabil, wenn höchstens so viele Pixel abweichen. */
         const val AUTO_STABLE_MAX_CHANGED = 5
