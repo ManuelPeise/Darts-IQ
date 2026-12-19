@@ -104,6 +104,8 @@ class CameraController(
 
     /** [confirmed]: in dieser Sitzung als leer bestätigt (nicht nur aus einer gespeicherten Kalibrierung). */
     fun setEmptyReference(reference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail?, confirmed: Boolean = false) {
+        // War das letzte Foto die leere Scheibe, gilt auch dafür der neue Stand
+        if (lastCaptured === emptyReference) lastCaptured = reference
         emptyReference = reference
         if (confirmed && reference != null) sessionHasEmpty = true
         if (awaitingFreshBoard && reference != null) {
@@ -483,14 +485,20 @@ class CameraController(
                 val changedSinceLast = withContext(Dispatchers.Default) {
                     de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(reference, current)
                 }
-                if (changedSinceLast <= de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.MAX_CHANGED_PIXELS) continue
+                // Früh auslösen (dunkle Darts auf dunklen Feldern verändern wenig); ob es ein Wurf ist, entscheidet das Foto
+                if (changedSinceLast <= de.dartsiq.dartvision.vision.monitor.PhotoCheck.UNCHANGED_MAX) {
+                    // Hand an der schon leeren Scheibe: nichts zu ziehen, es geht normal weiter
+                    if (reference === emptyReference) setPulling(false)
+                    continue
+                }
 
                 // Leere Scheibe? Vergleich mit dem letzten Leerbild (verschiebungstolerant)
                 val emptyRef = emptyReference
                 val changedVsEmpty = emptyRef?.let {
                     withContext(Dispatchers.Default) { de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(it, current) }
                 }
-                val empty = changedVsEmpty != null &&
+                // War die Scheibe schon leer, ist jede Veränderung ein möglicher Dart – nie wieder „leer“
+                val empty = changedVsEmpty != null && reference !== emptyRef &&
                     changedVsEmpty <= de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.MAX_CHANGED_PIXELS
                 val extra = buildMap<String, Any> {
                     put("boardEmpty", empty)

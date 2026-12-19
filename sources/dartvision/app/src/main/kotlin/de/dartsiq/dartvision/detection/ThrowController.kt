@@ -218,6 +218,11 @@ class ThrowController(
                 startRound(s, "Leere Scheibe – neue Runde", shot)
                 "leer_angefordert"
             }
+            content == PhotoContent.EMPTY && !shot.duringPull && shot.boardEmpty != true && _state.value.round.isEmpty() -> {
+                // Scheibe war und ist leer (nur Licht oder kleiner Versatz): neue Vergleichsvorschau, sonst nichts
+                camera.setEmptyReference(shot.preview ?: camera.latestThumbnail(), confirmed = true)
+                "unveraendert"
+            }
             content == PhotoContent.EMPTY -> {
                 if (shot.boardEmpty != true) camera.acceptEmpty(shot.preview)
                 startRound(s, "Leere Scheibe – neue Runde", shot)
@@ -241,6 +246,7 @@ class ThrowController(
                 _state.update { it.copy(info = "Darts werden gezogen – warte auf leere Scheibe") }
                 "hand"
             }
+            content == PhotoContent.UNCHANGED -> "unveraendert"
             else -> {
                 evaluate(s)
                 "wurf"

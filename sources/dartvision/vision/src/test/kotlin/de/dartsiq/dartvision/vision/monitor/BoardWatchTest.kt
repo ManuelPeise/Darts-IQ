@@ -23,7 +23,8 @@ class BoardWatchTest {
     fun `Hand und Darts werden unterschieden`() {
         assertEquals(PhotoContent.HAND, PhotoCheck.classify(873, 900))
         assertEquals(PhotoContent.DARTS, PhotoCheck.classify(635, 911))
-        assertEquals(PhotoContent.DARTS, PhotoCheck.classify(22, 22))
+        assertEquals(PhotoContent.DARTS, PhotoCheck.classify(11, 11))
+        assertEquals(PhotoContent.UNCHANGED, PhotoCheck.classify(3, 120))
         assertEquals(PhotoContent.DARTS, PhotoCheck.classify(null, null))
     }
 

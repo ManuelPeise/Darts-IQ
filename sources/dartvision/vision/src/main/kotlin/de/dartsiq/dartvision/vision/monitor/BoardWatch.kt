@@ -1,7 +1,7 @@
 package de.dartsiq.dartvision.vision.monitor
 
 /** Was das fertige Foto zeigt (Vorschau des Fotos gegen das vorige Foto und das Leerbild der Runde). */
-enum class PhotoContent { EMPTY, HAND, DARTS }
+enum class PhotoContent { EMPTY, HAND, UNCHANGED, DARTS }
 
 /**
  * Prüft das Foto selbst statt der Vorschau bei der Auslösung: Die Aufnahme dauert rund 1,5 s, in dieser Zeit
@@ -11,13 +11,17 @@ object PhotoCheck {
     /** Veränderte Pixel gegen das vorige Foto: Hände 873–3445 (4 Fotos), neue Darts höchstens 635. */
     const val HAND_MIN_CHANGED = 750
 
-    /** Veränderte Pixel gegen das Leerbild: leere Scheibe meist 0–9, steckende Darts über 20. */
-    const val EMPTY_MAX_CHANGED = 10
+    /**
+     * Bis hierher gilt ein Bild als unverändert (Vorschau und Foto). Unauffälligster bestätigter Dart im Foto: 11
+     * (dunkler Dart auf dunklem Feld, Scheibe klein im Bild); ruhige Vorschau gegen Vorschau: 0–4.
+     */
+    const val UNCHANGED_MAX = 8
 
     fun classify(changedVsPrevious: Int?, changedVsEmpty: Int?): PhotoContent {
         // Leer zuerst: Werden drei Darts auf einmal gezogen, ändert sich ebenfalls viel
-        if (changedVsEmpty != null && changedVsEmpty <= EMPTY_MAX_CHANGED) return PhotoContent.EMPTY
+        if (changedVsEmpty != null && changedVsEmpty <= UNCHANGED_MAX) return PhotoContent.EMPTY
         if (changedVsPrevious != null && changedVsPrevious > HAND_MIN_CHANGED) return PhotoContent.HAND
+        if (changedVsPrevious != null && changedVsPrevious <= UNCHANGED_MAX) return PhotoContent.UNCHANGED
         return PhotoContent.DARTS
     }
 }
