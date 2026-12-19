@@ -9,6 +9,8 @@ data class CameraState(
     val isLocked: Boolean = false,
     val brightness: Float = 0f,
     val motion: Float = 0f,
+    /** Gleitender Mittelwert der Bewegung über etwa 1 s, für die Anzeige (Einzelwerte schwanken durch Rauschen). */
+    val motionAverage: Float = 0f,
     val exposureTimeNs: Long? = null,
     val iso: Int? = null,
     /** Fokusdistanz in Dioptrien (1 / Meter), 0 = unendlich. */
@@ -25,7 +27,7 @@ data class CameraState(
     val error: String? = null,
 ) {
     /** Wirklich ruhig (wie vor der Kalibrierung verlangt). */
-    val isSettled: Boolean get() = motion <= de.dartsiq.dartvision.vision.monitor.SettleDetector.MAX_MEAN_MOTION
+    val isSettled: Boolean get() = isStill && motionAverage <= de.dartsiq.dartvision.vision.monitor.SettleDetector.MAX_MEAN_MOTION
 
     /** Grobe Schwelle für ein ruhiges Bild; wird in Phase 3 anhand von Testdaten festgelegt. */
     val isStill: Boolean get() = motion < STILL_THRESHOLD

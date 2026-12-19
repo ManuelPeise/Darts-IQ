@@ -309,6 +309,8 @@ class CameraController(
                 it.copy(
                     brightness = result.brightness,
                     motion = result.motion,
+                    motionAverage = if (it.motionAverage == 0f) result.motion
+                    else it.motionAverage + (result.motion - it.motionAverage) * MOTION_AVERAGE_WEIGHT,
                     exposureTimeNs = capture?.get(CaptureResult.SENSOR_EXPOSURE_TIME),
                     iso = capture?.get(CaptureResult.SENSOR_SENSITIVITY),
                     focusDistanceDiopter = capture?.get(CaptureResult.LENS_FOCUS_DISTANCE),
@@ -709,6 +711,10 @@ class CameraController(
         const val MODE_CALIBRATION = "calibration"
         const val MODE_AUTO = "auto"
         const val AUTO_TICK_MS = 100L
+
+        /** Gewicht eines Frames im gleitenden Mittel der Bewegung (bei 30 Bildern/s rund 1 s). */
+        const val MOTION_AVERAGE_WEIGHT = 0.03f
+
         /**
          * Ruhezeit vor dem Auto-Foto. 18.12.: 1200 → 600 ms; dafür Vorschau doppelt so oft (alle 5 statt 10 Frames),
          * damit in der kürzeren Zeit gleich viele Vergleiche stattfinden. Nachkontrolle in stability.csv.

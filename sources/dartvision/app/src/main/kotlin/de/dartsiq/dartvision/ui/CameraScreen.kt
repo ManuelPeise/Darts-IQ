@@ -166,7 +166,7 @@ private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, modi
         Text(
             "Bewegung %.2f · Helligkeit %.0f · %s · ISO %s · Fokus %s".format(
                 Locale.ROOT,
-                state.motion,
+                state.motionAverage,
                 state.brightness,
                 formatExposure(state.exposureTimeNs),
                 state.iso?.toString() ?: "–",
