@@ -87,6 +87,9 @@ fun CameraScreen(
                 state = throwState,
                 profile = stored?.profile,
                 statusText = when {
+                    calibrationStatus is CalibrationStatus.Waiting -> (calibrationStatus as CalibrationStatus.Waiting).message
+                    calibrationStatus is CalibrationStatus.Calibrating -> (calibrationStatus as CalibrationStatus.Calibrating).message
+                    calibrationStatus is CalibrationStatus.Failed -> (calibrationStatus as CalibrationStatus.Failed).message
                     stored == null -> "Keine Kalibrierung – bitte einrichten"
                     !state.isAutoCaptureOn -> "Auto-Foto aus – bitte einrichten"
                     calibrationStatus is CalibrationStatus.Uncertain -> "Kamera evtl. verschoben – Kalibrierung prüfen"

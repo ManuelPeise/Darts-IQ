@@ -89,6 +89,27 @@ class CalibrationController(
         activeWarnings = stored?.let { BoardVisibility.assess(it.toBoardCalibration()).warnings } ?: emptyList()
     }
 
+    /** App im Hintergrund: Kamera steht, der Automatikablauf ruht. */
+    private var paused = false
+
+    /** Nach der Rückkehr: Stand des Frame-Zählers, ab dem die Kamera wieder liefert; sonst null. */
+    private var resumeAtFrames: Int? = null
+
+    /** Während der Unterbrechung kann sich alles geändert haben (Belichtung, Kamera, Darts). */
+    fun onEnterBackground() {
+        paused = true
+        camera.expectFreshBoard()
+    }
+
+    /** Zurück im Vordergrund: neu sperren und kalibrieren, das Kalibrierfoto liefert auch das neue Leerbild. */
+    fun onReturn() {
+        if (!paused) return
+        paused = false
+        camera.expectFreshBoard()
+        resumeAtFrames = camera.analysedFrames + RESUME_FRAMES
+        _status.value = CalibrationStatus.Waiting(RESUME_MESSAGE)
+    }
+
     private enum class Phase { NEED_CALIBRATION, MONITORING, BACKOFF }
 
     init {
@@ -200,9 +221,24 @@ class CalibrationController(
         var sinceCheckMs = 0L
         var movedCount = 0
         var backoffMs = 0L
+        var waitMessage = "Warte auf ruhiges Bild für die Kalibrierung …"
 
         while (scope.isActive) {
             delay(TICK_MS)
+            if (paused) continue
+            val resumeAt = resumeAtFrames
+            if (resumeAt != null) {
+                // Erst wenn die Kamera wieder Bilder liefert, greift das Entsperren sicher
+                if (camera.analysedFrames < resumeAt) continue
+                resumeAtFrames = null
+                camera.setLocked(false)
+                phase = Phase.NEED_CALIBRATION
+                stillMs = 0
+                movedCount = 0
+                deferredMs = 0
+                waitMessage = RESUME_MESSAGE
+                continue
+            }
             val cam = camera.state.value
             if (!cam.isReady || _state.value is CalibrationUiState.Running || cam.isSeriesRunning) continue
             stillMs = if (cam.isStill) stillMs + TICK_MS else 0L
@@ -214,7 +250,7 @@ class CalibrationController(
                         camera.setLocked(false)
                     }
                     if (stillMs < STILL_BEFORE_CALIBRATION_MS) {
-                        _status.value = CalibrationStatus.Waiting("Warte auf ruhiges Bild für die Kalibrierung …")
+                        _status.value = CalibrationStatus.Waiting(waitMessage)
                         continue
                     }
                     _status.value = CalibrationStatus.Calibrating("Kalibriere …")
@@ -222,9 +258,17 @@ class CalibrationController(
                         camera.setLocked(true)
                         delay(LOCK_SETTLE_MS)
                     }
-                    when (val r = calibrate()) {
+                    val r = calibrate()
+                    // Während der Kalibrierung unterbrochen: Ergebnis gilt nicht mehr
+                    if (paused || resumeAtFrames != null) {
+                        camera.expectFreshBoard()
+                        _status.value = CalibrationStatus.Waiting(RESUME_MESSAGE)
+                        continue
+                    }
+                    when (r) {
                         is Result.Ok -> if (r.saved) {
                             failuresInRow = 0
+                            waitMessage = "Warte auf ruhiges Bild für die Kalibrierung …"
                             phase = Phase.MONITORING
                             movedCount = 0
                             sinceCheckMs = 0
@@ -245,9 +289,7 @@ class CalibrationController(
                         } else {
                             resetZoomAfterFailure()
                             _status.value = CalibrationStatus.Failed(
-                                "Kalibrierung ungenau (Ringe %.2f mm) – neuer Versuch in %d s".format(
-                                    Locale.ROOT, r.outcome.calibration.rings.rmsMm, BACKOFF_MS / 1000,
-                                ),
+                                "Kalibrierung ungenau: ${r.outcome.calibration.rejectionReason} – neuer Versuch in ${BACKOFF_MS / 1000} s",
                             )
                             phase = Phase.BACKOFF
                             backoffMs = 0
@@ -358,6 +400,10 @@ class CalibrationController(
         const val CHECK_INTERVAL_MS = 2000L
         const val BACKOFF_MS = 10_000L
         const val MOVED_CONFIRMATIONS = 2
+
+        /** Analyse-Frames nach der Rückkehr, bis die Kamera als laufend gilt (ca. 0,3 s). */
+        const val RESUME_FRAMES = 10
+        const val RESUME_MESSAGE = "App war unterbrochen – bitte Scheibe leeren, es wird neu kalibriert"
 
         /** ca. 1 mm auf der Scheibe bei ~3,4 px/mm; vorläufige Grenze. */
         const val MAX_SHIFT_PX = 3.0

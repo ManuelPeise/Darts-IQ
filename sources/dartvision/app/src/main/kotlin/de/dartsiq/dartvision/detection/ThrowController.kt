@@ -142,32 +142,17 @@ class ThrowController(
         }
     }
 
-    /** Neue Runde angefordert, aber das letzte Foto zeigt noch Darts: das nächste Auto-Foto wird Leerbild. */
-    private var pendingEmpty = false
-
     /**
-     * „Neue Runde“ im Spielscreen (Rückfallebene, wenn das Ziehen nicht als leere Scheibe erkannt wurde).
-     * War das letzte Foto kein Wurf (Entnahme, kein neuer Dart), zeigt es die gezogene Scheibe und wird Leerbild.
-     * War es ein Wurf, ist das Ziehen noch nicht fotografiert: dann wird das nächste Auto-Foto Leerbild.
-     * Würfe werden dabei nie als „kein Dart“ markiert.
+     * „Scheibe leer“ im Spielscreen (Rückfallebene, wenn das Ziehen nicht erkannt wurde): beginnt eine neue Runde und
+     * fotografiert die Scheibe sofort neu. Erst nach dem Ziehen antippen. Früher wurde das nächste Auto-Foto zum
+     * Leerbild – das war oft schon der erste Dart der neuen Runde, der dadurch verloren ging (19.12.2026).
      */
     fun newRound() {
         scope.launch {
             mutex.withLock {
-                val last = previous
-                val entry = last?.let { l -> all.lastOrNull { it.image == l.name } }
-                val lastIsThrow = entry != null && entry.result != null && !entry.isRemoval && entry.confirmed != FieldLabels.NO_DART
-                if (last != null && !lastIsThrow) {
-                    empty = last
-                    pendingEmpty = false
-                    frames.clear()
-                    camera.latestThumbnail()?.let { camera.setEmptyReference(it, confirmed = true) }
-                    _state.update { it.copy(round = emptyList(), hasEmpty = true, info = "Neue Runde – ${last.name} ist Leerbild") }
-                } else {
-                    pendingEmpty = true
-                    _state.update { it.copy(round = emptyList(), info = "Neue Runde – nächstes Foto wird Leerbild (Darts ziehen)") }
-                }
-                android.util.Log.i("DartVision", "Neue Runde von Hand (letztes Foto ${last?.name}, Wurf: $lastIsThrow)")
+                _state.update { it.copy(round = emptyList(), info = "Leere Scheibe wird fotografiert – bitte noch nicht werfen") }
+                camera.requestEmptyBoard()
+                android.util.Log.i("DartVision", "Neue Runde von Hand (letztes Foto ${previous?.name})")
             }
         }
     }
@@ -188,14 +173,9 @@ class ThrowController(
     private suspend fun handle(shot: CapturedShot) = mutex.withLock {
         val s = Shot(shot.name, shot.jpeg, shot.timing)
         when {
-            pendingEmpty && !shot.isCalibration -> {
-                // Neue Runde von Hand: dieses Foto zeigt die gezogene Scheibe
-                pendingEmpty = false
-                empty = s
+            !shot.isCalibration && shot.boardEmpty != true && camera.emptyRequested -> {
+                // Foto lief noch, als „Scheibe leer“ gemeldet wurde: kein Wurf, das Leerbild folgt
                 previous = s
-                frames.clear()
-                camera.latestThumbnail()?.let { camera.setEmptyReference(it, confirmed = true) }
-                _state.update { it.copy(round = emptyList(), hasEmpty = true, info = "${s.name} als Leerbild übernommen – neue Runde") }
             }
             shot.isCalibration && shot.boardEmpty != true -> {
                 // Neu kalibriert, aber Darts in der Scheibe: Runde läuft weiter, Leerbild bleibt

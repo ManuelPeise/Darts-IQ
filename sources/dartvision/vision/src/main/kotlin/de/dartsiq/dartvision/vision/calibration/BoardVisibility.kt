@@ -75,7 +75,7 @@ object BoardVisibility {
             }
             if (aspect < MIN_ASPECT) add("Blickwinkel zu flach – Kamera weiter vor die Scheibe stellen")
             if (ringCoverage < MIN_COVERAGE || wireCoverage < MIN_COVERAGE) {
-                add("Scheibe schlecht sichtbar (verdeckt, Schatten oder Gegenlicht) – Sicht und Licht prüfen")
+                add("Scheibe nur teilweise erkannt (zu wenige Punkte an Ringen oder Drähten) – verdeckt sie etwas? Sonst Kamera leicht versetzen")
             }
         }
         return VisibilityReport(minScale, maxScale, aspect, fullyInImage, ringCoverage, wireCoverage, warnings)

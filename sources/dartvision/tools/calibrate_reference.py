@@ -255,7 +255,24 @@ def up_from_metadata(path):
             return up
     return None
 
+# mm: Suchbereich der Ringe im ersten Durchlauf, nacheinander bis zur gültigen Kalibrierung (wie BoardCalibrator.kt)
+FIRST_SEARCH = (6.0, 10.0, 14.0)
+
+def acceptable(res):
+    """Wie BoardCalibration.isAcceptable in der App."""
+    return (res['color_agreement'] >= 18 and res['up_alignment'] > 0.5 and res['rings']['n'] >= 300
+            and res['rings']['rms'] <= 0.6 and res['wires']['n'] >= 200 and res['wires']['rms'] <= 0.8)
+
 def calibrate(path, up='top'):
+    first = None
+    for search in FIRST_SEARCH:
+        out = calibrate_once(path, up, search)
+        if acceptable(out[-1]):
+            return out
+        first = first or out
+    return first
+
+def calibrate_once(path, up, first_search):
     up = up_from_metadata(path) or up
     # Rohbild in Sensor-Ausrichtung (wie ImageCapture es liefert); 'up' = Bildrichtung, in der die 20 liegt
     img = cv2.imread(path, cv2.IMREAD_IGNORE_ORIENTATION | cv2.IMREAD_COLOR)
@@ -268,7 +285,7 @@ def calibrate(path, up='top'):
     # Scheibenprofil: Double-Bandmitte (166 mm) ist der Maßstab, die Triple-Bandmitte wird gemessen
     centers = None
     for it in range(5):
-        obs = ring_observations(G, band_f, search=6.0 if it == 0 else 3.0, centers=centers)
+        obs = ring_observations(G, band_f, search=first_search if it == 0 else 3.0, centers=centers)
         if it > 0:
             obs += wire_observations(G, gray_f, search_deg=4.0 if it == 1 else 1.5)
         G, kinds, r = fit(G, obs, bull_img)

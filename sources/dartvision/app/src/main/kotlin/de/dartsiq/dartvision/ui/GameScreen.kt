@@ -146,7 +146,7 @@ fun GameScreen(
     statusText: String,
     statusOk: Boolean,
     onSetup: () -> Unit,
-    /** Neue Runde von Hand (Rückfallebene, wenn das Ziehen nicht erkannt wurde). */
+    /** „Scheibe leer“: neue Runde von Hand nach dem Ziehen (Rückfallebene, wenn es nicht erkannt wurde). */
     onNewRound: () -> Unit,
     /** Bestätigen bzw. korrigieren: Bild, Feld, korrigierte Lage (null = Lage der Erkennung). */
     onConfirm: (image: String, label: String, boardMm: Point2?) -> Unit,
@@ -175,7 +175,7 @@ fun GameScreen(
             Box(Modifier.size(10.dp).clip(CircleShape).background(if (statusOk) Accent else Warning))
             Spacer(Modifier.width(8.dp))
             Text(statusText, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = onNewRound) { Text("Neue Runde") }
+            OutlinedButton(onClick = onNewRound) { Text("Scheibe leer") }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = onSetup) { Text("Einrichten") }
         }

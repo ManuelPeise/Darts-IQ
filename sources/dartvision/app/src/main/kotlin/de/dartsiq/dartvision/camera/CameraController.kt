@@ -106,6 +106,63 @@ class CameraController(
     fun setEmptyReference(reference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail?, confirmed: Boolean = false) {
         emptyReference = reference
         if (confirmed && reference != null) sessionHasEmpty = true
+        if (awaitingFreshBoard && reference != null) {
+            lastCaptured = reference
+            awaitingFreshBoard = false
+        }
+    }
+
+    /** Vorschau zum letzten Auto-Foto; Änderungen dagegen lösen das nächste aus. */
+    @Volatile
+    private var lastCaptured: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
+
+    /** Leerbild ist veraltet: keine Auto-Fotos, bis eine neue Kalibrierung die leere Scheibe liefert. */
+    @Volatile
+    private var awaitingFreshBoard = false
+
+    /**
+     * Nach einer Unterbrechung (App im Hintergrund) gelten Belichtung und Leerbild nicht mehr. Auto-Fotos ruhen,
+     * bis die nächste gelungene Kalibrierung über [setEmptyReference] ein neues Leerbild setzt.
+     */
+    fun expectFreshBoard() {
+        awaitingFreshBoard = true
+        emptyRequested = false
+        emptyReference = null
+        sessionHasEmpty = false
+        lastCaptured = null
+    }
+
+    /** Der Spieler hat gemeldet, dass die Scheibe leer ist; das nächste ruhige Bild wird das Leerbild. */
+    @Volatile
+    var emptyRequested = false
+        private set
+
+    /**
+     * Fotografiert die leere Scheibe, sobald das Bild ruhig ist (das Antippen bewegt die Kamera kurz).
+     * Schlägt das Foto fehl, versucht es das Auto-Foto weiter.
+     */
+    fun requestEmptyBoard() {
+        if (awaitingFreshBoard) return // Kalibrierung liefert das Leerbild ohnehin neu
+        emptyRequested = true
+        if (_state.value.isAutoCaptureOn) return
+        scope.launch {
+            delay(AUTO_STILL_MS)
+            thumbnail?.let { captureEmptyBoard(it) }
+            emptyRequested = false
+        }
+    }
+
+    private suspend fun captureEmptyBoard(current: de.dartsiq.dartvision.vision.monitor.LumaThumbnail): Boolean {
+        val extra = mapOf<String, Any>("boardEmpty" to true, "emptyRequested" to true)
+        if (!captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime())) return false
+        // Während der Aufnahme unterbrochen: Das Bild ist schon wieder veraltet
+        if (awaitingFreshBoard) return false
+        lastCaptured = current
+        emptyReference = current
+        sessionHasEmpty = true
+        emptyRequested = false
+        beeper.double()
+        return true
     }
 
     /** In dieser Sitzung wurde schon eine leere Scheibe fotografiert (Auto-Foto oder Kalibrierung). */
@@ -346,9 +403,11 @@ class CameraController(
         _state.update { it.copy(isAutoCaptureOn = on) }
         autoJob?.cancel()
         autoJob = null
+        emptyRequested = false
         if (!on) return
         autoJob = scope.launch {
-            var lastCaptured = emptyReference ?: thumbnail
+            lastCaptured = emptyReference ?: thumbnail
+            var requestSeen = false
             var previous: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
             var stableMs = 0L
             while (true) {
@@ -356,6 +415,17 @@ class CameraController(
                 val s = _state.value
                 val current = thumbnail ?: continue
                 if (!s.isReady || s.isSeriesRunning || s.isCapturing) continue
+                if (awaitingFreshBoard) {
+                    previous = null
+                    stableMs = 0
+                    continue
+                }
+                if (emptyRequested != requestSeen) {
+                    // Ruhe ab dem Antippen neu messen
+                    requestSeen = emptyRequested
+                    previous = null
+                    stableMs = 0
+                }
                 if (lastCaptured == null) {
                     lastCaptured = current
                     continue
@@ -372,6 +442,11 @@ class CameraController(
                     stableMs = if (moving || !s.isStill) 0L else stableMs + AUTO_TICK_MS
                 }
                 if (stableMs < AUTO_STILL_MS) continue
+                if (emptyRequested) {
+                    captureEmptyBoard(current)
+                    stableMs = 0
+                    continue
+                }
 
                 val reference = lastCaptured ?: continue
                 val changedSinceLast = withContext(Dispatchers.Default) {

@@ -21,6 +21,8 @@ def read(path):
     if not os.path.exists(path):
         return []
     lines = open(path, encoding='utf-8-sig').read().splitlines()
+    if len(lines) < 2:
+        return []  # leer: App wurde beim Schreiben beendet
     head = lines[1].lstrip('# ').split(';')
     return [dict(zip(head, l.split(';'))) for l in lines[2:] if l.strip()]
 
@@ -45,7 +47,7 @@ def report(session):
     samples = read(os.path.join(session, 'perf_samples.csv'))
     out = [f'=== {os.path.basename(os.path.normpath(session))} ===']
     if not events:
-        return out + ['Keine Leistungsmessung vorhanden (perf_events.csv fehlt).', '']
+        return out + ['Keine Leistungsmessung vorhanden (perf_events.csv fehlt oder ist leer).', '']
     for e in events:
         if e['kategorie'] == 'info':
             out.append(f'{e["name"]:12s} {e["wert"]}')

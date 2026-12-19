@@ -72,6 +72,6 @@ class BoardVisibilityTest {
     @Test
     fun occludedBoardWarns() {
         val r = BoardVisibility.assess(calibration(rings = 300, wires = 150))
-        assertTrue(r.warnings.any { it.contains("schlecht sichtbar") })
+        assertTrue(r.warnings.any { it.contains("nur teilweise erkannt") })
     }
 }

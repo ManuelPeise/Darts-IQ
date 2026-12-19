@@ -31,6 +31,17 @@ data class BoardCalibration(
     val isAcceptable: Boolean
         get() = colorAgreement >= 18 && upAlignment > 0.5 && rings.count >= 300 && rings.rmsMm <= 0.6 &&
             wires.count >= 200 && wires.rmsMm <= 0.8
+
+    /** Grund, warum [isAcceptable] nicht erfüllt ist (für die Anzeige), sonst null. */
+    val rejectionReason: String?
+        get() = when {
+            isAcceptable -> null
+            colorAgreement < 18 || upAlignment <= 0.5 -> "Lage der Felder nicht eindeutig"
+            rings.count < 300 -> "zu wenige Punkte an den Ringen gefunden"
+            rings.rmsMm > 0.6 -> "Ringe passen nicht genau"
+            wires.count < 200 -> "zu wenige Punkte an den Drähten gefunden"
+            else -> "Drähte passen nicht genau"
+        }
 }
 
 class CalibrationException(message: String) : Exception(message)
@@ -44,7 +55,33 @@ class BoardCalibrator(
     private val fit: BoardCalibrationFit = BoardCalibrationFit(huberDeltaMm = 1.0),
 ) {
 
+    /**
+     * Die Grobsuche kennt keine Perspektive, ihr Startwert kann am Double-Ring über 15 mm danebenliegen. Reicht der
+     * erste Suchbereich nicht, bleibt die Anpassung in einer falschen Lösung hängen; dann wird mit größerem Bereich
+     * wiederholt. Der kleine Bereich bleibt die erste Wahl, damit gelungene Kalibrierungen unverändert bleiben
+     * (Vergleich 19.12.2026 an 77 Kalibrierfotos).
+     */
     fun calibrate(image: BoardImage, coarse: CoarseBoardEstimate, upInImage: Point2): BoardCalibration {
+        var first: BoardCalibration? = null
+        var error: CalibrationException? = null
+        for (searchMm in FIRST_SEARCH_MM) {
+            try {
+                val c = calibrate(image, coarse, upInImage, searchMm)
+                if (c.isAcceptable) return c
+                if (first == null) first = c
+            } catch (e: CalibrationException) {
+                if (error == null) error = e
+            }
+        }
+        return first ?: throw error!!
+    }
+
+    private fun calibrate(
+        image: BoardImage,
+        coarse: CoarseBoardEstimate,
+        upInImage: Point2,
+        firstSearchMm: Double,
+    ): BoardCalibration {
         val sampler = EdgeSampler(image)
         val nominal = BoardProfile.NOMINAL
         var g = coarse.initialBoardFromImage()
@@ -56,7 +93,7 @@ class BoardCalibrator(
         var residuals = DoubleArray(0)
 
         for (it in 0 until 5) {
-            rings = sampler.ringSamples(g, tripleCenter, doubleCenter, searchMm = if (it == 0) 6.0 else 3.0)
+            rings = sampler.ringSamples(g, tripleCenter, doubleCenter, searchMm = if (it == 0) firstSearchMm else 3.0)
             wires = if (it > 0) sampler.wireSamples(g, if (it == 1) 4.0 else 1.5) else emptyList()
             if (rings.size < 50) throw CalibrationException("Zu wenige Ringkanten gefunden (${rings.size})")
 
@@ -141,5 +178,10 @@ class BoardCalibrator(
         val s = values.sorted()
         val n = s.size
         return if (n % 2 == 1) s[n / 2] else 0.5 * (s[n / 2 - 1] + s[n / 2])
+    }
+
+    private companion object {
+        /** mm: Suchbereich der Ringe im ersten Durchlauf, nacheinander bis zur gültigen Kalibrierung. */
+        val FIRST_SEARCH_MM = doubleArrayOf(6.0, 10.0, 14.0)
     }
 }

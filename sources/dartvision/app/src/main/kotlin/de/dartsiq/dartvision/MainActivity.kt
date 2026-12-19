@@ -90,9 +90,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         perf.setForeground(true)
+        calibration.onReturn()
     }
 
     override fun onStop() {
+        calibration.onEnterBackground()
         perf.setForeground(false)
         super.onStop()
     }

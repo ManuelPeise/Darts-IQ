@@ -57,6 +57,9 @@ fun CalibrationResultDialog(state: CalibrationUiState, onDismiss: () -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(8.dp))
+                        c.rejectionReason?.let {
+                            Text("Grund: $it", color = Warning, style = MaterialTheme.typography.bodyMedium)
+                        }
                         state.visibility.warnings.forEach {
                             Text("⚠ $it", color = Warning, style = MaterialTheme.typography.bodyMedium)
                         }
