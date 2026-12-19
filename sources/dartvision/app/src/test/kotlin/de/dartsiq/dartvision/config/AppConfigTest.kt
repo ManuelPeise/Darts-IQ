@@ -13,6 +13,8 @@ class AppConfigTest {
         val c = AppConfig.forBuild("release", "0.2.0")
         assertFalse(c.storeSessions)
         assertFalse(c.measurePerformance)
+        assertTrue(c.autoStartGame)
+        assertFalse(c.developerTools)
         assertEquals("0.2.0", c.versionLabel)
     }
 
@@ -22,6 +24,8 @@ class AppConfigTest {
             val c = AppConfig.forBuild(build, "0.2.0")
             assertTrue(c.storeSessions)
             assertTrue(c.measurePerformance)
+            assertFalse(c.autoStartGame)
+            assertTrue(c.developerTools)
             assertEquals("0.2.0 ($build)", c.versionLabel)
         }
     }

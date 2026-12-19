@@ -8,6 +8,10 @@ data class AppConfig(
     /** Build-Typ und Version, nur für Anzeige und Protokoll. */
     val buildName: String,
     val versionName: String,
+    /** Nach gültiger Kalibrierung ohne Antippen ins Spiel. */
+    val autoStartGame: Boolean,
+    /** Einrichten-Bildschirm mit Messwerten und Steuerung der Kamera. */
+    val developerTools: Boolean,
     /** Fotos, Metadaten und Protokolle je Sitzung unter Documents/DartVision speichern (Trainingsdaten). */
     val storeSessions: Boolean,
     /** CPU, Speicher, Temperatur und UI-Reaktion laufend messen; die Werte landen in der Sitzung. */
@@ -32,6 +36,8 @@ data class AppConfig(
             return AppConfig(
                 buildName = buildType,
                 versionName = versionName,
+                autoStartGame = !developer,
+                developerTools = developer,
                 storeSessions = developer,
                 measurePerformance = developer,
             )

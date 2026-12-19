@@ -12,6 +12,7 @@ import de.dartsiq.dartvision.camera.SettingsStore
 import de.dartsiq.dartvision.config.AppConfig
 import de.dartsiq.dartvision.detection.ThrowController
 import de.dartsiq.dartvision.diagnostics.PerfMonitor
+import de.dartsiq.dartvision.flow.AppCoordinator
 import de.dartsiq.dartvision.ui.CameraPermissionGate
 import de.dartsiq.dartvision.ui.CameraScreen
 import de.dartsiq.dartvision.ui.DartVisionTheme
@@ -26,6 +27,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var controller: CameraController
     private lateinit var calibration: CalibrationController
     private lateinit var throws: ThrowController
+    private lateinit var coordinator: AppCoordinator
     private val config = AppConfig.forBuild(BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME)
 
     /** null, wenn dieser Build nicht misst. */
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
         controller = CameraController(applicationContext, SettingsStore(applicationContext), config)
         calibration = CalibrationController(applicationContext, controller, config) { timing, result -> perf?.calibration(timing, result) }
         throws = ThrowController(applicationContext, controller, calibration)
+        coordinator = AppCoordinator(controller, calibration, autoStart = config.autoStartGame)
         perf?.startMark("modell_geladen")
         perf?.let { startPerfMonitor(it) }
 
@@ -59,6 +62,8 @@ class MainActivity : ComponentActivity() {
                         controller = controller,
                         calibration = calibration,
                         throws = throws,
+                        coordinator = coordinator,
+                        developerTools = config.developerTools,
                         versionLabel = config.versionLabel,
                         lifecycleOwner = this@MainActivity,
                     )
@@ -108,6 +113,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         perfScope.cancel()
         perf?.stop(window)
+        coordinator.release()
         throws.release()
         calibration.release()
         controller.release()

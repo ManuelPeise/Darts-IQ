@@ -10,6 +10,7 @@ import de.dartsiq.dartvision.diagnostics.CalibrationTiming
 import de.dartsiq.dartvision.geometry.Point2
 import de.dartsiq.dartvision.vision.calibration.BoardCalibration
 import de.dartsiq.dartvision.vision.calibration.BoardVisibility
+import de.dartsiq.dartvision.vision.calibration.CalibrationException
 import de.dartsiq.dartvision.vision.calibration.VisibilityReport
 import de.dartsiq.dartvision.vision.monitor.ImageShiftEstimator
 import de.dartsiq.dartvision.vision.monitor.LumaThumbnail
@@ -50,13 +51,15 @@ sealed interface CalibrationUiState {
 sealed interface CalibrationStatus {
     data object None : CalibrationStatus
     /** Wartet auf ruhiges Bild bzw. Sperre, bevor kalibriert oder geprüft wird. */
-    data class Waiting(val message: String) : CalibrationStatus
+    /** [forPlayer]: Aufforderung an den Spieler (z. B. Scheibe leeren), nicht nur ein Zwischenstand. */
+    data class Waiting(val message: String, val forPlayer: Boolean = false) : CalibrationStatus
     data class Calibrating(val message: String) : CalibrationStatus
     /** [warnings]: Hinweise zur Sicht auf die Scheibe (Abstand, Bildausschnitt, Winkel, Verdeckung). */
     data class Valid(val stored: StoredCalibration, val shiftPx: Double, val warnings: List<String> = emptyList()) : CalibrationStatus
     /** Kalibrierung vorhanden, aber aktuell nicht prüfbar (z. B. Bild verdeckt). */
     data class Uncertain(val stored: StoredCalibration, val message: String) : CalibrationStatus
-    data class Failed(val message: String) : CalibrationStatus
+    /** [playerMessage]: Grund ohne technische Angaben. */
+    data class Failed(val message: String, val playerMessage: String) : CalibrationStatus
 }
 
 /**
@@ -124,13 +127,16 @@ class CalibrationController(
         camera.setAutoCapture(on)
     }
 
+    /** Neuer Versuch bzw. neue Kalibrierung auf Wunsch des Spielers. */
+    fun recalibrate() = renew(RECALIBRATE_MESSAGE)
+
     private var renewMessage = RESUME_MESSAGE
 
     private fun renew(message: String) {
         renewMessage = message
         camera.expectFreshBoard()
         resumeAtFrames = camera.analysedFrames + RESUME_FRAMES
-        _status.value = CalibrationStatus.Waiting(message)
+        _status.value = CalibrationStatus.Waiting(message, forPlayer = true)
     }
 
     /**
@@ -200,7 +206,7 @@ class CalibrationController(
 
     private sealed interface Result {
         data class Ok(val outcome: CalibrationOutcome, val shotName: String, val saved: Boolean) : Result
-        data class Error(val message: String) : Result
+        data class Error(val message: String, val playerMessage: String = PLAYER_FAILED) : Result
     }
 
     /** Foto aufnehmen, kalibrieren und bei Erfolg speichern. */
@@ -228,8 +234,11 @@ class CalibrationController(
         val shot = camera.captureForCalibration() ?: return Result.Error("Foto konnte nicht aufgenommen werden.")
         timing.captureMs = msSince(captureStart)
         val up = shot.upInImage
-            ?: return Result.Error("Lage des Handys unbekannt (liegt es flach?). Handy aufrecht ins Stativ setzen.")
-        return calibrateFrom(shot.jpeg, up, shot.name, reference, zoom, shot.boardEmpty, timing)
+            ?: return Result.Error(
+                "Lage des Handys unbekannt (liegt es flach?). Handy aufrecht ins Stativ setzen.",
+                "Das Handy liegt zu flach. Bitte aufrecht ins Stativ setzen.",
+            )
+        return calibrateFrom(shot.jpeg, up, shot.name, reference, zoom, shot.boardEmpty, timing) { !paused && resumeAtFrames == null }
     }
 
     /** Kalibriert auf einem vorhandenen Foto; [stillWanted] wird vor dem Übernehmen geprüft. */
@@ -270,9 +279,12 @@ class CalibrationController(
             val saveStart = System.nanoTime()
             withContext(Dispatchers.IO) { store.save(stored, outcome.preview) }
             timing.saveMs = msSince(saveStart)
+            if (!stillWanted()) return Result.Ok(outcome, shotName, saved = false)
             setActive(stored, boardEmpty)
             _status.value = CalibrationStatus.Valid(stored, 0.0, activeWarnings)
             Result.Ok(outcome, shotName, saved = true)
+        } catch (e: CalibrationException) {
+            Result.Error("Kalibrierung fehlgeschlagen: ${e.message}", PLAYER_NOT_FOUND)
         } catch (e: Exception) {
             Result.Error("Kalibrierung fehlgeschlagen: ${e.message}")
         } catch (e: OutOfMemoryError) {
@@ -320,7 +332,7 @@ class CalibrationController(
                     }
                     val preview = camera.latestThumbnail()
                     if (!withContext(Dispatchers.Default) { settle.update(cam.motion, preview, TICK_MS) }) {
-                        _status.value = CalibrationStatus.Waiting(waitMessage)
+                        _status.value = CalibrationStatus.Waiting(waitMessage, forPlayer = waitMessage == renewMessage)
                         continue
                     }
                     _status.value = CalibrationStatus.Calibrating("Kalibriere …")
@@ -332,7 +344,7 @@ class CalibrationController(
                     // Während der Kalibrierung unterbrochen: Ergebnis gilt nicht mehr
                     if (paused || resumeAtFrames != null) {
                         camera.expectFreshBoard()
-                        _status.value = CalibrationStatus.Waiting(renewMessage)
+                        _status.value = CalibrationStatus.Waiting(renewMessage, forPlayer = true)
                         continue
                     }
                     settle.reset()
@@ -361,13 +373,16 @@ class CalibrationController(
                             resetZoomAfterFailure()
                             _status.value = CalibrationStatus.Failed(
                                 "Kalibrierung ungenau: ${r.outcome.calibration.rejectionReason} – neuer Versuch in ${config.timing.calibrationRetryMs / 1000} s",
+                                PLAYER_INACCURATE,
                             )
                             phase = Phase.BACKOFF
                             backoffMs = 0
                         }
                         is Result.Error -> {
                             resetZoomAfterFailure()
-                            _status.value = CalibrationStatus.Failed("${r.message} – neuer Versuch in ${config.timing.calibrationRetryMs / 1000} s")
+                            _status.value = CalibrationStatus.Failed(
+                                "${r.message} – neuer Versuch in ${config.timing.calibrationRetryMs / 1000} s", r.playerMessage,
+                            )
                             phase = Phase.BACKOFF
                             backoffMs = 0
                         }
@@ -478,6 +493,10 @@ class CalibrationController(
          */
         const val REFRESH_SHIFT_PX = 1.0
         const val START_MESSAGE = "Spiel wird vorbereitet – Scheibe leer lassen, zwei Töne = bereit"
+        const val RECALIBRATE_MESSAGE = "Bitte Scheibe leeren, es wird neu kalibriert"
+        const val PLAYER_FAILED = "Die Kalibrierung hat nicht geklappt."
+        const val PLAYER_NOT_FOUND = "Die Scheibe wurde nicht gefunden. Ist sie ganz im Bild, frei und gut beleuchtet?"
+        const val PLAYER_INACCURATE = "Die Scheibe wurde nicht genau genug erkannt. Hilft Warten nicht, das Handy leicht versetzen."
         const val RESUME_MESSAGE = "App war unterbrochen – bitte Scheibe leeren, es wird neu kalibriert"
 
         /** ca. 1 mm auf der Scheibe bei ~3,4 px/mm; vorläufige Grenze. */

@@ -121,6 +121,9 @@ class CameraController(
         if (reference != null) setPulling(false)
     }
 
+    /** Zwei Töne: Die App ist bereit für den ersten Dart. */
+    fun signalReady() = beeper.double()
+
     /** „Darts werden gezogen“ setzen bzw. beenden. */
     fun setPulling(pulling: Boolean) {
         if (_state.value.isPulling != pulling) _state.update { it.copy(isPulling = pulling) }

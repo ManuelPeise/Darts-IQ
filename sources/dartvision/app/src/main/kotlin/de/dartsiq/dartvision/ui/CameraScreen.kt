@@ -40,6 +40,8 @@ import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.CameraState
 import de.dartsiq.dartvision.detection.ThrowController
+import de.dartsiq.dartvision.flow.AppCoordinator
+import de.dartsiq.dartvision.flow.AppState
 import java.util.Locale
 
 @Composable
@@ -47,6 +49,9 @@ fun CameraScreen(
     controller: CameraController,
     calibration: CalibrationController,
     throws: ThrowController,
+    coordinator: AppCoordinator,
+    /** Einrichten-Bildschirm statt des schlichten Startbildschirms. */
+    developerTools: Boolean,
     versionLabel: String,
     lifecycleOwner: LifecycleOwner,
 ) {
@@ -54,8 +59,11 @@ fun CameraScreen(
     val calibrationState by calibration.state.collectAsState()
     val calibrationStatus by calibration.status.collectAsState()
     val throwState by throws.state.collectAsState()
-    // Spielscreen oder Einrichten/Testmodus (Auswahl, Korrektur, Steuerung); Kamera bleibt in beiden gebunden
-    var game by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val appState by coordinator.state.collectAsState()
+    val playing = appState is AppState.Playing || appState is AppState.Paused
+    // Nur Entwickler-Builds: Einrichten auch während des Spiels ansehen; die Kamera bleibt immer gebunden
+    var setup by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(developerTools) }
+    val versionText = "DartMetrics-Vision $versionLabel · Modell ${throwState.modelName ?: "fehlt"}"
 
     // Zeitmessung: Zeitpunkt, zu dem das Ergebnis des letzten Wurfs gezeichnet wird
     val lastImage = throwState.round.lastOrNull()?.image
@@ -78,7 +86,7 @@ fun CameraScreen(
             },
         )
 
-        if (game) {
+        if (playing && !setup) {
             val stored = when (val st = calibrationStatus) {
                 is CalibrationStatus.Valid -> st.stored
                 is CalibrationStatus.Uncertain -> st.stored
@@ -88,25 +96,35 @@ fun CameraScreen(
                 state = throwState,
                 profile = stored?.profile,
                 statusText = when {
-                    calibrationStatus is CalibrationStatus.Waiting -> (calibrationStatus as CalibrationStatus.Waiting).message
-                    calibrationStatus is CalibrationStatus.Calibrating -> (calibrationStatus as CalibrationStatus.Calibrating).message
-                    calibrationStatus is CalibrationStatus.Failed -> (calibrationStatus as CalibrationStatus.Failed).message
-                    stored == null -> "Keine Kalibrierung – bitte einrichten"
                     state.isPulling -> "Darts werden gezogen – geht es nicht weiter, „Scheibe leer“ tippen"
-                    !state.isAutoCaptureOn -> "Auto-Foto aus – bitte einrichten"
-                    calibrationStatus is CalibrationStatus.Uncertain -> "Kamera evtl. verschoben – Kalibrierung prüfen"
-                    else -> "Bereit"
+                    calibrationStatus is CalibrationStatus.Uncertain -> "Kamera evtl. verschoben – wird geprüft"
+                    calibrationStatus is CalibrationStatus.Valid -> "Bereit"
+                    else -> "Einen Moment …"
                 },
-                statusOk = stored != null && state.isAutoCaptureOn && !state.isPulling && calibrationStatus is CalibrationStatus.Valid,
-                onSetup = { game = false },
+                statusOk = calibrationStatus is CalibrationStatus.Valid && !state.isPulling,
+                notice = calibrationNotice(calibrationStatus),
+                paused = appState is AppState.Paused,
+                onPause = coordinator::pause,
+                onResume = coordinator::resume,
+                setupLabel = if (developerTools) "Einrichten" else "Neu kalibrieren",
+                onSetup = { if (developerTools) setup = true else coordinator.recalibrate() },
                 onConfirm = throws::confirm,
                 onNewRound = throws::newRound,
             )
             return@Box
         }
 
+        if (!developerTools) {
+            StartScreen(appState, calibrationStatus, versionText, onRetry = coordinator::recalibrate)
+            return@Box
+        }
+
         Button(
-            onClick = { game = true },
+            onClick = {
+                coordinator.startGame() // läuft das Spiel schon, wird nur der Bildschirm gewechselt
+                setup = false
+            },
+            enabled = playing || appState is AppState.Ready,
             modifier = Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(12.dp),
         ) { Text("Spiel") }
 
@@ -128,16 +146,33 @@ fun CameraScreen(
             onCapture = controller::captureSingle,
             onSeries = { controller.toggleSeries() },
             onCalibrate = calibration::start,
-            onAutoCapture = calibration::setAutoCapture,
+            onAutoCapture = { on ->
+                when {
+                    !on -> coordinator.pause()
+                    appState is AppState.Paused -> coordinator.resume()
+                    else -> coordinator.startGame()
+                }
+            },
+            autoCaptureEnabled = playing || appState is AppState.Ready,
             onDismissError = controller::clearError,
             storesSession = controller.storesSession,
-            versionText = "DartMetrics-Vision $versionLabel · Modell ${throwState.modelName ?: "fehlt"}",
+            versionText = versionText,
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
         )
 
         CalibrationResultDialog(calibrationState, onDismiss = calibration::dismiss)
     }
 }
+
+/** Hinweis im Spiel, solange wegen der Kalibrierung nicht gezählt wird; sonst null. */
+private fun calibrationNotice(status: CalibrationStatus): String? = when (status) {
+    is CalibrationStatus.Waiting -> if (status.forPlayer) status.message else REALIGN_NOTICE
+    is CalibrationStatus.Calibrating, CalibrationStatus.None -> REALIGN_NOTICE
+    is CalibrationStatus.Failed -> "${status.playerMessage} Ein neuer Versuch startet gleich von selbst."
+    is CalibrationStatus.Valid, is CalibrationStatus.Uncertain -> null
+}
+
+private const val REALIGN_NOTICE = "Kamera wird neu ausgerichtet – bitte kurz nicht werfen"
 
 @Composable
 private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, storesSession: Boolean, modifier: Modifier = Modifier) {
@@ -214,6 +249,8 @@ private fun ControlPanel(
     onSeries: () -> Unit,
     onCalibrate: () -> Unit,
     onAutoCapture: (Boolean) -> Unit,
+    /** Erst nach gültiger Kalibrierung. */
+    autoCaptureEnabled: Boolean,
     onDismissError: () -> Unit,
     /** Ohne Speicherung sind Einzelfoto und Serie sinnlos und entfallen. */
     storesSession: Boolean,
@@ -276,7 +313,7 @@ private fun ControlPanel(
             FilterChip(
                 selected = state.isAutoCaptureOn,
                 onClick = { onAutoCapture(!state.isAutoCaptureOn) },
-                enabled = state.isReady,
+                enabled = autoCaptureEnabled,
                 label = { Text(if (state.isAutoCaptureOn) "Auto-Foto an" else "Auto-Foto aus") },
             )
             Spacer(Modifier.width(8.dp))

@@ -145,6 +145,12 @@ fun GameScreen(
     profile: BoardProfile?,
     statusText: String,
     statusOk: Boolean,
+    /** Auffälliger Hinweis, solange nicht gezählt wird (Kalibrierung), sonst null. */
+    notice: String?,
+    paused: Boolean,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    setupLabel: String,
     onSetup: () -> Unit,
     /** „Scheibe leer“: neue Runde von Hand nach dem Ziehen (Rückfallebene, wenn es nicht erkannt wurde). */
     onNewRound: () -> Unit,
@@ -174,10 +180,24 @@ fun GameScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(if (statusOk) Accent else Warning))
             Spacer(Modifier.width(8.dp))
-            Text(statusText, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = onNewRound) { Text("Scheibe leer") }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = onSetup) { Text("Einrichten") }
+            Text(if (paused) "Pausiert – es wird nichts gezählt" else statusText, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HeaderButton("Scheibe leer", enabled = !paused && notice == null, onClick = onNewRound)
+            HeaderButton(if (paused) "Fortsetzen" else "Pause", onClick = if (paused) onResume else onPause)
+            HeaderButton(setupLabel, onClick = onSetup)
+        }
+        if (notice != null && !paused) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                notice,
+                color = Color.Black,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Warning).padding(12.dp),
+            )
         }
         Spacer(Modifier.height(8.dp))
 
@@ -238,6 +258,16 @@ fun GameScreen(
         Spacer(Modifier.height(8.dp))
         RoundRow(board, selected?.image) { if (!editing) selectedImage = it }
     }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.HeaderButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+        modifier = Modifier.weight(1f),
+    ) { Text(text, fontSize = 13.sp, maxLines = 1) }
 }
 
 @Composable
