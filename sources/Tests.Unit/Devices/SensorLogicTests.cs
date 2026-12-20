@@ -198,6 +198,30 @@ namespace Tests.Unit.Devices
         }
 
         [Fact]
+        public async Task Heartbeat_ReturnsCorrectionsOnce_WithoutManualDarts()
+        {
+            GivenSensor();
+            _board.ActiveGameId = 5;
+            var visit = new BoardVisitEntity { DeviceId = DeviceId };
+            _uow.BoardVisits.Visits.Add(visit);
+            SensorHeartbeatRequest Ask(DateTime? cursor) => new() { State = SensorStateEnum.Running, WantsCorrections = true, CorrectionsCursor = cursor };
+
+            var first = await _sut.HeartbeatAsync(SensorId, Ask(null));
+            var corrected = new DartDetectionEntity { Visit = visit, ThrowId = Guid.NewGuid(), DetectedSegment = 1, DetectedMultiplier = 1, Segment = 20, Multiplier = 3, CorrectedAt = Start.UtcDateTime.AddSeconds(3) };
+            visit.Detections.Add(corrected);
+            visit.Detections.Add(new DartDetectionEntity { Visit = visit, ThrowId = Guid.NewGuid(), Segment = 5, Multiplier = 1, CorrectedAt = Start.UtcDateTime.AddSeconds(4) });
+            var second = await _sut.HeartbeatAsync(SensorId, Ask(first.CorrectionsCursor));
+            var third = await _sut.HeartbeatAsync(SensorId, Ask(second.CorrectionsCursor));
+
+            Assert.True(first.IsGameOpen);
+            Assert.Empty(first.Corrections);
+            var dto = Assert.Single(second.Corrections);
+            Assert.Equal(corrected.ThrowId, dto.ThrowId);
+            Assert.Equal(20, dto.Segment);
+            Assert.Empty(third.Corrections);
+        }
+
+        [Fact]
         public async Task Status_WithoutSensor_IsNotPaired()
         {
             var status = await _sut.GetStatusAsync(DeviceId);

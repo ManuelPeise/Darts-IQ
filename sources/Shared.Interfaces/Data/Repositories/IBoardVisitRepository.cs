@@ -15,6 +15,9 @@ namespace Shared.Interfaces.Data.Repositories
         /// <summary>Dart inkl. Aufnahme.</summary>
         Task<DartDetectionEntity?> GetDetectionByThrowIdAsync(Guid throwId, CancellationToken ct = default);
 
+        /// <summary>Nach <paramref name="after"/> geprüfte oder korrigierte Darts der Kamera (ohne Nachträge), älteste zuerst.</summary>
+        Task<IReadOnlyList<DartDetectionEntity>> GetCorrectionsAsync(long deviceId, DateTime after, int take, CancellationToken ct = default);
+
         /// <summary>Läuft für das Spiel gerade eine Aufnahme der Kamera?</summary>
         Task<bool> HasOpenAsync(long gameId, CancellationToken ct = default);
     }

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.dartsiq.dartvision.calibration.CalibrationStatus
+import de.dartsiq.dartvision.connection.ConnectionInfo
 import de.dartsiq.dartvision.flow.AppState
 import de.dartsiq.dartvision.flow.ErrorKind
 
@@ -35,6 +36,9 @@ fun StartScreen(
     state: AppState,
     calibration: CalibrationStatus,
     versionText: String,
+    connection: ConnectionInfo,
+    onPair: () -> Unit,
+    onUnpair: () -> Unit,
     onRetry: () -> Unit,
     onShareDiagnostics: () -> Unit,
 ) {
@@ -70,6 +74,7 @@ fun StartScreen(
                 Button(onClick = onRetry) { Text("Erneut versuchen", fontSize = 18.sp) }
             }
             Spacer(Modifier.height(12.dp))
+            BoardRow(connection, onPair, onUnpair)
             Text(versionText, color = Color.Gray, fontSize = 11.sp, textAlign = TextAlign.Center)
             TextButton(onClick = onShareDiagnostics) { Text("Diagnose teilen", fontSize = 13.sp) }
         }

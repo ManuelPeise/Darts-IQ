@@ -2,7 +2,6 @@ package de.dartsiq.dartvision.config
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,18 +35,9 @@ class AppConfigTest {
     }
 
     @Test
-    fun `Backend ist in jedem Build aus und unabhaengig vom Build einschaltbar`() {
-        for (build in listOf("debug", "internal", "release")) {
-            val c = AppConfig.forBuild(build, "1")
-            assertFalse(c.backend.enabled)
-            assertFalse(c.backend.realtimeEnabled)
-            assertTrue(c.copy(backend = BackendConfig(enabled = true, baseUrl = "https://beispiel.test")).backend.enabled)
-        }
-    }
-
-    @Test
-    fun `unvollstaendige Backend-Einstellungen werden abgelehnt`() {
-        assertThrows(IllegalArgumentException::class.java) { BackendConfig(enabled = true) }
-        assertThrows(IllegalArgumentException::class.java) { BackendConfig(realtimeEnabled = true) }
+    fun `nur Entwickler-Builds verbinden sich unverschluesselt`() {
+        assertTrue(AppConfig.forBuild("debug", "1").allowHttp)
+        assertTrue(AppConfig.forBuild("internal", "1").allowHttp)
+        assertFalse(AppConfig.forBuild("release", "1").allowHttp)
     }
 }

@@ -114,6 +114,10 @@ class CameraController(
     private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
     private var lumaBuffer = ByteArray(0)
+
+    /** Bekommt jedes Vorschaubild (Graustufen, Breite, Höhe, Zeilenlänge) im Analyse-Thread, z. B. zum Lesen eines QR-Codes. */
+    @Volatile
+    var onLuma: ((ByteArray, Int, Int, Int) -> Unit)? = null
     @Volatile
     private var frameCounter = 0
 
@@ -362,6 +366,7 @@ class CameraController(
             val size = buffer.remaining()
             if (lumaBuffer.size != size) lumaBuffer = ByteArray(size)
             buffer.get(lumaBuffer)
+            onLuma?.invoke(lumaBuffer, image.width, image.height, plane.rowStride)
             val result = metrics.update(lumaBuffer, image.width, image.height, plane.rowStride)
             if (frameCounter++ % THUMBNAIL_EVERY_FRAMES == 0 &&
                 image.width >= de.dartsiq.dartvision.vision.monitor.LumaThumbnail.WIDTH &&

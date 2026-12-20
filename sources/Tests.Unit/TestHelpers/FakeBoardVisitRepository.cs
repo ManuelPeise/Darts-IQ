@@ -34,6 +34,10 @@ namespace Tests.Unit.TestHelpers
         public Task<DartDetectionEntity?> GetDetectionByThrowIdAsync(Guid throwId, CancellationToken ct = default)
             => Task.FromResult(Visits.SelectMany(v => v.Detections).FirstOrDefault(d => d.ThrowId == throwId));
 
+        public Task<IReadOnlyList<DartDetectionEntity>> GetCorrectionsAsync(long deviceId, DateTime after, int take, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<DartDetectionEntity>>(Visits.Where(v => v.DeviceId == deviceId).SelectMany(v => v.Detections)
+                .Where(d => d.DetectedSegment != null && d.CorrectedAt > after).OrderBy(d => d.CorrectedAt).Take(take).ToList());
+
         public Task<bool> HasOpenAsync(long gameId, CancellationToken ct = default)
             => Task.FromResult(Visits.Any(v => v.GameId == gameId && v.Status != BoardVisitStatusEnum.Closed));
 

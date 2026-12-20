@@ -8,5 +8,8 @@
 
         /// <summary>Ohne Statusmeldung gilt die Kamera danach als getrennt (die App meldet sich alle 5 s).</summary>
         public static readonly TimeSpan OfflineAfter = TimeSpan.FromSeconds(15);
+
+        /// <summary>Höchstens so viele Korrekturen je Statusmeldung; der Rest folgt mit der nächsten.</summary>
+        public const int MaxCorrections = 50;
     }
 }

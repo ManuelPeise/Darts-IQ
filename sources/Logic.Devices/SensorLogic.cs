@@ -163,7 +163,29 @@ namespace Logic.Devices
                 await NotifyDeviceAsync(sensor.DeviceId, ct);
             }
 
-            return new SensorHeartbeatResponse { DeviceName = sensor.Device.Name };
+            var response = new SensorHeartbeatResponse { DeviceName = sensor.Device.Name, IsGameOpen = sensor.Device.ActiveGameId != null };
+            if (request.WantsCorrections)
+            {
+                await AddCorrectionsAsync(response, sensor.DeviceId, request.CorrectionsCursor, ct);
+            }
+
+            return response;
+        }
+
+        /// <summary>Korrekturen seit der letzten Meldung. Ohne Cursor nur der Startpunkt: Ältere gehören zu einer früheren Sitzung.</summary>
+        private async Task AddCorrectionsAsync(SensorHeartbeatResponse response, long deviceId, DateTime? cursor, CancellationToken ct)
+        {
+            if (cursor is not { } after)
+            {
+                response.CorrectionsCursor = Now;
+                return;
+            }
+
+            var corrections = await _unitOfWork.BoardVisits.GetCorrectionsAsync(deviceId, after, SensorRules.MaxCorrections, ct);
+            response.CorrectionsCursor = corrections.Count == 0 ? after : corrections[^1].CorrectedAt;
+            response.Corrections = corrections
+                .Select(d => new SensorCorrectionDto { ThrowId = d.ThrowId, Segment = d.Segment, Multiplier = d.Multiplier, IsRemoved = d.IsRemoved })
+                .ToList();
         }
 
         // ------------------------------------------------------------------ Hilfen

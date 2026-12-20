@@ -12,6 +12,8 @@ junit5 = "5.11.4"
 opencv-android = "4.9.0"
 # ONNX Runtime für das Spitzen-Modell (MIT)
 onnxruntime = "1.22.0"
+# QR-Code lesen (Apache 2.0, reines Java)
+zxing = "3.5.3"
 
 [libraries]
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
@@ -27,6 +29,7 @@ activity-compose = { module = "androidx.activity:activity-compose", version.ref 
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 opencv-android = { module = "org.opencv:opencv", version.ref = "opencv-android" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 junit5-bom = { module = "org.junit:junit-bom", version.ref = "junit5" }
 junit5-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit5-launcher = { module = "org.junit.platform:junit-platform-launcher" }

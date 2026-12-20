@@ -12,9 +12,11 @@ android {
         applicationId = "de.dartsiq.dartvision"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         manifestPlaceholders["appLabel"] = "DartMetrics-Vision"
+        // Nur Entwickler-Builds dürfen unverschlüsselt ins Heimnetz (passend zu AppConfig.allowHttp)
+        manifestPlaceholders["allowHttp"] = "false"
     }
 
     buildTypes {
@@ -22,6 +24,7 @@ android {
         // Der kurze Name der Entwickler-Builds unterscheidet sie auf dem Startbildschirm, wo lange Namen gekürzt werden.
         debug {
             manifestPlaceholders["appLabel"] = "Debug DM-Vision"
+            manifestPlaceholders["allowHttp"] = "true"
         }
         // Spielbetrieb. Noch mit dem Debug-Schlüssel signiert; vor der Weitergabe an andere eigenen Schlüssel anlegen
         release {
@@ -36,6 +39,7 @@ android {
             initWith(getByName("release"))
             applicationIdSuffix = ".internal"
             manifestPlaceholders["appLabel"] = "Intern DM-Vision"
+            manifestPlaceholders["allowHttp"] = "true"
             matchingFallbacks += "release"
         }
     }
@@ -55,6 +59,7 @@ dependencies {
     implementation(project(":vision"))
     implementation(libs.opencv.android)
     implementation(libs.onnxruntime.android)
+    implementation(libs.zxing.core)
 
     implementation(libs.coroutines.android)
 

@@ -29,6 +29,13 @@ namespace Data.Database.Repositories
         public Task<DartDetectionEntity?> GetDetectionByThrowIdAsync(Guid throwId, CancellationToken ct = default)
             => Context.Set<DartDetectionEntity>().Include(d => d.Visit).FirstOrDefaultAsync(d => d.ThrowId == throwId, ct);
 
+        public async Task<IReadOnlyList<DartDetectionEntity>> GetCorrectionsAsync(long deviceId, DateTime after, int take, CancellationToken ct = default)
+            => await Context.Set<DartDetectionEntity>()
+                .Where(d => d.Visit.DeviceId == deviceId && d.DetectedSegment != null && d.CorrectedAt > after)
+                .OrderBy(d => d.CorrectedAt)
+                .Take(take)
+                .ToListAsync(ct);
+
         public Task<bool> HasOpenAsync(long gameId, CancellationToken ct = default)
             => DbSet.AnyAsync(v => v.GameId == gameId && v.Status != BoardVisitStatusEnum.Closed, ct);
     }

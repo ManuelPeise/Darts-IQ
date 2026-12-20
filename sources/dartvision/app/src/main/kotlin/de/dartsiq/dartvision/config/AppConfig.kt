@@ -2,7 +2,6 @@ package de.dartsiq.dartvision.config
 
 /**
  * Einzige Stelle, die den Build-Typ kennt. Alle anderen Klassen bekommen nur die Einstellungen.
- * Backend und Echtzeit sind bewusst unabhängig vom Build-Typ.
  */
 data class AppConfig(
     /** Build-Typ und Version, nur für Anzeige und Protokoll. */
@@ -16,7 +15,11 @@ data class AppConfig(
     val storeSessions: Boolean,
     /** CPU, Speicher, Temperatur und UI-Reaktion laufend messen; die Werte landen in der Sitzung. */
     val measurePerformance: Boolean,
-    val backend: BackendConfig = BackendConfig(),
+    /**
+     * Unverschlüsselte Verbindung zum Board erlauben (Heimnetz ohne HTTPS). Android sperrt sie zusätzlich im Manifest
+     * (allowHttp in app/build.gradle.kts).
+     */
+    val allowHttp: Boolean,
     val capture: CaptureConfig = CaptureConfig(),
     val timing: TimingConfig = TimingConfig(),
     val display: DisplayConfig = DisplayConfig(),
@@ -42,22 +45,9 @@ data class AppConfig(
                 developerTools = developer,
                 storeSessions = developer,
                 measurePerformance = developer,
+                allowHttp = developer,
             )
         }
-    }
-}
-
-/** Verbindung zum Backend (siehe connection/). Noch nicht verwendet; die App ist ohne sie vollständig lokal nutzbar. */
-data class BackendConfig(
-    val enabled: Boolean = false,
-    /** Adresse des Servers; wird nie fest eingetragen, sondern später beim Verbinden gesetzt. */
-    val baseUrl: String? = null,
-    /** Live-Änderungen (SignalR), zusätzlich zu [enabled]. */
-    val realtimeEnabled: Boolean = false,
-) {
-    init {
-        require(!enabled || !baseUrl.isNullOrBlank()) { "Backend ohne Adresse" }
-        require(!realtimeEnabled || enabled) { "Echtzeit nur mit Backend" }
     }
 }
 

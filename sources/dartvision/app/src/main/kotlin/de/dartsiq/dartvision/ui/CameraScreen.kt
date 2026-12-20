@@ -56,8 +56,10 @@ fun CameraScreen(
     /** Einrichten-Bildschirm statt des schlichten Startbildschirms. */
     developerTools: Boolean,
     versionLabel: String,
-    /** Nur im Einrichten-Bildschirm sichtbar, solange es keine Anbindung gibt. */
     connection: ConnectionService,
+    pairing: StateFlow<PairingState>,
+    onPair: () -> Unit,
+    onCancelPairing: () -> Unit,
     onShareDiagnostics: () -> Unit,
     lifecycleOwner: LifecycleOwner,
 ) {
@@ -70,7 +72,8 @@ fun CameraScreen(
     val playing = appState is AppState.Playing || appState is AppState.Paused
     // Nur Entwickler-Builds: Einrichten auch während des Spiels ansehen; die Kamera bleibt immer gebunden
     var setup by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(developerTools) }
-    val connectionState by connection.state.collectAsState()
+    val connectionInfo by connection.info.collectAsState()
+    val pairingState by pairing.collectAsState()
     val versionText = "DartMetrics-Vision $versionLabel · Modell ${throwState.modelName ?: "fehlt"}"
 
     // Zeitmessung: Zeitpunkt, zu dem das Ergebnis des letzten Wurfs gezeichnet wird
@@ -95,30 +98,58 @@ fun CameraScreen(
             },
         )
 
+        if (pairingState !is PairingState.Off) {
+            PairingOverlay(pairingState, onCancelPairing)
+            return@Box
+        }
+
         if (playing && !setup) {
             val stored = when (val st = calibrationStatus) {
                 is CalibrationStatus.Valid -> st.stored
                 is CalibrationStatus.Uncertain -> st.stored
                 else -> null
             }
+            val statusText = when {
+                cameraProblem != null -> "Kamera gestört"
+                state.isPulling -> "Darts werden gezogen – geht es nicht weiter, „Scheibe leer“ tippen"
+                calibrationStatus is CalibrationStatus.Uncertain -> "Kamera evtl. verschoben – wird geprüft"
+                calibrationStatus is CalibrationStatus.Valid -> "Bereit"
+                else -> "Einen Moment …"
+            }
+            val statusOk = calibrationStatus is CalibrationStatus.Valid && !state.isPulling && cameraProblem == null
+            val notice = cameraProblem?.playerText ?: calibrationNotice(calibrationStatus)
+            val setupLabel = if (developerTools) "Einrichten" else "Neu kalibrieren"
+            val onSetup: () -> Unit = { if (developerTools) setup = true else coordinator.recalibrate() }
+
+            if (connectionInfo.isPaired) {
+                SensorScreen(
+                    throws = throwState,
+                    connection = connectionInfo,
+                    statusText = statusText,
+                    statusOk = statusOk,
+                    notice = notice,
+                    paused = appState is AppState.Paused,
+                    onPause = coordinator::pause,
+                    onResume = coordinator::resume,
+                    onNewRound = throws::newRound,
+                    setupLabel = setupLabel,
+                    onSetup = onSetup,
+                    onShareDiagnostics = onShareDiagnostics,
+                )
+                return@Box
+            }
             GameScreen(
                 state = throwState,
                 profile = stored?.profile,
-                statusText = when {
-                    cameraProblem != null -> "Kamera gestört"
-                    state.isPulling -> "Darts werden gezogen – geht es nicht weiter, „Scheibe leer“ tippen"
-                    calibrationStatus is CalibrationStatus.Uncertain -> "Kamera evtl. verschoben – wird geprüft"
-                    calibrationStatus is CalibrationStatus.Valid -> "Bereit"
-                    else -> "Einen Moment …"
-                },
-                statusOk = calibrationStatus is CalibrationStatus.Valid && !state.isPulling && cameraProblem == null,
-                notice = cameraProblem?.playerText ?: calibrationNotice(calibrationStatus),
+                statusText = statusText,
+                statusOk = statusOk,
+                notice = notice,
                 warning = if (cameraProblem != null) null else (state.problem ?: throwState.problem)?.playerText,
                 paused = appState is AppState.Paused,
                 onPause = coordinator::pause,
                 onResume = coordinator::resume,
-                setupLabel = if (developerTools) "Einrichten" else "Neu kalibrieren",
-                onSetup = { if (developerTools) setup = true else coordinator.recalibrate() },
+                setupLabel = setupLabel,
+                onSetup = onSetup,
                 onConfirm = throws::confirm,
                 onNewRound = throws::newRound,
                 onShareDiagnostics = onShareDiagnostics,
@@ -127,7 +158,13 @@ fun CameraScreen(
         }
 
         if (!developerTools) {
-            StartScreen(appState, calibrationStatus, versionText, onRetry = coordinator::recalibrate, onShareDiagnostics = onShareDiagnostics)
+            StartScreen(
+                appState, calibrationStatus, versionText, connectionInfo,
+                onPair = onPair,
+                onUnpair = connection::disconnect,
+                onRetry = coordinator::recalibrate,
+                onShareDiagnostics = onShareDiagnostics,
+            )
             return@Box
         }
 
@@ -143,6 +180,14 @@ fun CameraScreen(
         Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
             StatusPanel(state, controller.frame, calibrationStatus, storesSession = controller.storesSession)
             Spacer(Modifier.height(8.dp))
+            // Koppeln bewegt das Handy und nutzt die Kamera: nicht während des Spiels
+            if (!playing) {
+                BoardRow(
+                    connectionInfo, onPair, connection::disconnect,
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Panel).padding(horizontal = 12.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             ThrowPanel(
                 throwState,
                 onConfirm = throws::confirm,
@@ -168,7 +213,7 @@ fun CameraScreen(
             autoCaptureEnabled = playing || appState is AppState.Ready,
             onDismissError = controller::clearError,
             storesSession = controller.storesSession,
-            versionText = "$versionText · ${connectionState.text}",
+            versionText = versionText,
             onShareDiagnostics = onShareDiagnostics,
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
         )

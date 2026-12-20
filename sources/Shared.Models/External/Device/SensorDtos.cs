@@ -65,11 +65,36 @@ namespace Shared.Models.External.Device
 
         [StringLength(200)]
         public string? Problem { get; set; }
+
+        /// <summary>Korrekturen vom Board mitliefern (Trainingsdaten).</summary>
+        public bool WantsCorrections { get; set; }
+
+        /// <summary>Wert aus der letzten Antwort; beim ersten Mal leer (dann nur Korrekturen ab jetzt).</summary>
+        public DateTime? CorrectionsCursor { get; set; }
     }
 
     public class SensorHeartbeatResponse
     {
         /// <summary>Name des Boards.</summary>
         public string DeviceName { get; set; } = null!;
+
+        /// <summary>Am Board ist ein Spiel geöffnet, in das die Darts zählen.</summary>
+        public bool IsGameOpen { get; set; }
+
+        public IReadOnlyList<SensorCorrectionDto> Corrections { get; set; } = [];
+
+        /// <summary>Bei der nächsten Meldung zurückschicken; leer, wenn keine Korrekturen gewünscht sind.</summary>
+        public DateTime? CorrectionsCursor { get; set; }
+    }
+
+    /// <summary>Am Board geprüfter oder korrigierter Dart der Kamera.</summary>
+    public class SensorCorrectionDto
+    {
+        public Guid ThrowId { get; set; }
+        public int Segment { get; set; }
+        public int Multiplier { get; set; }
+
+        /// <summary>„Kein Dart“.</summary>
+        public bool IsRemoved { get; set; }
     }
 }

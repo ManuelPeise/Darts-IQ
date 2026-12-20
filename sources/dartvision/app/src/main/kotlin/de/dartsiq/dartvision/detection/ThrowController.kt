@@ -4,6 +4,8 @@ import android.content.Context
 import de.dartsiq.dartvision.calibration.CalibrationController
 import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.calibration.StoredCalibration
+import de.dartsiq.dartvision.connection.BoardCorrection
+import de.dartsiq.dartvision.connection.BoardEvent
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.CapturedShot
 import de.dartsiq.dartvision.diagnostics.AppLog
@@ -67,10 +69,18 @@ data class ThrowEntry(
     companion object {
         /** Darts gezogen: kein Wurf, kein Score, Spielstand bleibt. */
         const val EVENT_REMOVAL = "NO_THROW_REMOVAL"
+
+        /** Hinweise aus ThrowClassifier, ThrowEvaluator und [ThrowController], bei denen die Spitze nur vermutet ist. */
+        private val UNRELIABLE_NOTES = listOf("Spitze ", "Verfahren uneinig", "nur ein Verfahren", "ohne Modell")
     }
 
     /** Feld, das zählt: Korrektur des Spielers, sonst erkanntes Feld. */
     val finalLabel: String? get() = confirmed ?: result?.field?.label
+
+    /** Lage taugt für Heatmap und Streuung: Spitze sichtbar, Modell und Geometrie einig. */
+    val hasReliablePosition: Boolean
+        get() = detection != null && detection.modelProblems.isEmpty() &&
+            result != null && result.notes.none { note -> UNRELIABLE_NOTES.any { note.startsWith(it) } }
     val needsChoice: Boolean get() = confirmed == null && result?.status == HitStatus.ESTIMATED
 }
 
@@ -129,6 +139,38 @@ class ThrowController(
     /** Würfe einer Aufnahme, sobald die Darts gezogen sind (für den Caller). */
     val finishedRounds: SharedFlow<List<ThrowEntry>> = _finishedRounds
 
+    private val _boardEvents = MutableSharedFlow<BoardEvent>(extraBufferCapacity = 64)
+
+    /** Darts und Ende der Aufnahme, für ein gekoppeltes Board. */
+    val boardEvents: SharedFlow<BoardEvent> = _boardEvents
+
+    /** Gleich für alle Darts zwischen zwei leeren Scheiben. */
+    private var roundId = UUID.randomUUID()
+    private var roundHasDarts = false
+
+    private fun report(entry: ThrowEntry, photoAtNs: Long) {
+        val result = entry.result ?: return
+        roundHasDarts = true
+        _boardEvents.tryEmit(
+            BoardEvent.Dart(
+                throwId = entry.throwId,
+                roundId = roundId,
+                field = result.field,
+                estimated = result.status == HitStatus.ESTIMATED,
+                boardMm = result.boardMm.takeIf { entry.hasReliablePosition },
+                photoAtNs = photoAtNs,
+            ),
+        )
+    }
+
+    /** Scheibe ist leer. */
+    private fun reportRoundEnd() {
+        if (!roundHasDarts) return
+        _boardEvents.tryEmit(BoardEvent.RoundEnd(roundId))
+        roundId = UUID.randomUUID()
+        roundHasDarts = false
+    }
+
     private fun finishRound() {
         val round = _state.value.round
         if (round.isNotEmpty()) _finishedRounds.tryEmit(round)
@@ -139,7 +181,10 @@ class ThrowController(
         val jpeg: ByteArray,
         val timing: ThrowTiming? = null,
         val thumbnail: LumaThumbnail? = null,
-    )
+    ) {
+        /** Foto liegt vor; Ausgangspunkt für das Alter eines Darts. */
+        val atNs: Long = System.nanoTime()
+    }
 
     /** Entscheidung je Auto-Foto (Wurf, Hand, leer) mit Messwerten, Protokoll photo_check.csv. */
     private val photoChecks = ArrayList<String>()
@@ -175,6 +220,7 @@ class ThrowController(
         scope.launch {
             mutex.withLock {
                 val last = previous ?: return@withLock
+                reportRoundEnd()
                 empty = last
                 frames.clear()
                 // Das letzte Foto war kein Wurf, sondern die leere Scheibe (z. B. nach dem Ziehen nicht erkannt)
@@ -196,6 +242,7 @@ class ThrowController(
         scope.launch {
             mutex.withLock {
                 finishRound()
+                reportRoundEnd()
                 _state.update { it.copy(round = emptyList(), problem = baseProblem, info = "Leere Scheibe wird fotografiert – bitte noch nicht werfen") }
                 camera.requestEmptyBoard()
                 AppLog.i("Neue Runde von Hand (letztes Foto ${previous?.name})")
@@ -210,6 +257,21 @@ class ThrowController(
                 val i = all.indexOfFirst { it.image == image }
                 if (i < 0) return@withLock
                 all[i] = all[i].copy(confirmed = label, correctedMm = boardMm)
+                publish()
+                writeLog()
+            }
+        }
+    }
+
+    /** Korrektur vom Board als Trainingsdatum übernehmen; am Board zählt sie bereits. */
+    fun applyCorrection(correction: BoardCorrection) {
+        val label = correction.field?.let { FieldLabels.of(it) } ?: FieldLabels.NO_DART
+        scope.launch {
+            mutex.withLock {
+                val i = all.indexOfFirst { it.throwId == correction.throwId }
+                if (i < 0 || all[i].confirmed == label) return@withLock
+                all[i] = all[i].copy(confirmed = label, correctedMm = null)
+                AppLog.i("${all[i].image}: am Board geprüft, $label")
                 publish()
                 writeLog()
             }
@@ -349,6 +411,7 @@ class ThrowController(
         frames.keys.retainAll(setOf(s.name))
         // Kalibrierfoto (Start, Fortsetzen, nach dem Hintergrund): abgebrochene Runde, nichts ansagen
         if (shot != null) finishRound()
+        reportRoundEnd()
         _state.update { it.copy(round = emptyList(), hasEmpty = true, info = info, problem = baseProblem) }
         prepareEmpty(s)
         if (shot != null) calibration.refreshFrom(shot)
@@ -431,6 +494,7 @@ class ThrowController(
         }
         _state.update { it.copy(busy = false) }
         add(entry)
+        report(entry, current.atNs)
         current.timing?.let {
             it.mark(ThrowTiming.T_PUBLISHED)
             if (camera.storesSession) {

@@ -1,35 +1,42 @@
 package de.dartsiq.dartvision.connection
 
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
-/** Verbindung zu Darts-IQ. Gehört bewusst nicht zum Spielablauf: Kein Zustand hier hält das lokale Spiel auf. */
+/** Verbindung zu einem Board in Darts-IQ. Gehört bewusst nicht zum Spielablauf: Kein Zustand hier hält die Erkennung auf. */
 enum class ConnectionState(val text: String) {
     NOT_CONNECTED("Nicht verbunden"),
     CONNECTING("Verbindung wird aufgebaut"),
     CONNECTED("Verbunden"),
-    INTERRUPTED("Verbindung unterbrochen"),
     RECONNECTING("Verbindung wird wiederhergestellt"),
-    FAILED("Verbindung fehlgeschlagen"),
+
+    /** Das Board kennt diese Kamera nicht mehr (entfernt, ersetzt oder gesperrt). */
+    REJECTED("Nicht mehr gekoppelt"),
+}
+
+data class ConnectionInfo(
+    val state: ConnectionState = ConnectionState.NOT_CONNECTED,
+    /** Name des Boards; null = nicht gekoppelt. */
+    val boardName: String? = null,
+    val isGameOpen: Boolean = false,
+) {
+    /** Gekoppelt: Gezählt und korrigiert wird am Board, nicht in der App. */
+    val isPaired: Boolean get() = boardName != null
 }
 
 /** Einzige Stelle, über die Oberfläche und Ablauf mit der Verbindung zu tun haben. */
 interface ConnectionService {
-    val state: StateFlow<ConnectionState>
+    val info: StateFlow<ConnectionInfo>
 
-    /** [code] aus dem QR-Code der Web-App. Einmalig gültig; nie speichern oder protokollieren. */
-    suspend fun connect(code: String)
+    /** [qrText]: Inhalt des QR-Codes am Board. Liefert null bei Erfolg, sonst einen Hinweis für den Benutzer. */
+    suspend fun connect(qrText: String): String?
 
-    suspend fun disconnect()
+    /** Kopplung auf diesem Handy vergessen. */
+    fun disconnect()
 }
 
-/** Rein lokaler Betrieb: kein Netzwerk, immer „Nicht verbunden“. */
-class LocalConnectionService : ConnectionService {
-    private val _state = MutableStateFlow(ConnectionState.NOT_CONNECTED)
-    override val state: StateFlow<ConnectionState> = _state.asStateFlow()
+/** Dauerhaft gespeicherte Kopplung. */
+data class Pairing(val baseUrl: String, val sensorToken: String, val boardName: String)
 
-    override suspend fun connect(code: String) = Unit
-
-    override suspend fun disconnect() = Unit
+interface PairingStore {
+    var pairing: Pairing?
 }

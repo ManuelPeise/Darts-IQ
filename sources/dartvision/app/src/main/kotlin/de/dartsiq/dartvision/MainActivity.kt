@@ -14,24 +14,32 @@ import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.SettingsStore
 import de.dartsiq.dartvision.config.AppConfig
-import de.dartsiq.dartvision.connection.ConnectionService
-import de.dartsiq.dartvision.connection.LocalConnectionService
+import de.dartsiq.dartvision.connection.BoardConnection
+import de.dartsiq.dartvision.connection.HttpBackendApi
+import de.dartsiq.dartvision.connection.PrefsPairingStore
+import de.dartsiq.dartvision.connection.QrScanner
 import de.dartsiq.dartvision.detection.ThrowController
 import de.dartsiq.dartvision.diagnostics.AppLog
 import de.dartsiq.dartvision.diagnostics.DiagnosticsExport
 import de.dartsiq.dartvision.diagnostics.PerfMonitor
 import de.dartsiq.dartvision.flow.AppCoordinator
 import de.dartsiq.dartvision.flow.AppState
+import de.dartsiq.dartvision.flow.sensorStatusOf
 import de.dartsiq.dartvision.ui.CameraPermissionGate
 import de.dartsiq.dartvision.ui.CameraScreen
 import de.dartsiq.dartvision.ui.DartVisionTheme
+import de.dartsiq.dartvision.ui.PairingState
 import de.dartsiq.dartvision.ui.ScoreboardState
 import de.dartsiq.dartvision.ui.ScreenDimmer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -42,7 +50,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var throws: ThrowController
     private lateinit var coordinator: AppCoordinator
     private lateinit var caller: ScoreCaller
-    private val connection: ConnectionService = LocalConnectionService()
+    private lateinit var connection: BoardConnection
+    private val pairing = MutableStateFlow<PairingState>(PairingState.Off)
     private lateinit var dimmer: ScreenDimmer
     private val config = AppConfig.forBuild(BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME)
 
@@ -74,6 +83,21 @@ class MainActivity : ComponentActivity() {
         throws = ThrowController(applicationContext, controller, calibration)
         coordinator = AppCoordinator(controller, calibration, autoStart = config.autoStartGame)
         caller = ScoreCaller(applicationContext)
+        connection = BoardConnection(
+            api = HttpBackendApi(),
+            store = PrefsPairingStore(applicationContext),
+            scope = uiScope,
+            status = combine(coordinator.state, calibration.status, controller.state) { app, calibrated, camera ->
+                val valid = calibrated is CalibrationStatus.Valid || calibrated is CalibrationStatus.Uncertain
+                sensorStatusOf(app, valid, camera.problem)
+            }.stateIn(uiScope, SharingStarted.Eagerly, sensorStatusOf(AppState.Initializing, false, null)),
+            deviceName = Build.MODEL,
+            allowHttp = config.allowHttp,
+            // Korrekturen sind nur als Trainingsdaten in einer gespeicherten Sitzung von Nutzen
+            onCorrection = if (config.storeSessions) throws::applyCorrection else null,
+            log = AppLog::i,
+        )
+        uiScope.launch { throws.boardEvents.collect { connection.send(it) } }
         AppLog.i("Modell: ${throws.state.value.modelName ?: "fehlt"}")
         dimmer = ScreenDimmer(window, config.display, uiScope)
         uiScope.launch {
@@ -85,7 +109,8 @@ class MainActivity : ComponentActivity() {
         uiScope.launch {
             throws.finishedRounds.collect { round ->
                 val board = ScoreboardState.fromRound(round)
-                if (board.roundDarts.isNotEmpty()) caller.call(board.roundTotal)
+                // Mit gekoppeltem Board sagt nur das Board an
+                if (board.roundDarts.isNotEmpty() && !connection.info.value.isPaired) caller.call(board.roundTotal)
             }
         }
         perf?.startMark("modell_geladen")
@@ -102,12 +127,55 @@ class MainActivity : ComponentActivity() {
                         developerTools = config.developerTools,
                         versionLabel = config.versionLabel,
                         connection = connection,
+                        pairing = pairing,
+                        onPair = ::startPairing,
+                        onCancelPairing = ::endPairing,
                         onShareDiagnostics = ::shareDiagnostics,
                         lifecycleOwner = this@MainActivity,
                     )
                 }
             }
         }
+    }
+
+    /** QR-Code mit der laufenden Kamera suchen. Die Kalibrierung ruht so lange: Sie würde den Fokus auf die Scheibe sperren. */
+    private fun startPairing() {
+        if (pairing.value !is PairingState.Off) return
+        pairing.value = PairingState.Scanning()
+        calibration.onEnterBackground()
+        controller.setLocked(false)
+        val scanner = QrScanner()
+        controller.onLuma = { luma, width, height, rowStride ->
+            if (pairing.value is PairingState.Scanning) scanner.scan(luma, width, height, rowStride)?.let(::onQrCode)
+        }
+    }
+
+    /** Aus dem Analyse-Thread; jeder Code wird nur einmal versucht, sonst liefe dieselbe Meldung in Schleife. */
+    private fun onQrCode(text: String) {
+        val before = pairing.value as? PairingState.Scanning ?: return
+        if (text == lastQrCode || !pairing.compareAndSet(before, PairingState.Connecting)) return
+        lastQrCode = text
+        uiScope.launch {
+            val problem = connection.connect(text)
+            if (pairing.value !is PairingState.Connecting) return@launch // inzwischen abgebrochen
+            if (problem == null) {
+                Toast.makeText(this@MainActivity, "Gekoppelt. Jetzt das Handy ins Stativ setzen.", Toast.LENGTH_LONG).show()
+                endPairing()
+            } else {
+                pairing.value = PairingState.Scanning(problem)
+            }
+        }
+    }
+
+    @Volatile
+    private var lastQrCode: String? = null
+
+    private fun endPairing() {
+        if (pairing.value is PairingState.Off) return
+        controller.onLuma = null
+        lastQrCode = null
+        pairing.value = PairingState.Off
+        calibration.onReturn()
     }
 
     /** Protokoll und Geräteangaben als ZIP ablegen und das Teilen-Menü öffnen. */
@@ -118,6 +186,7 @@ class MainActivity : ComponentActivity() {
             "Zustand: ${coordinator.state.value}",
             "Störung Kamera: ${controller.state.value.problem ?: "keine"}",
             "Störung Erkennung: ${throws.state.value.problem ?: "keine"}",
+            "Board: ${connection.info.value.state.text}",
         )
         uiScope.launch {
             val uri = withContext(Dispatchers.IO) { AppLog.guard("Diagnose-Export") { DiagnosticsExport.create(applicationContext, info) } }
@@ -159,6 +228,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         perf?.setForeground(true)
         controller.setForeground(true)
+        connection.setForeground(true)
         calibration.onReturn()
     }
 
@@ -170,6 +240,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         caller.stop()
+        endPairing()
+        connection.setForeground(false)
         calibration.onEnterBackground()
         controller.setForeground(false)
         perf?.setForeground(false)

@@ -12,7 +12,7 @@ Name der App; Package (`de.dartsiq.dartvision`), Ordner und Ablage heißen weite
 Was ein Build kann, steht zentral in `config/AppConfig.kt`.
 
 Automatische Dart-Erkennung mit einer Smartphone-Kamera, klassische Bildverarbeitung, alles lokal.
-Unabhängig von der Darts-IQ-Web-Anwendung. Branch: `experimental/#02-throw-detection-android`.
+Eigenständig lauffähig, optional mit einem Board in Darts-IQ gekoppelt. Branch: `experimental/#02-throw-detection-android`.
 Der Vorgänger-Prototyp ist unter dem Tag `archive/throw-detection-v10` archiviert.
 
 ## Stand: Phase 1 – Kamera-Grundlage
@@ -85,10 +85,13 @@ Für einen Kaltstart die App vorher ganz schließen; die Abfrage der Kameraberec
 
 Im laufenden Spiel dunkelt das Display nach 10 s ohne Berührung ab, Antippen macht es wieder hell (`DisplayConfig`).
 
-## Anbindung an Darts-IQ (vorbereitet)
+## Anbindung an Darts-IQ
 
-Die App ist rein lokal und hat keine Internet-Berechtigung. In `connection/` stehen nur die Schnittstellen für später
-(Verbindung, REST für Würfe, SignalR für Änderungen); aktiv ist allein `LocalConnectionService` („Nicht verbunden“).
+Ohne Kopplung arbeitet die App rein lokal und baut keine Verbindung auf. Mit „Koppeln“ und dem QR-Code vom Board
+(Darts-IQ → Board → „Kamera koppeln“) wird sie zum Sensor: `connection/BoardConnection` meldet alle 5 s den Zustand und sendet
+Darts und das Ende der Aufnahme einzeln und der Reihe nach. Gezählt und korrigiert wird nur am Board; Korrekturen kommen
+zurück und landen in `throws.csv`. Netzausfälle halten die Erkennung nicht auf, offene Darts werden nachgesendet.
+Unverschlüsselte Server (`http://`) erlauben nur `debug` und `internal`.
 Jeder Wurf hat schon eine feste Kennung (`throw_id` in `throws.csv`), die auch bei Korrekturen gleich bleibt.
 
 ## Voraussetzungen

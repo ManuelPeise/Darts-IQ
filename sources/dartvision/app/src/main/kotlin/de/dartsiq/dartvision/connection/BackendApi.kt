@@ -2,38 +2,50 @@ package de.dartsiq.dartvision.connection
 
 import de.dartsiq.dartvision.geometry.BoardField
 import de.dartsiq.dartvision.geometry.BoardRing
-import kotlinx.coroutines.flow.Flow
-import java.util.UUID
 
-/** REST-Zugriff auf Darts-IQ. Noch ohne Implementierung; Würfe gehen später nur hierüber, nie über die Live-Verbindung. */
+/** REST-Zugriff auf Darts-IQ. Netzfehler kommen als IOException, abgelehnte Anfragen als [BackendException]. */
 interface BackendApi {
-    suspend fun submitThrow(gameId: Long, request: ThrowRequest): ThrowStatus
+    /** Kopplungscode einlösen. */
+    suspend fun claim(baseUrl: String, code: String, name: String): ClaimedBoard
+
+    /** Sensor-Token gegen kurzlebiges Zugangstoken tauschen. */
+    suspend fun accessToken(baseUrl: String, sensorToken: String): String
+
+    suspend fun heartbeat(baseUrl: String, accessToken: String, request: Heartbeat): HeartbeatReply
+
+    /** [ageMs]: Zeit seit dem Foto, bei jedem Versuch neu (die Uhren von App und Server sind nicht gleich). */
+    suspend fun sendDart(baseUrl: String, accessToken: String, dart: BoardEvent.Dart, ageMs: Long)
+
+    suspend fun sendRoundEnd(baseUrl: String, accessToken: String, event: BoardEvent.RoundEnd)
 }
 
-/** Entspricht ThrowRequest im Backend. Dieselbe [throwId] zählt dort nur einmal, Wiederholen ist also gefahrlos. */
-data class ThrowRequest(
-    val throwId: UUID,
-    val participantId: Long,
-    val expectedVersion: Long,
-    /** 0 = daneben, 1–20, 25 = Bull. */
-    val segment: Int,
-    /** 1 = Single, 2 = Double, 3 = Triple. */
-    val multiplier: Int,
+class BackendException(val status: Int, message: String) : Exception(message)
+
+data class ClaimedBoard(val sensorToken: String, val boardName: String)
+
+data class Heartbeat(
+    val status: SensorStatus,
+    /** Korrekturen vom Board mitliefern (nur sinnvoll, wenn die Sitzung gespeichert wird). */
+    val wantsCorrections: Boolean,
+    /** Wert aus der letzten Antwort; null beim ersten Mal. */
+    val correctionsCursor: String?,
 )
 
-/** Entspricht ThrowStatusEnum im Backend. */
-enum class ThrowStatus { ACCEPTED, DUPLICATE, REJECTED, CONFLICT }
+data class HeartbeatReply(
+    val boardName: String,
+    /** Am Board ist ein Spiel geöffnet, in das die Darts zählen. */
+    val isGameOpen: Boolean,
+    val corrections: List<BoardCorrection>,
+    val correctionsCursor: String?,
+)
 
-/** Live-Änderungen (SignalR, /hubs/game). Noch ohne Implementierung; nur ein Anstoß, den Stand neu zu laden. */
-interface RealtimeClient {
-    val events: Flow<RealtimeEvent>
-
-    suspend fun start()
-
-    suspend fun stop()
+/** Zustand der App für das Board. Namen wie SensorStateEnum im Backend. */
+enum class SensorState(val wireName: String) {
+    STARTING("Starting"), CALIBRATING("Calibrating"), READY("Ready"), RUNNING("Running"), PAUSED("Paused"), ERROR("Error")
 }
 
-enum class RealtimeEvent { GAME_CHANGED, DEVICE_CHANGED }
+/** [problem]: Ursache einer Störung, für Spieler formuliert. */
+data class SensorStatus(val state: SensorState, val problem: String? = null)
 
 /** Feld als Segment und Multiplikator, wie das Backend es erwartet. */
 fun BoardField.toBackend(): Pair<Int, Int> = when (ring) {
@@ -43,4 +55,13 @@ fun BoardField.toBackend(): Pair<Int, Int> = when (ring) {
     BoardRing.DOUBLE -> sector to 2
     BoardRing.TRIPLE -> sector to 3
     BoardRing.SINGLE -> sector to 1
+}
+
+/** Umkehrung von [toBackend]. */
+fun fieldFromBackend(segment: Int, multiplier: Int): BoardField = when {
+    segment == 0 -> BoardField(BoardRing.MISS, 0)
+    segment == 25 -> BoardField(if (multiplier == 2) BoardRing.DOUBLE_BULL else BoardRing.OUTER_BULL, 0)
+    multiplier == 3 -> BoardField(BoardRing.TRIPLE, segment)
+    multiplier == 2 -> BoardField(BoardRing.DOUBLE, segment)
+    else -> BoardField(BoardRing.SINGLE, segment)
 }
