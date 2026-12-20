@@ -37,6 +37,18 @@ class HttpBackendApi : BackendApi {
         return HeartbeatReply(r.getString("deviceName"), r.optBoolean("isGameOpen"), corrections, cursor)
     }
 
+    override suspend fun announcements(baseUrl: String, accessToken: String, after: CallerCursor?): AnnouncementBatch {
+        val query = if (after == null) "" else "?gameId=${after.gameId}&after=${after.sequence}"
+        val r = request("GET", baseUrl, "Sensor/Announcements$query", accessToken, null, LONG_POLL_TIMEOUT_MS)
+        if (!r.has("gameId")) return AnnouncementBatch(null, emptyList())
+        val list = r.optJSONArray("items")
+        val items = (0 until (list?.length() ?: 0)).map { i ->
+            val a = list!!.getJSONObject(i)
+            Announcement(a.getString("text"), a.getString("kind") == "PlayerCall")
+        }
+        return AnnouncementBatch(CallerCursor(r.getLong("gameId"), r.getInt("cursor")), items)
+    }
+
     override suspend fun sendDart(baseUrl: String, accessToken: String, dart: BoardEvent.Dart, ageMs: Long) {
         val (segment, multiplier) = dart.field.toBackend()
         val body = JSONObject()
@@ -56,19 +68,26 @@ class HttpBackendApi : BackendApi {
         post(baseUrl, "Detection/RoundEnd", accessToken, JSONObject().put("roundId", event.roundId.toString()))
     }
 
-    private suspend fun post(baseUrl: String, path: String, token: String?, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun post(baseUrl: String, path: String, token: String?, body: JSONObject): JSONObject =
+        request("POST", baseUrl, path, token, body, TIMEOUT_MS)
+
+    private suspend fun request(
+        method: String, baseUrl: String, path: String, token: String?, body: JSONObject?, readTimeoutMs: Int,
+    ): JSONObject = withContext(Dispatchers.IO) {
         val connection = URI("$baseUrl/api/$path").toURL().openConnection() as HttpURLConnection
         try {
-            connection.requestMethod = "POST"
+            connection.requestMethod = method
             connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
+            connection.readTimeout = readTimeoutMs
             // Ein Umleiten würde das Token an eine andere Adresse schicken
             connection.instanceFollowRedirects = false
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connection.setRequestProperty("Accept", "application/json")
             if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
 
             val status = connection.responseCode
             val text = (if (status < 400) connection.inputStream else connection.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
@@ -90,6 +109,9 @@ class HttpBackendApi : BackendApi {
 
     private companion object {
         const val TIMEOUT_MS = 5_000
+
+        /** Der Server hält die Anfrage bis zu 20 s offen. */
+        const val LONG_POLL_TIMEOUT_MS = 30_000
         const val MAX_PROBLEM = 200
 
         /** Das Backend nimmt nur Lagen bis hier an; weiter außen ist es ohnehin „daneben“. */

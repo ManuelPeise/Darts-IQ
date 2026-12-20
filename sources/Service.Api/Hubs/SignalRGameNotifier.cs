@@ -9,9 +9,12 @@ namespace Service.Api.Hubs
     {
         private readonly IHubContext<GameHub> _hub;
 
-        public SignalRGameNotifier(IHubContext<GameHub> hub)
+        private readonly IAnnouncementSignal _announcements;
+
+        public SignalRGameNotifier(IHubContext<GameHub> hub, IAnnouncementSignal announcements)
         {
             _hub = hub;
+            _announcements = announcements;
         }
 
         public Task GameChangedAsync(GameStateDto state, CancellationToken ct = default)
@@ -19,6 +22,12 @@ namespace Service.Api.Hubs
 
         public Task DeviceChangedAsync(long deviceId, CancellationToken ct = default)
             => _hub.Clients.Group(GameHub.DeviceGroup(deviceId)).SendAsync("DeviceChanged", new { deviceId }, ct);
+
+        public Task AnnouncedAsync(long deviceId, CancellationToken ct = default)
+        {
+            _announcements.Pulse(deviceId);
+            return Task.CompletedTask;
+        }
 
         public Task OnlineChangedAsync(IEnumerable<long> userIds, long? matchId = null, long? gameId = null, CancellationToken ct = default)
         {

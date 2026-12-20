@@ -307,6 +307,17 @@ namespace Data.Database
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+            modelBuilder.Entity<GameAnnouncementEntity>(entity =>
+            {
+                entity.ToTable("game_announcements");
+                // Keine Ansage doppelt, auch nicht bei parallelem Zugriff.
+                entity.HasIndex(a => new { a.GameId, a.Sequence }).IsUnique();
+                entity.HasOne(a => a.Game)
+                    .WithMany(g => g.Announcements)
+                    .HasForeignKey(a => a.GameId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
             modelBuilder.Entity<PlayerLegStatsEntity>(entity =>
             {
                 entity.ToTable("player_leg_stats");

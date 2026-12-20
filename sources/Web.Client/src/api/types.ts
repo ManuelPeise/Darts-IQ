@@ -81,7 +81,12 @@ export interface CreateParticipantRequest {
   botId?: number
 }
 
+/** Automatic: Kamera zählt und die App sagt an. Manual: Eingabe in der Web-App, der Browser sagt an. */
+export type GameInputMode = 'Manual' | 'Automatic'
+
 export interface CreateGameRequest {
+  /** Automatic nur am Board mit gekoppelter Kamera; ohne Angabe Manual. */
+  inputMode?: GameInputMode
   mode: GameMode
   /** Bereich, in dem das Spiel gestartet wird */
   kind?: GameKind
@@ -135,8 +140,25 @@ export interface ParticipantStateDto {
 
 export type GameEndReason = 'Regular' | 'Forfeit' | 'Timeout'
 
+export type AnnouncementKind = 'GameStart' | 'ThrowFirst' | 'PlayerCall' | 'Score' | 'Bust' | 'LegWon' | 'MatchWon'
+
+export interface AnnouncementDto {
+  sequence: number
+  kind: AnnouncementKind
+  /** Englisch, fertig zum Sprechen. */
+  text: string
+}
+
+export interface AnnouncementsDto {
+  cursor: number
+  items: AnnouncementDto[]
+}
+
 export interface GameStateDto {
   gameId: number
+  inputMode: GameInputMode
+  /** Nummer der letzten Ansage; bei Änderung neue abholen. */
+  announcementCount: number
   mode: GameMode
   kind: GameKind
   /** Gibt die Darts von Gästen und Bots ein (Konto) … */

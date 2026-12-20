@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
+import { darts } from './support/game'
 import { createActivatedUser, signIn } from './support/users'
 
 /**
@@ -27,6 +28,20 @@ class FakeCamera {
 
   heartbeat = () => this.post('Sensor/Heartbeat', { state: 'Running' })
 
+  private game: number | undefined
+  private cursor = 0
+
+  /** Wie die App: wartet, bis die Ansagen da sind (höchstens 20 s je Abruf). */
+  async announcements(): Promise<string[]> {
+    const query = this.game === undefined ? '' : `?gameId=${this.game}&after=${this.cursor}`
+    const res = await this.request.get(`/api/Sensor/Announcements${query}`, { headers: { Authorization: `Bearer ${this.token}` }, timeout: 30_000 })
+    expect(res.ok()).toBe(true)
+    const body = await res.json()
+    this.game = body.gameId
+    this.cursor = body.cursor
+    return body.items.map((i: { text: string }) => i.text)
+  }
+
   async dart(segment: number, multiplier: number, isEstimated = false) {
     const res = await this.post('Detection/Dart', { throwId: randomUUID(), roundId: this.round, segment, multiplier, isEstimated, ageMs: 900 })
     return (await res.json()).outcome as string
@@ -44,7 +59,21 @@ async function sensorCode(board: Page) {
   return new URL((await link.textContent())!.trim()).searchParams.get('code')!
 }
 
+/** Sprachausgabe durch ein Protokoll ersetzen: Jeder gesprochene Text landet in window.spoken. */
+async function recordSpeech(page: Page) {
+  await page.addInitScript(() => {
+    const spoken: string[] = []
+    Object.assign(window, { spoken })
+    window.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
+      spoken.push(u.text)
+      setTimeout(() => u.onend?.(new Event('end') as SpeechSynthesisEvent), 5)
+    }
+  })
+}
+const spoken = (page: Page) => page.evaluate(() => (window as unknown as { spoken: string[] }).spoken)
+
 test('Kamera koppeln, Darts zählen, vor dem Ziehen korrigieren und fehlenden Dart nachtragen', async ({ page: board, request }) => {
+  await recordSpeech(board)
   const owner = await createActivatedUser(request, 'cown')
   await signIn(board, owner)
   await board.goto('/board/setup')
@@ -66,10 +95,12 @@ test('Kamera koppeln, Darts zählen, vor dem Ziehen korrigieren und fehlenden Da
   }
   await board.getByRole('radiogroup', { name: 'Startpunkte' }).getByRole('radio', { name: '301', exact: true }).click()
   await board.getByRole('radiogroup', { name: 'Check-out' }).getByRole('radio', { name: 'Straight Out', exact: true }).click()
+  await board.getByRole('radiogroup', { name: 'Darts zählen' }).getByRole('radio', { name: 'Kamera' }).click()
   const active = board.waitForResponse((r) => r.url().includes('/api/Detection/ActiveGame') && r.ok())
   await board.getByRole('button', { name: 'X01 starten' }).click()
   await expect(board).toHaveURL(/\/game\/\d+$/)
   await active
+  expect(await camera.announcements()).toEqual(['Game On!', 'Tom, throw first!', 'Tom, you require 301.'])
   const slots = board.getByRole('group', { name: 'Aufnahme der Kamera' })
 
   // 3. Drei Darts, einer geschätzt; der überzählige vierte zählt nicht für Ben
@@ -87,7 +118,9 @@ test('Kamera koppeln, Darts zählen, vor dem Ziehen korrigieren und fehlenden Da
   await expect(board.getByText('161', { exact: true }).first()).toBeVisible()
 
   // 5. Ziehen bestätigt: normale Eingabe ist zurück, Undo gesperrt
+  const waiting = camera.announcements()
   await camera.pull()
+  expect(await waiting).toEqual(['One hundred and forty', 'Ben, you require 301.'])
   await expect(slots).toHaveCount(0)
   await expect(board.getByRole('button', { name: 'Rückgängig' })).toBeDisabled()
 
@@ -99,4 +132,34 @@ test('Kamera koppeln, Darts zählen, vor dem Ziehen korrigieren und fehlenden Da
   await board.getByRole('button', { name: 'Daneben' }).click()
   await expect(board.getByText(/Ein Dart fehlt/)).toHaveCount(0)
   await expect(board.getByText('276', { exact: true }).first()).toBeVisible()
+  expect(await camera.announcements()).toEqual(['Twenty-five', 'Tom, you require 161.'])
+
+  // 7. Im Kamera-Spiel hat der Browser nichts gesagt
+  expect(await spoken(board)).toEqual([])
+})
+
+test('Handeingabe: nur der Browser sagt an, jede Ansage genau einmal', async ({ page: board, request }) => {
+  await recordSpeech(board)
+  const owner = await createActivatedUser(request, 'call')
+  await signIn(board, owner)
+  await board.goto('/board/setup')
+  await board.getByLabel('Name des Geräts').fill('Caller-Board')
+  await board.getByRole('button', { name: 'Als Eingabegerät einrichten' }).click()
+  await expect(board).toHaveURL(/\/board$/)
+  for (const name of ['Tom', 'Ben']) {
+    await board.getByRole('button', { name: /^Gast$/ }).click()
+    await board.getByRole('textbox', { name: /Name Gast/ }).last().fill(name)
+  }
+  await board.getByRole('radiogroup', { name: 'Startpunkte' }).getByRole('radio', { name: '301', exact: true }).click()
+  await board.getByRole('button', { name: 'X01 starten' }).click()
+  await expect.poll(() => spoken(board)).toEqual(['Game On!', 'Tom, throw first!', 'Tom, you require 301.'])
+
+  await darts(board, 'T20', 'S20', 'S1')
+  await expect.poll(async () => (await spoken(board)).slice(3)).toEqual(['Eighty-one', 'Ben, you require 301.'])
+
+  // Neu laden wiederholt nichts
+  await board.reload()
+  await expect(board.getByText('220', { exact: true }).first()).toBeVisible()
+  await board.waitForTimeout(1_000)
+  expect(await spoken(board)).toEqual([])
 })

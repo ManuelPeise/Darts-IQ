@@ -89,7 +89,8 @@ Im laufenden Spiel dunkelt das Display nach 10 s ohne Berührung ab, Antippen ma
 
 Ohne Kopplung arbeitet die App rein lokal und baut keine Verbindung auf. Mit „Koppeln“ und dem QR-Code vom Board
 (Darts-IQ → Board → „Kamera koppeln“) wird sie zum Sensor: `connection/BoardConnection` meldet alle 5 s den Zustand und sendet
-Darts und das Ende der Aufnahme einzeln und der Reihe nach. Gezählt und korrigiert wird nur am Board; Korrekturen kommen
+Darts und das Ende der Aufnahme einzeln und der Reihe nach. Gezählt und korrigiert wird nur am Board. Die Ansagen kommen
+als fertiger Text aus dem Backend (`audio/ScoreCaller`), der Browser schweigt dann; Korrekturen kommen
 zurück und landen in `throws.csv`. Netzausfälle halten die Erkennung nicht auf, offene Darts werden nachgesendet.
 Unverschlüsselte Server (`http://`) erlauben nur `debug` und `internal`.
 Jeder Wurf hat schon eine feste Kennung (`throw_id` in `throws.csv`), die auch bei Korrekturen gleich bleibt.

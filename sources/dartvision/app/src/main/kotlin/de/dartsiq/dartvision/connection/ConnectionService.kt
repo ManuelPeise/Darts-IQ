@@ -39,4 +39,7 @@ data class Pairing(val baseUrl: String, val sensorToken: String, val boardName: 
 
 interface PairingStore {
     var pairing: Pairing?
+
+    /** Übersteht einen Neustart der App, damit keine Ansage doppelt kommt. */
+    var callerCursor: CallerCursor?
 }

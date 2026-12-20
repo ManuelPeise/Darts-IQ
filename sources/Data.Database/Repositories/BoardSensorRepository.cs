@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Shared.Interfaces.Data.Repositories;
 using Shared.Models.Entities.Device;
+using Shared.Models.Internal.Device;
 
 namespace Data.Database.Repositories
 {
@@ -18,6 +19,12 @@ namespace Data.Database.Repositories
 
         public Task<BoardSensorEntity?> GetByDeviceAsync(long deviceId, CancellationToken ct = default)
             => DbSet.FirstOrDefaultAsync(s => s.DeviceId == deviceId, ct);
+
+        public Task<SensorTarget?> GetTargetAsync(long sensorId, CancellationToken ct = default)
+            => DbSet
+                .Where(s => s.Id == sensorId && !s.Device.IsBlocked)
+                .Select(s => new SensorTarget(s.DeviceId, s.Device.ActiveGameId))
+                .FirstOrDefaultAsync(ct);
 
         public async Task AddPairingCodeAsync(SensorPairingCodeEntity code, CancellationToken ct = default)
             => await Context.Set<SensorPairingCodeEntity>().AddAsync(code, ct);

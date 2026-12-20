@@ -22,6 +22,12 @@ namespace Shared.Models.External.Game
         /// <summary>Für ExpectedVersion bei Wurf/Undo/Redo.</summary>
         public long Version { get; set; }
 
+        /// <summary>Automatic: Kamera zählt und die App sagt an.</summary>
+        public GameInputModeEnum InputMode { get; set; }
+
+        /// <summary>Nummer der letzten Ansage; bei Änderung neue Ansagen abholen.</summary>
+        public int AnnouncementCount { get; set; }
+
         public X01SettingsDto? X01 { get; set; }
         public CricketSettingsDto? Cricket { get; set; }
         public SegmentTrainingSettingsDto? SegmentTraining { get; set; }

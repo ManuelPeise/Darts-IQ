@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Shared.Interfaces.Logic.Devices;
 using Shared.Models.External.Device;
+using Shared.Models.External.Game;
 using Shared.Models.Internal.Auth;
 
 namespace Service.Api.Controllers
@@ -67,6 +68,14 @@ namespace Service.Api.Controllers
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public Task<IActionResult> Token(SensorTokenRequest request, CancellationToken ct)
             => Execute(async () => Ok(await _sensors.AuthenticateAsync(request.SensorToken, ct)));
+
+        /// <summary>Neue Ansagen für die App; wartet bis zu 20 s auf die nächste. Direkt danach wieder aufrufen.</summary>
+        [HttpGet]
+        [Authorize(Roles = AuthClaimTypes.SensorRole)]
+        [ProducesResponseType<AnnouncementsDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public Task<IActionResult> Announcements(CancellationToken ct, [FromQuery] long? gameId = null, [FromQuery] int after = 0)
+            => WithSensor(async sensorId => Ok(await _sensors.WaitForAnnouncementsAsync(sensorId, gameId, after, ct)));
 
         /// <summary>Zustand melden (alle 5 s). 401 = Kamera entfernt, ersetzt oder Board gesperrt.</summary>
         [HttpPost]

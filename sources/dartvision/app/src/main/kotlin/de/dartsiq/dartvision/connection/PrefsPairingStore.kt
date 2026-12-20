@@ -20,9 +20,20 @@ class PrefsPairingStore(context: Context) : PairingStore {
             edit.apply()
         }
 
+    override var callerCursor: CallerCursor?
+        get() = if (prefs.contains(KEY_CALLER_GAME)) CallerCursor(prefs.getLong(KEY_CALLER_GAME, 0), prefs.getInt(KEY_CALLER_SEQUENCE, 0)) else null
+        set(value) {
+            val edit = prefs.edit()
+            if (value == null) edit.remove(KEY_CALLER_GAME).remove(KEY_CALLER_SEQUENCE)
+            else edit.putLong(KEY_CALLER_GAME, value.gameId).putInt(KEY_CALLER_SEQUENCE, value.sequence)
+            edit.apply()
+        }
+
     private companion object {
         const val KEY_URL = "base_url"
         const val KEY_TOKEN = "sensor_token"
         const val KEY_BOARD = "board_name"
+        const val KEY_CALLER_GAME = "caller_game"
+        const val KEY_CALLER_SEQUENCE = "caller_sequence"
     }
 }

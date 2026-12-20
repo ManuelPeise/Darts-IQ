@@ -16,5 +16,8 @@ namespace Shared.Interfaces.Services
 
         /// <summary>Eingabegerät: verbundene Spieler oder Status geändert (Board-Ansicht neu laden).</summary>
         Task DeviceChangedAsync(long deviceId, CancellationToken ct = default);
+
+        /// <summary>Neue Ansage für die Kamera-App dieses Boards.</summary>
+        Task AnnouncedAsync(long deviceId, CancellationToken ct = default);
     }
 }

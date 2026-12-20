@@ -13,11 +13,27 @@ interface BackendApi {
 
     suspend fun heartbeat(baseUrl: String, accessToken: String, request: Heartbeat): HeartbeatReply
 
+    /** Neue Ansagen; der Server antwortet erst, wenn es welche gibt, spätestens nach 20 s. [after] null = von vorn. */
+    suspend fun announcements(baseUrl: String, accessToken: String, after: CallerCursor?): AnnouncementBatch
+
     /** [ageMs]: Zeit seit dem Foto, bei jedem Versuch neu (die Uhren von App und Server sind nicht gleich). */
     suspend fun sendDart(baseUrl: String, accessToken: String, dart: BoardEvent.Dart, ageMs: Long)
 
     suspend fun sendRoundEnd(baseUrl: String, accessToken: String, event: BoardEvent.RoundEnd)
 }
+
+/** Bis zu welcher Ansage eines Spiels schon gesprochen wurde. */
+data class CallerCursor(val gameId: Long, val sequence: Int)
+
+/** Fertiger englischer Text aus dem Backend. */
+data class Announcement(
+    val text: String,
+    /** Aufruf des nächsten Spielers; entfällt, wenn schon eine neuere Ansage wartet. */
+    val isPlayerCall: Boolean,
+)
+
+/** [cursor] null: Am Board ist kein Spiel geöffnet. */
+data class AnnouncementBatch(val cursor: CallerCursor?, val items: List<Announcement>)
 
 class BackendException(val status: Int, message: String) : Exception(message)
 

@@ -5,6 +5,9 @@ namespace Shared.Interfaces.Data.Repositories
 {
     public interface IGameRepository : IRepository<GameEntity>
     {
+        /// <summary>Ansagen mit höherer Sequence als <paramref name="after"/>, der Reihe nach (ohne Änderungsverfolgung).</summary>
+        Task<IReadOnlyList<GameAnnouncementEntity>> GetAnnouncementsAsync(long gameId, int after, CancellationToken ct = default);
+
         /// <summary>Lädt ein Spiel mit Teilnehmern (inkl. Benutzer) und allen Darts.</summary>
         Task<GameEntity?> GetWithDetailsAsync(long gameId, CancellationToken ct = default);
 

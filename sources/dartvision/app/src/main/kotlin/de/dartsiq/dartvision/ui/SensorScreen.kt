@@ -81,7 +81,7 @@ fun SensorScreen(
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                hint ?: "Gezählt und korrigiert wird am Board.",
+                hint ?: "Korrigiert wird am Board. Die Ansagen kommen von hier.",
                 color = if (hint != null) Warning else Color.Gray,
                 fontSize = if (hint != null) 20.sp else 15.sp,
                 textAlign = TextAlign.Center,

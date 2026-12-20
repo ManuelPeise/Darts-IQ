@@ -213,6 +213,7 @@ namespace Web.Api.Bundles
             services.AddSingleton<ISensorStatusTracker, SensorStatusTracker>();
             services.AddScoped<ISensorLogic, SensorLogic>();
             services.AddScoped<IDetectionLogic, DetectionLogic>();
+            services.AddSingleton<IAnnouncementSignal, AnnouncementSignal>();
         }
     }
 }

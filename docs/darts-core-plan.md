@@ -148,6 +148,14 @@ Mit einer Kamera am Board gilt zusätzlich (`DetectionLogic`, `ThrowEngine.SetTu
 - Ein Dart, der das **Spiel** beendet, wird erst beim Ziehen gebucht (sonst wären Ergebnis und Bot-Lernen vor der Korrektur geschrieben).
 - Während einer offenen Aufnahme sind Handeingabe, Undo/Redo und Bot-Würfe gesperrt (409).
 
+### Ansagen (Caller)
+
+- Der `AnnouncementBuilder` erzeugt die Ansagen im Backend als fertigen englischen Text; Web-App und Kamera-App sprechen sie nur.
+- `games.InputMode` bestimmt den Sprecher: `Manual` = Browser (Kamera zählt nicht), `Automatic` = Kamera-App. Jede Ansage behält den Sprecher, der bei ihrer Entstehung galt.
+- Handeingabe: nach Abschluss der Aufnahme. Kamera: erst nach dem Ziehen. Dieselbe Aufnahme wird nach Undo/Redo nur bei geändertem Ergebnis erneut angesagt.
+- Ansagen älter als 10 s werden nicht nachgeholt. Angesagt wird nur am Board und bei reinen Bot-Duellen.
+- Bust und Checkout ersetzen die Punkte; nach dem Spielgewinn folgt nichts mehr. Sätze gibt es nicht.
+
 ### Schnittstelle (Entwurf)
 
 ```csharp

@@ -28,9 +28,20 @@ namespace Shared.Interfaces.Logic.Game
         /// <summary>Lässt den Bot am Zug genau einen Dart werfen (nur der Ersteller).</summary>
         Task<ThrowResponseDto> BotThrowAsync(GameActor actor, long gameId, VersionRequest request, CancellationToken ct = default);
 
+        // ---- Caller
+
+        /// <summary>Neue Ansagen, die der Browser sprechen soll. Im Kamera-Spiel immer leer.</summary>
+        Task<AnnouncementsDto> GetAnnouncementsAsync(GameActor actor, long gameId, int after, CancellationToken ct = default);
+
+        /// <summary>Wie oben für einen bestimmten Sprecher (Kamera-App über Logic.Devices).</summary>
+        Task<AnnouncementsDto> GetAnnouncementsAsync(GameActor actor, long gameId, int after, GameInputModeEnum speaker, CancellationToken ct = default);
+
+        /// <summary>Zwischen Kamera und Handeingabe wechseln (nur das Board, nur zwischen zwei Aufnahmen).</summary>
+        Task<GameStateDto> SetInputModeAsync(GameActor actor, long gameId, GameInputModeEnum inputMode, CancellationToken ct = default);
+
         // ---- Kamera am Board (über Logic.Devices)
 
-        /// <summary>Wer als Nächstes wirft; null, wenn das Spiel beendet ist.</summary>
+        /// <summary>Wer als Nächstes wirft; null, wenn das Spiel beendet ist oder von Hand gezählt wird.</summary>
         Task<TurnStart?> GetTurnStartAsync(GameActor actor, long gameId, CancellationToken ct = default);
 
         /// <summary>

@@ -55,11 +55,14 @@ namespace Tests.Unit.Devices
                 Id = GameId,
                 Mode = GameModeEnum.X01,
                 SettingsJson = GameSettingsSerializer.Serialize(new X01Settings { StartScore = 301, OutMode = X01OutModeEnum.Straight, LegsToWin = 3 }),
-                CreatedByDeviceId = DeviceId
+                CreatedByDeviceId = DeviceId,
+                InputMode = GameInputModeEnum.Automatic
             };
             game.Participants.Add(new GameParticipantEntity { Id = Tom, Order = 0, Type = ParticipantTypeEnum.Guest, GuestName = "Tom" });
             game.Participants.Add(new GameParticipantEntity { Id = Ben, Order = 1, Type = second, GuestName = "Ben" });
             _uow.Games.GetWithDetailsAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+            _uow.Games.GetAnnouncementsAsync(GameId, Arg.Any<int>(), Arg.Any<CancellationToken>())
+                .Returns(call => game.Announcements.Where(a => a.Sequence > call.Arg<int>()).OrderBy(a => a.Sequence).ToList());
             return game;
         }
 
@@ -136,6 +139,67 @@ namespace Tests.Unit.Devices
             var state = await State();
             Assert.Equal((long?)Ben, state.CurrentParticipantId);
             Assert.False(state.CanUndo);
+        }
+
+        private string Said() => string.Join(" | ", _game.Announcements.OrderBy(a => a.Sequence).Select(a => a.Text));
+
+        [Fact]
+        public async Task Announcement_OnlyAfterPull_WithCorrectedScore()
+        {
+            await See("S1", estimated: true);
+            await See("T20");
+            await See("T20");
+            await _sut.CorrectAsync(DeviceId, (await Visit())!.Darts[0].DetectionId, Field("T20"));
+            Assert.Equal("", Said());
+
+            await Pull();
+
+            Assert.Equal("One hundred and eighty | Ben, you require 301.", Said());
+            Assert.All(_game.Announcements, a => Assert.Equal(GameInputModeEnum.Automatic, a.Speaker));
+        }
+
+        [Fact]
+        public async Task Announcement_MissingDart_WaitsForAnswer()
+        {
+            await See("T20");
+            await See("S1");
+            await Pull();
+            Assert.Equal("", Said());
+
+            await _sut.AddAsync(DeviceId, (await Visit())!.VisitId, Missing("S20"));
+
+            Assert.Equal("Eighty-one | Ben, you require 301.", Said());
+        }
+
+        [Fact]
+        public async Task Announcement_RepeatedPull_SaysNothingNew()
+        {
+            await See("S1");
+            await See("S1");
+            await See("S1");
+            await _sut.EndRoundAsync(SensorId, _round);
+            await _sut.EndRoundAsync(SensorId, _round);
+
+            Assert.Equal("Three | Ben, you require 301.", Said());
+        }
+
+        [Fact]
+        public async Task ManualGame_IgnoresCamera()
+        {
+            _game.InputMode = GameInputModeEnum.Manual;
+
+            Assert.Equal(DetectionOutcomeEnum.Ignored, await See("T20"));
+            Assert.Equal(0, _game.Darts.Count);
+        }
+
+        [Fact]
+        public async Task InputMode_OpenVisit_CannotSwitch()
+        {
+            await See("T20");
+
+            var ex = await Assert.ThrowsAsync<GameException>(() => _games.SetInputModeAsync(GameActor.Device(DeviceId), GameId, GameInputModeEnum.Manual));
+
+            Assert.Equal(GameErrorTypeEnum.VisitOpen, ex.ErrorType);
         }
 
         [Fact]

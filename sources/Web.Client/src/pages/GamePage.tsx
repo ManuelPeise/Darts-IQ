@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CameraOff, ChevronLeft, Flag, Keyboard, Target, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { cameraApi, cameraKeys } from '@/api/camera'
 import { gameApi } from '@/api/game'
-import type { CurrentVisitDto, GameStateDto, ThrowRejectReason, ThrowResponseDto } from '@/api/types'
+import type { CurrentVisitDto, GameInputMode, GameStateDto, ThrowRejectReason, ThrowResponseDto } from '@/api/types'
 import { cameraStatus } from '@/components/camera/cameraStatus'
 import { useCameraStatus, useCameraVisit } from '@/components/camera/useCamera'
 import type { VisitEdit } from '@/components/camera/visit'
@@ -96,6 +96,9 @@ export function GamePage() {
   const currentVisit = useCameraVisit(gameId, !!deviceId, !!camera?.isPaired)
   const visit = currentVisit?.activeGameId === gameId ? currentVisit.visit : undefined
   const visitOpen = visit?.gameId === gameId
+  const automatic = state?.inputMode === 'Automatic'
+  // Wegen eines Ausfalls auf Handeingabe umgestellt: Rückweg anbieten, sobald die Kamera wieder da ist.
+  const [fellBack, setFellBack] = useState(false)
   const [edit, setEdit] = useState<VisitEdit>(null)
   // Neue Aufnahme oder gezogen: Auswahl verwerfen.
   useEffect(() => setEdit(null), [visit?.visitId, visit?.canCorrect])
@@ -138,6 +141,16 @@ export function GamePage() {
     onSettled: () => void queryClient.invalidateQueries({ queryKey }),
   })
 
+  const switchInput = useMutation({
+    mutationFn: (mode: GameInputMode) => gameApi.setInputMode(gameId, mode),
+    onSuccess: (s) => {
+      queryClient.setQueryData<GameStateDto>(queryKey, s)
+      setFellBack(s.inputMode === 'Manual')
+      setNotice(null)
+    },
+    onError: (err) => setNotice(errorMessage(err)),
+  })
+
   const endGame = useMutation({
     mutationFn: (run: () => Promise<GameStateDto>) => run(),
     onSuccess: (s) => {
@@ -160,9 +173,9 @@ export function GamePage() {
     return () => window.clearTimeout(botTimer.current)
   }, [botVersion, gameId])
 
-  // Caller nur am Board (Eingabegerät): sagt Aufnahmen, Rest und Leg-/Spielgewinn an.
+  // Caller am Board und bei Bot-Duellen; im Kamera-Spiel sagt nur die App an.
   const botsOnly = !!state && state.participants.every((p) => p.type === 'Bot')
-  const caller = useCaller(state, !!deviceId || botsOnly, visitOpen)
+  const caller = useCaller(state, !!deviceId || botsOnly)
   // Am Board während des Spiels nicht in den Standby gehen.
   useWakeLock(!!deviceId)
 
@@ -280,7 +293,7 @@ export function GamePage() {
                 <Flag />
               </Button>
             )}
-            {(deviceId || botsOnly) && callerSupported && (
+            {(deviceId || botsOnly) && callerSupported && !automatic && (
               <Button variant="outline" size="icon" onClick={caller.toggle} aria-pressed={caller.enabled}
                 aria-label={caller.enabled ? 'Caller ausschalten' : 'Caller einschalten'}>
                 {caller.enabled ? <Volume2 /> : <VolumeX />}
@@ -300,10 +313,21 @@ export function GamePage() {
         </p>
       )}
 
-      {cameraInfo && cameraInfo.tone !== 'ok' && !finished && (
-        <p role="status" className="-mb-1 flex items-center justify-center gap-2 rounded-md bg-surface px-3 py-1.5 text-sm text-warning">
-          <CameraOff className="size-4 shrink-0" aria-hidden="true" /> Kamera: {cameraInfo.text}{cameraInfo.tone === 'off' && !visitOpen && ' – Darts bitte von Hand eingeben'}
-        </p>
+      {automatic && !finished && (!cameraInfo || cameraInfo.tone !== 'ok') && (
+        <div role="status" className="-mb-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-md bg-surface px-3 py-1.5 text-sm text-warning">
+          <span className="flex items-center gap-2">
+            <CameraOff className="size-4 shrink-0" aria-hidden="true" /> Kamera: {cameraInfo?.text ?? 'Nicht mehr gekoppelt'}
+          </span>
+          {cameraInfo?.tone !== 'busy' && (visitOpen
+            ? <span>Zum Umstellen zuerst die Aufnahme abschließen.</span>
+            : <Button variant="outline" className="h-9 px-4 text-sm" disabled={switchInput.isPending} onClick={() => switchInput.mutate('Manual')}>Auf Handeingabe umstellen</Button>)}
+        </div>
+      )}
+      {fellBack && !automatic && !finished && cameraInfo?.tone === 'ok' && (
+        <div role="status" className="-mb-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-md bg-surface px-3 py-1.5 text-sm text-muted-foreground">
+          Die Kamera ist wieder da.
+          <Button variant="outline" className="h-9 px-4 text-sm" disabled={switchInput.isPending} onClick={() => switchInput.mutate('Automatic')}>Wieder mit Kamera zählen</Button>
+        </div>
       )}
 
       {confirmForfeit && !finished && (

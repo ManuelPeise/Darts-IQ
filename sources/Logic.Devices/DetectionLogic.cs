@@ -127,6 +127,7 @@ namespace Logic.Devices
             device.ActiveGameId = gameId;
             await _unitOfWork.SaveChangesAsync(ct);
             await NotifyDeviceAsync(deviceId, ct);
+            await _notifier.AnnouncedAsync(deviceId, ct); // die App wartet evtl. noch auf das vorige Spiel
             return await GetCurrentAsync(device, ct);
         }
 

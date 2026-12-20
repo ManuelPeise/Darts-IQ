@@ -5,8 +5,9 @@ import { Bot, Plus, UserRound, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { DEFAULT_BOT_KEY, botApi, botKeys } from '@/api/bots'
 import { gameApi } from '@/api/game'
-import type { BotDto, CreateGameRequest, CreateParticipantRequest, DeviceSessionDto, GameKind, GameMode, X01OutMode } from '@/api/types'
+import type { BotDto, CreateGameRequest, CreateParticipantRequest, DeviceSessionDto, GameInputMode, GameKind, GameMode, X01OutMode } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { useCameraStatus } from '@/components/camera/useCamera'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -72,6 +73,10 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
         : [{ key: 0, type: 'Me' }],
   )
   const [starter, setStarter] = useState(0)
+  // Vorgabe: Kamera, wenn sie gerade verbunden ist; eine eigene Wahl bleibt.
+  const camera = useCameraStatus(board)
+  const [chosenInput, setChosenInput] = useState<GameInputMode | null>(null)
+  const inputMode: GameInputMode = !camera?.isPaired ? 'Manual' : chosenInput ?? (camera.isOnline ? 'Automatic' : 'Manual')
 
   // Board-Modus: Spieler, die sich am Gerät abgemeldet haben, fallen aus der Aufstellung.
   useEffect(() => {
@@ -112,7 +117,7 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
             return botByKey(e.botKey)?.id ? { type: 'Bot', botId: botByKey(e.botKey)!.id! } : { type: 'Bot', botKey: e.botKey }
         }
       })
-      const request: CreateGameRequest = { mode, kind: area, participants, startingParticipantIndex: starter }
+      const request: CreateGameRequest = { mode, kind: area, participants, startingParticipantIndex: starter, inputMode }
       if (mode === 'X01') request.x01 = { startScore, outMode, legsToWin }
       if (mode === 'Cricket') request.cricket = { legsToWin }
       if (mode === 'SegmentTraining') request.segmentTraining = { targetSegment, targetMultiplier: targetSegment === 25 ? Math.min(targetMultiplier, 2) : targetMultiplier, dartCount }
@@ -201,6 +206,16 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
       </div>
 
       <div className="flex flex-col gap-6">
+      {camera?.isPaired && (
+        <Field label="Darts zählen">
+          <Segmented label="Darts zählen" value={inputMode} onChange={setChosenInput} className="bg-surface-2"
+            options={[{ value: 'Automatic', label: 'Kamera' }, { value: 'Manual', label: 'Von Hand' }]} />
+          <p className={cn('text-sm', inputMode === 'Automatic' && !camera.isOnline ? 'text-warning' : 'text-muted-foreground')}>
+            {inputMode === 'Manual' ? 'Dieses Board sagt an, die Kamera zählt nicht mit.'
+              : camera.isOnline ? 'Die Kamera-App zählt und sagt an.' : 'Die Kamera ist gerade nicht verbunden.'}
+          </p>
+        </Field>
+      )}
       <Field label={area === 'Training' ? `Teilnehmer (${entries.length}/${MAX_PARTICIPANTS}) – allein oder mit Gästen` : `Spieler (${entries.length}/${MAX_PARTICIPANTS}) – in Wurfreihenfolge`}>
         <ul className="flex flex-col gap-2">
           {entries.map((e, i) => (

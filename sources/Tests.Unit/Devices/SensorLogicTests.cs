@@ -2,12 +2,15 @@
 using Logic.Shared.Security;
 using Shared.Enums;
 using Shared.Interfaces.Logic.Auth;
+using Shared.Interfaces.Logic.Game;
 using Shared.Interfaces.Services;
 using Shared.Models.Entities.Device;
 using Shared.Models.External.Device;
+using Shared.Models.External.Game;
 using Shared.Models.Internal;
 using Shared.Models.Internal.Auth;
 using Shared.Models.Internal.Device;
+using Shared.Models.Internal.Game;
 using Tests.Unit.TestHelpers;
 
 namespace Tests.Unit.Devices
@@ -23,13 +26,15 @@ namespace Tests.Unit.Devices
         private readonly IGameNotifier _notifier = Substitute.For<IGameNotifier>();
         private readonly FixedTimeProvider _time = new(Start);
         private readonly SensorStatusTracker _tracker;
+        private readonly IGameLogic _games = Substitute.For<IGameLogic>();
+        private readonly AnnouncementSignal _signal = new();
         private readonly InputDeviceEntity _board = new() { Id = DeviceId, Name = "Board Vereinsheim", OwnerUserId = 1, TokenHash = "x" };
         private readonly SensorLogic _sut;
 
         public SensorLogicTests()
         {
             _tracker = new SensorStatusTracker(_time);
-            _sut = new SensorLogic(_uow.UnitOfWork, _tokens, _tracker, _notifier, _time,
+            _sut = new SensorLogic(_uow.UnitOfWork, _tokens, _tracker, _notifier, _games, _signal, _time,
                 Microsoft.Extensions.Options.Options.Create(new DeviceSettings { SensorPairingUrl = "https://board.test/sensor?code={code}" }));
             _uow.InputDevices.GetByIdAsync(DeviceId, Arg.Any<CancellationToken>()).Returns(_board);
         }
@@ -219,6 +224,53 @@ namespace Tests.Unit.Devices
             Assert.Equal(corrected.ThrowId, dto.ThrowId);
             Assert.Equal(20, dto.Segment);
             Assert.Empty(third.Corrections);
+        }
+
+        private void GivenTarget(long? gameId)
+            => _uow.BoardSensors.GetTargetAsync(SensorId, Arg.Any<CancellationToken>()).Returns(new SensorTarget(DeviceId, gameId));
+
+        private void GivenAnnouncements(long gameId, int after, params string[] texts)
+            => _games.GetAnnouncementsAsync(Arg.Any<GameActor>(), gameId, after, GameInputModeEnum.Automatic, Arg.Any<CancellationToken>())
+                .Returns(new AnnouncementsDto { GameId = gameId, Cursor = after + texts.Length, Items = texts.Select((t, i) => new AnnouncementDto { Sequence = after + i + 1, Text = t }).ToList() });
+
+        [Fact]
+        public async Task Announcements_WaitUntilSignal()
+        {
+            GivenTarget(5);
+            GivenAnnouncements(5, 3);
+
+            var waiting = _sut.WaitForAnnouncementsAsync(SensorId, 5, 3);
+            await Task.Delay(50);
+            Assert.False(waiting.IsCompleted);
+
+            GivenAnnouncements(5, 3, "Bust!");
+            _signal.Pulse(DeviceId);
+            var result = await waiting;
+
+            Assert.Equal("Bust!", result.Items.Single().Text);
+            Assert.Equal(4, result.Cursor);
+        }
+
+        [Fact]
+        public async Task Announcements_OtherGameOpened_StartsFromBeginning()
+        {
+            GivenTarget(6);
+            GivenAnnouncements(6, 0, "Game On!");
+
+            var result = await _sut.WaitForAnnouncementsAsync(SensorId, 5, 3);
+
+            Assert.Equal((long?)6, result.GameId);
+            Assert.Equal("Game On!", result.Items.Single().Text);
+        }
+
+        [Fact]
+        public async Task Announcements_RemovedSensor_IsRejected()
+        {
+            _uow.BoardSensors.GetTargetAsync(SensorId, Arg.Any<CancellationToken>()).Returns((SensorTarget?)null);
+
+            var ex = await Assert.ThrowsAsync<DeviceException>(() => _sut.WaitForAnnouncementsAsync(SensorId, null, 0));
+
+            Assert.Equal(DeviceErrorTypeEnum.InvalidDeviceToken, ex.ErrorType);
         }
 
         [Fact]

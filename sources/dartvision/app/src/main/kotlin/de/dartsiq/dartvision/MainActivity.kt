@@ -38,7 +38,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,9 +97,13 @@ class MainActivity : ComponentActivity() {
             allowHttp = config.allowHttp,
             // Korrekturen sind nur als Trainingsdaten in einer gespeicherten Sitzung von Nutzen
             onCorrection = if (config.storeSessions) throws::applyCorrection else null,
+            onAnnouncements = { items, isNewGame -> caller.announce(items, isNewGame) },
             log = AppLog::i,
         )
         uiScope.launch { throws.boardEvents.collect { connection.send(it) } }
+        uiScope.launch {
+            connection.info.map { it.isPaired }.distinctUntilChanged().collect { if (!it) caller.stop() }
+        }
         AppLog.i("Modell: ${throws.state.value.modelName ?: "fehlt"}")
         dimmer = ScreenDimmer(window, config.display, uiScope)
         uiScope.launch {
@@ -109,7 +115,7 @@ class MainActivity : ComponentActivity() {
         uiScope.launch {
             throws.finishedRounds.collect { round ->
                 val board = ScoreboardState.fromRound(round)
-                // Mit gekoppeltem Board sagt nur das Board an
+                // Mit gekoppeltem Board kommen die Ansagen aus dem Backend
                 if (board.roundDarts.isNotEmpty() && !connection.info.value.isPaired) caller.call(board.roundTotal)
             }
         }

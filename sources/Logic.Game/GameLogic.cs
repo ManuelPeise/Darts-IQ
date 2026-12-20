@@ -1,4 +1,5 @@
-﻿using Logic.Game.Settings;
+﻿using Logic.Game.Announcements;
+using Logic.Game.Settings;
 using Logic.Shared;
 using Shared.Enums;
 using Shared.Interfaces.Data;
@@ -94,8 +95,10 @@ namespace Logic.Game
                 SettingsJson = GameSettingsSerializer.Serialize(settings),
                 StartingParticipantIndex = request.StartingParticipantIndex,
                 CreatedByUserId = actor.UserId,
-                CreatedByDeviceId = actor.DeviceId
+                CreatedByDeviceId = actor.DeviceId,
+                InputMode = request.InputMode
             };
+            await EnsureCameraAsync(actor, request.InputMode, ct);
 
             var sessions = await ActiveSessionsAsync(actor, ct);
             var sessionUserIds = sessions.Select(s => s.UserId).ToHashSet();
@@ -103,6 +106,12 @@ namespace Logic.Game
             for (var order = 0; order < request.Participants.Count; order++)
             {
                 game.Participants.Add(await BuildParticipantAsync(request.Participants[order], order, actor, sessionUserIds, userIds, ct));
+            }
+
+            if (HasCaller(game))
+            {
+                var starter = game.Participants.First(p => p.Order == game.StartingParticipantIndex);
+                Announce(game, 0, AnnouncementBuilder.ForStart(settings, CallNameOf(starter)));
             }
 
             await _unitOfWork.Games.AddAsync(game, ct);
@@ -266,13 +275,119 @@ namespace Logic.Game
             }, ct);
         }
 
+        // ------------------------------------------------------------------ Caller
+
+        public Task<AnnouncementsDto> GetAnnouncementsAsync(GameActor actor, long gameId, int after, CancellationToken ct = default)
+            => GetAnnouncementsAsync(actor, gameId, after, GameInputModeEnum.Manual, ct);
+
+        public async Task<AnnouncementsDto> GetAnnouncementsAsync(GameActor actor, long gameId, int after, GameInputModeEnum speaker, CancellationToken ct = default)
+        {
+            await LoadAsync(actor, gameId, ct); // prüft den Zugriff
+            var announcements = await _unitOfWork.Games.GetAnnouncementsAsync(gameId, after, ct);
+            var oldest = Now - AnnouncementRules.MaxAge;
+
+            return new AnnouncementsDto
+            {
+                GameId = gameId,
+                Cursor = announcements.Count == 0 ? after : announcements[^1].Sequence,
+                Items = announcements
+                    .Where(a => a.Speaker == speaker && a.CreatedAt >= oldest)
+                    .Select(a => new AnnouncementDto { Sequence = a.Sequence, Kind = a.Kind, Text = a.Text })
+                    .ToList()
+            };
+        }
+
+        public async Task<GameStateDto> SetInputModeAsync(GameActor actor, long gameId, GameInputModeEnum inputMode, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(actor, gameId, ct);
+            if (!IsCreator(game, actor))
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed, "Die Eingabe stellt nur das Board um.");
+            }
+
+            EnsureNotEndedEarly(game);
+            await EnsureNoOpenVisitAsync(game, ct);
+            await EnsureCameraAsync(actor, inputMode, ct);
+
+            if (game.InputMode != inputMode)
+            {
+                game.InputMode = inputMode;
+                game.Version++; // ein gleichzeitiger Wurf läuft in einen Konflikt statt beim falschen Sprecher zu landen
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+
+            var dto = ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
+            await NotifyAsync(game, dto, ct);
+            return dto;
+        }
+
+        private async Task EnsureCameraAsync(GameActor actor, GameInputModeEnum inputMode, CancellationToken ct)
+        {
+            if (inputMode == GameInputModeEnum.Automatic
+                && (actor.DeviceId is not { } deviceId || await _unitOfWork.BoardSensors.GetByDeviceAsync(deviceId, ct) == null))
+            {
+                throw Invalid("Mit diesem Board ist keine Kamera gekoppelt.");
+            }
+        }
+
+        /// <summary>Angesagt wird am Board und beim Zuschauen reiner Bot-Duelle; am eigenen Handy bleibt es still.</summary>
+        private static bool HasCaller(GameEntity game)
+            => game.CreatedByDeviceId != null || game.Participants.All(p => p.Type == ParticipantTypeEnum.Bot);
+
+        private static string CallNameOf(GameParticipantEntity participant)
+            => participant is { Type: ParticipantTypeEnum.Bot, BotKey: null } ? "Bot" : NameOf(participant);
+
+        private static void Announce(GameEntity game, int turnNumber, IEnumerable<Announcement> lines)
+        {
+            foreach (var line in lines)
+            {
+                game.Announcements.Add(new GameAnnouncementEntity
+                {
+                    Game = game,
+                    Sequence = ++game.AnnouncementCount,
+                    TurnNumber = turnNumber,
+                    Kind = line.Kind,
+                    Text = line.Text,
+                    Speaker = game.InputMode
+                });
+            }
+        }
+
+        /// <summary>Sagt die Aufnahme an, die seit <paramref name="before"/> abgeschlossen wurde. true, wenn es etwas Neues gibt.</summary>
+        private async Task<bool> AnnounceTurnAsync(GameEntity game, GameState before, GameState after, CancellationToken ct)
+        {
+            if (!HasCaller(game))
+            {
+                return false;
+            }
+
+            var byId = game.Participants.ToDictionary(p => p.Id, CallNameOf);
+            var lines = AnnouncementBuilder.ForTurn(before, after, id => byId[id]);
+            if (lines.Count == 0)
+            {
+                return false;
+            }
+
+            // Undo/Redo schließt dieselbe Aufnahme erneut ab: nur ansagen, wenn sich dabei etwas geändert hat.
+            var turnNumber = AnnouncementBuilder.CompletedTurns(after);
+            var recent = await _unitOfWork.Games.GetAnnouncementsAsync(game.Id, Math.Max(0, game.AnnouncementCount - lines.Count), ct);
+            if (recent.Count == lines.Count && recent.All(a => a.TurnNumber == turnNumber) && recent.Select(a => a.Text).SequenceEqual(lines.Select(l => l.Text)))
+            {
+                return false;
+            }
+
+            Announce(game, turnNumber, lines);
+            return true;
+        }
+
         // ------------------------------------------------------------------ Kamera am Board
 
         public async Task<TurnStart?> GetTurnStartAsync(GameActor actor, long gameId, CancellationToken ct = default)
         {
             var game = await LoadAsync(actor, gameId, ct);
             var state = _engine.Replay(BuildSetup(game), BuildLog(game));
-            if (game.EndReason != GameEndReasonEnum.Regular || state.CurrentParticipantId is not { } participantId)
+            if (game.InputMode != GameInputModeEnum.Automatic || game.EndReason != GameEndReasonEnum.Regular
+                || state.CurrentParticipantId is not { } participantId)
             {
                 return null;
             }
@@ -298,7 +413,11 @@ namespace Logic.Game
             {
                 turn = _engine.SetTurn(setup, log, command);
                 return turn.Result;
-            }, ct);
+            }, ct,
+            // Angesagt wird erst die bestätigte Aufnahme, dann aber im Ganzen.
+            announceSince: (setup, log) => command.Confirm && turn!.MissingDarts == 0
+                ? _engine.Replay(setup, log with { Darts = log.Darts.Where(d => d.Sequence <= command.AfterSequence).ToList() })
+                : null);
 
             return response.Status switch
             {
@@ -528,7 +647,8 @@ namespace Logic.Game
             GameActor actor,
             IReadOnlyList<InputDeviceSessionEntity> deviceSessions,
             Func<GameSetup, ThrowLog, ThrowResult> operation,
-            CancellationToken ct)
+            CancellationToken ct,
+            Func<GameSetup, ThrowLog, GameState?>? announceSince = null)
         {
             var setup = BuildSetup(game);
             var log = BuildLog(game);
@@ -559,6 +679,10 @@ namespace Logic.Game
 
             await SyncLegStatsAsync(game, result.State, ct);
 
+            // Stand, ab dem angesagt wird; null = (noch) keine Ansage.
+            var since = announceSince == null ? _engine.Replay(setup, log) : announceSince(setup, log);
+            var announced = since != null && await AnnounceTurnAsync(game, since, result.State, ct);
+
             // Eigene Bots lernen aus dem beendeten Spiel – in derselben Transaktion wie der letzte Dart.
             // Reine Bot-Duelle zählen nicht (sonst ließen sich Bots im Schnelldurchlauf hochzüchten).
             if (result.State.IsFinished
@@ -580,7 +704,24 @@ namespace Logic.Game
 
             var response = ToResponse(game, result);
             await NotifyAsync(game, response.State, ct);
+            if (announced && game is { InputMode: GameInputModeEnum.Automatic, CreatedByDeviceId: { } boardId })
+            {
+                await NotifyAnnouncedAsync(boardId, ct);
+            }
+
             return response;
+        }
+
+        private async Task NotifyAnnouncedAsync(long boardId, CancellationToken ct)
+        {
+            try
+            {
+                await _notifier.AnnouncedAsync(boardId, ct);
+            }
+            catch
+            {
+                // "best effort": Die App fragt ohnehin regelmäßig nach.
+            }
         }
 
         /// <summary>Append-only: neuer Dart wird angehängt, Undo/Redo ändern nur die Rücknahme-Markierung.</summary>
@@ -861,6 +1002,8 @@ namespace Logic.Game
                 Status = state.IsFinished || endedEarly ? GameStatusEnum.Finished : GameStatusEnum.InProgress,
                 EndReason = game.EndReason,
                 Version = state.Version,
+                InputMode = game.InputMode,
+                AnnouncementCount = game.AnnouncementCount,
                 X01 = settings is X01Settings x01 ? new X01SettingsDto { StartScore = x01.StartScore, OutMode = x01.OutMode, LegsToWin = x01.LegsToWin } : null,
                 Cricket = settings is CricketSettings cricket ? new CricketSettingsDto { LegsToWin = cricket.LegsToWin } : null,
                 SegmentTraining = settings is SegmentTrainingSettings segment

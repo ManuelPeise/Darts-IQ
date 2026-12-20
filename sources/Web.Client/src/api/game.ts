@@ -1,6 +1,8 @@
 import { api, ApiError, apiWithStatus } from './client'
 import type {
+  AnnouncementsDto,
   CreateGameRequest,
+  GameInputMode,
   GameKind,
   GameStateDto,
   GameSummaryDto,
@@ -25,6 +27,11 @@ export const gameApi = {
     api<PagedResult<GameSummaryDto>>('GET', `/api/Game/List?page=${page}&pageSize=${pageSize}${kind ? `&kind=${kind}` : ''}`),
 
   state: (gameId: number) => api<GameStateDto>('GET', `/api/Game/State/${gameId}`),
+
+  /** Neue Ansagen für den Browser; im Kamera-Spiel immer leer. */
+  announcements: (gameId: number, after: number) => api<AnnouncementsDto>('GET', `/api/Game/Announcements/${gameId}?after=${after}`),
+
+  setInputMode: (gameId: number, inputMode: GameInputMode) => api<GameStateDto>('POST', `/api/Game/InputMode/${gameId}`, { inputMode }),
 
   throwDart: (
     gameId: number,

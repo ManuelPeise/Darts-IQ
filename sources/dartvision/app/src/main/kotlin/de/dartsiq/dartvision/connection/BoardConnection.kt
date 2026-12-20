@@ -32,6 +32,8 @@ class BoardConnection(
     private val allowHttp: Boolean,
     /** Korrekturen vom Board; null, wenn sie hier niemand braucht. */
     private val onCorrection: ((BoardCorrection) -> Unit)?,
+    /** Ansagen des Backends; der zweite Wert ist true, wenn am Board ein anderes Spiel geöffnet wurde. */
+    private val onAnnouncements: (List<Announcement>, Boolean) -> Unit,
     private val log: (String) -> Unit,
     private val nowNs: () -> Long = System::nanoTime,
     private val timing: Timing = Timing(),
@@ -112,7 +114,11 @@ class BoardConnection(
 
     private fun start(pairing: Pairing) {
         _info.value = ConnectionInfo(ConnectionState.CONNECTING, pairing.boardName)
-        jobs = listOf(scope.launch { heartbeatLoop(pairing) }, scope.launch { sendLoop(pairing) })
+        jobs = listOf(
+            scope.launch { heartbeatLoop(pairing) },
+            scope.launch { sendLoop(pairing) },
+            scope.launch { announceLoop(pairing) },
+        )
     }
 
     private fun stop() {
@@ -148,6 +154,29 @@ class BoardConnection(
             if (next.state != _info.value.state) log("Verbindung: ${next.state.text}")
             _info.value = next
             withTimeoutOrNull(wait) { status.first { it != sent } }
+        }
+    }
+
+    /**
+     * Holt die Ansagen mit einer offenen Anfrage. Der Merker wandert vor dem Sprechen weiter: Nach einem Abbruch fehlt
+     * höchstens eine Ansage, doppelt kommt keine. Zu alte lässt der Server weg.
+     */
+    private suspend fun announceLoop(pairing: Pairing) {
+        while (true) {
+            foreground.first { it }
+            val before = store.callerCursor
+            try {
+                val batch = authorized(pairing) { token -> api.announcements(pairing.baseUrl, token, before) }
+                val isNewGame = batch.cursor?.gameId != before?.gameId
+                if (batch.cursor != null && batch.cursor != before) store.callerCursor = batch.cursor
+                // Ohne geöffnetes Spiel antwortet der Server sofort, solange noch ein Merker mitgeht
+                if (batch.cursor == null) store.callerCursor = null
+                if (foreground.value && (batch.items.isNotEmpty() || isNewGame)) onAnnouncements(batch.items, isNewGame)
+            } catch (e: BackendException) {
+                delay(if (e.status == UNAUTHORIZED) timing.rejectedMs else timing.heartbeatMs)
+            } catch (e: IOException) {
+                delay(timing.retryMs.last())
+            }
         }
     }
 

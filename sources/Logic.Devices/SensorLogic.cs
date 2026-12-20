@@ -4,11 +4,14 @@ using Shared.Enums;
 using Shared.Interfaces.Data;
 using Shared.Interfaces.Logic.Auth;
 using Shared.Interfaces.Logic.Devices;
+using Shared.Interfaces.Logic.Game;
 using Shared.Interfaces.Services;
 using Shared.Models.Entities.Device;
 using Shared.Models.External.Device;
+using Shared.Models.External.Game;
 using Shared.Models.Internal;
 using Shared.Models.Internal.Device;
+using Shared.Models.Internal.Game;
 
 namespace Logic.Devices
 {
@@ -18,6 +21,8 @@ namespace Logic.Devices
         private readonly ITokenService _tokens;
         private readonly ISensorStatusTracker _tracker;
         private readonly IGameNotifier _notifier;
+        private readonly IGameLogic _games;
+        private readonly IAnnouncementSignal _announcements;
         private readonly TimeProvider _time;
         private readonly DeviceSettings _settings;
 
@@ -26,6 +31,8 @@ namespace Logic.Devices
             ITokenService tokens,
             ISensorStatusTracker tracker,
             IGameNotifier notifier,
+            IGameLogic games,
+            IAnnouncementSignal announcements,
             TimeProvider time,
             IOptions<DeviceSettings> settings)
         {
@@ -33,6 +40,8 @@ namespace Logic.Devices
             _tokens = tokens;
             _tracker = tracker;
             _notifier = notifier;
+            _games = games;
+            _announcements = announcements;
             _time = time;
             _settings = settings.Value;
         }
@@ -172,6 +181,47 @@ namespace Logic.Devices
             return response;
         }
 
+        public async Task<AnnouncementsDto> WaitForAnnouncementsAsync(long sensorId, long? gameId, int after, CancellationToken ct = default)
+        {
+            var target = await LoadTargetAsync(sensorId, ct);
+            var timeout = Task.Delay(AnnouncementRules.LongPoll, _time, ct);
+            while (true)
+            {
+                var next = _announcements.Next(target.DeviceId);
+                target = await LoadTargetAsync(sensorId, ct);
+                var result = await ReadAnnouncementsAsync(target, gameId, after, ct);
+                if (result.GameId != gameId || result.Items.Count > 0 || timeout.IsCompleted)
+                {
+                    return result;
+                }
+
+                after = result.Cursor;
+                await Task.WhenAny(next, timeout);
+                ct.ThrowIfCancellationRequested();
+            }
+        }
+
+        private async Task<SensorTarget> LoadTargetAsync(long sensorId, CancellationToken ct)
+            => await _unitOfWork.BoardSensors.GetTargetAsync(sensorId, ct) ?? throw NotPaired();
+
+        private async Task<AnnouncementsDto> ReadAnnouncementsAsync(SensorTarget target, long? gameId, int after, CancellationToken ct)
+        {
+            if (target.ActiveGameId is not { } activeId)
+            {
+                return new AnnouncementsDto();
+            }
+
+            try
+            {
+                return await _games.GetAnnouncementsAsync(
+                    GameActor.Device(target.DeviceId), activeId, activeId == gameId ? after : 0, GameInputModeEnum.Automatic, ct);
+            }
+            catch (GameException)
+            {
+                return new AnnouncementsDto(); // Spiel gelöscht
+            }
+        }
+
         /// <summary>Korrekturen seit der letzten Meldung. Ohne Cursor nur der Startpunkt: Ältere gehören zu einer früheren Sitzung.</summary>
         private async Task AddCorrectionsAsync(SensorHeartbeatResponse response, long deviceId, DateTime? cursor, CancellationToken ct)
         {
@@ -202,7 +252,10 @@ namespace Logic.Devices
         private static BoardSensorEntity EnsureActive(BoardSensorEntity? sensor)
             => sensor != null && !sensor.Device.IsBlocked
                 ? sensor
-                : throw new DeviceException(DeviceErrorTypeEnum.InvalidDeviceToken, "Diese Kamera ist nicht (mehr) mit einem Board gekoppelt.");
+                : throw NotPaired();
+
+        private static DeviceException NotPaired()
+            => new(DeviceErrorTypeEnum.InvalidDeviceToken, "Diese Kamera ist nicht (mehr) mit einem Board gekoppelt.");
 
         private static DeviceException InvalidCode()
             => new(DeviceErrorTypeEnum.InvalidPairingCode, "Der Code ist abgelaufen. Scanne den aktuellen QR-Code am Board.");

@@ -3,6 +3,7 @@ package de.dartsiq.dartvision.connection
 import de.dartsiq.dartvision.geometry.BoardField
 import de.dartsiq.dartvision.geometry.BoardRing
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +19,9 @@ import java.io.IOException
 import java.util.UUID
 
 class BoardConnectionTest {
-    private class FakeStore(override var pairing: Pairing?) : PairingStore
+    private class FakeStore(override var pairing: Pairing?) : PairingStore {
+        override var callerCursor: CallerCursor? = null
+    }
 
     private class FakeApi : BackendApi {
         val sent = ArrayList<String>()
@@ -33,6 +36,17 @@ class BoardConnectionTest {
         var onToken: () -> Unit = {}
         var corrections = emptyList<BoardCorrection>()
         private var attempts = 0
+
+        /** Antworten auf Ansage-Anfragen; null = Verbindung bricht ab. Sind alle verbraucht, wartet die Anfrage. */
+        val batches = ArrayDeque<AnnouncementBatch?>()
+        val cursors = ArrayList<CallerCursor?>()
+
+        override suspend fun announcements(baseUrl: String, accessToken: String, after: CallerCursor?): AnnouncementBatch {
+            check(accessToken)
+            cursors += after
+            if (batches.isEmpty()) awaitCancellation()
+            return batches.removeFirst() ?: throw IOException("weg")
+        }
 
         override suspend fun claim(baseUrl: String, code: String, name: String): ClaimedBoard {
             if (code == "alt") throw BackendException(400, "Der Code ist abgelaufen.")
@@ -75,6 +89,7 @@ class BoardConnectionTest {
     private val store = FakeStore(Pairing("http://board", "geheim", "Board"))
     private val status = MutableStateFlow(SensorStatus(SensorState.RUNNING))
     private val corrections = ArrayList<BoardCorrection>()
+    private val said = ArrayList<String>()
     private var now = 0L
     private val round = UUID.randomUUID()
 
@@ -83,7 +98,8 @@ class BoardConnectionTest {
 
     private fun test(allowHttp: Boolean = true, block: suspend CoroutineScope.(BoardConnection) -> Unit) = runBlocking {
         val connection = BoardConnection(
-            api, store, this, status, "S24", allowHttp, { corrections += it }, log = {}, nowNs = { now },
+            api, store, this, status, "S24", allowHttp, { corrections += it },
+            onAnnouncements = { items, new -> said += (if (new) "neu:" else "") + items.joinToString { it.text } }, log = {}, nowNs = { now },
             timing = BoardConnection.Timing(heartbeatMs = 40, rejectedMs = 40, retryMs = listOf(5)),
         )
         try {
@@ -178,6 +194,27 @@ class BoardConnectionTest {
         assertEquals(listOf(correction), corrections)
         assertNull(api.heartbeats[0].correctionsCursor)
         assertEquals("c1", api.heartbeats[1].correctionsCursor)
+    }
+
+    private fun batch(game: Long, cursor: Int, vararg texts: String) =
+        AnnouncementBatch(CallerCursor(game, cursor), texts.map { Announcement(it, false) })
+
+    @Test
+    fun `Ansagen kommen einmal, auch nach Abbruch`() {
+        api.batches += listOf(batch(5, 1, "Game On!"), null, batch(5, 1), batch(5, 2, "Bust!"), batch(6, 1, "Game On!"), AnnouncementBatch(null, emptyList()))
+        test { until { api.batches.isEmpty() && api.cursors.size == 7 } }
+        assertEquals(listOf("neu:Game On!", "Bust!", "neu:Game On!", "neu:"), said)
+        assertEquals(listOf(null, CallerCursor(5, 1), CallerCursor(5, 1), CallerCursor(5, 1), CallerCursor(5, 2), CallerCursor(6, 1), null), api.cursors)
+    }
+
+    @Test
+    fun `nach Neustart der App geht es beim Merker weiter`() {
+        store.callerCursor = CallerCursor(5, 7)
+        api.batches += batch(5, 8, "Sixty")
+        test { until { said.size == 1 } }
+        assertEquals(CallerCursor(5, 7), api.cursors.first())
+        assertEquals(listOf("Sixty"), said)
+        assertEquals(CallerCursor(5, 8), store.callerCursor)
     }
 
     @Test

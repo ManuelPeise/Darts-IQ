@@ -43,6 +43,20 @@ namespace Service.Api.Controllers
         public Task<IActionResult> State(long gameId, CancellationToken ct)
             => WithActor(async actor => Ok(await _gameLogic.GetStateAsync(actor, gameId, ct)));
 
+        /// <summary>Neue Ansagen für den Browser (nach Änderung von AnnouncementCount). Im Kamera-Spiel leer, dort spricht die App.</summary>
+        [HttpGet("{gameId:long}")]
+        [ProducesResponseType<AnnouncementsDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public Task<IActionResult> Announcements(long gameId, CancellationToken ct, [FromQuery] int after = 0)
+            => WithActor(async actor => Ok(await _gameLogic.GetAnnouncementsAsync(actor, gameId, after, ct)));
+
+        /// <summary>Board: zwischen Kamera und Handeingabe wechseln. 409, solange eine Aufnahme der Kamera offen ist.</summary>
+        [HttpPost("{gameId:long}")]
+        [ProducesResponseType<GameStateDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public Task<IActionResult> InputMode(long gameId, InputModeRequest request, CancellationToken ct)
+            => WithActor(async actor => Ok(await _gameLogic.SetInputModeAsync(actor, gameId, request.InputMode!.Value, ct)));
+
         /// <summary>Erfasst einen Dart. ThrowId vom Client erzeugen und bei Wiederholung beibehalten.</summary>
         [HttpPost("{gameId:long}")]
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status200OK)]

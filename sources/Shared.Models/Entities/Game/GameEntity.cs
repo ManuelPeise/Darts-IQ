@@ -27,6 +27,15 @@ namespace Shared.Models.Entities.Game
         /// <summary>Bis hier bestätigt (Darts gezogen, nur mit Kamera): kein Undo mehr.</summary>
         public long ConfirmedThroughSequence { get; set; }
 
+        /// <summary>Kamera oder Handeingabe; bestimmt auch, wer ansagt.</summary>
+        public GameInputModeEnum InputMode { get; set; } = GameInputModeEnum.Manual;
+
+        /// <summary>Höchste Sequence in <see cref="Announcements"/>.</summary>
+        public int AnnouncementCount { get; set; }
+
+        /// <summary>Wird nur beim Anhängen gefüllt, nie mit dem Spiel geladen.</summary>
+        public ICollection<GameAnnouncementEntity> Announcements { get; set; } = new List<GameAnnouncementEntity>();
+
         /// <summary>Ersteller (Benutzer) – leer bei Spielen, die ein Eingabegerät angelegt hat.</summary>
         public long? CreatedByUserId { get; set; }
         public UserEntity? CreatedByUser { get; set; }

@@ -31,6 +31,10 @@ namespace Shared.Models.External.Game
         /// <summary>Wer das erste Leg beginnt (frei gewählt oder Gewinner des Ausbullens).</summary>
         [Range(0, 7)]
         public int StartingParticipantIndex { get; set; }
+
+        /// <summary>Automatic nur am Board mit gekoppelter Kamera.</summary>
+        [EnumDataType(typeof(GameInputModeEnum))]
+        public GameInputModeEnum InputMode { get; set; } = GameInputModeEnum.Manual;
     }
 
     public class X01SettingsDto

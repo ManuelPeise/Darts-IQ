@@ -53,6 +53,8 @@ namespace Tests.Unit.TestHelpers
             InputDevices.GetActiveSessionsAsync(Arg.Any<long>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
                 .Returns(Array.Empty<Shared.Models.Entities.Device.InputDeviceSessionEntity>());
             UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(1);
+            Games.GetAnnouncementsAsync(Arg.Any<long>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+                .Returns(Array.Empty<GameAnnouncementEntity>());
 
             RefreshTokens.GetActiveByUserIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
                 .Returns(Array.Empty<RefreshTokenEntity>());

@@ -11,6 +11,13 @@ namespace Data.Database.Repositories
         {
         }
 
+        public async Task<IReadOnlyList<GameAnnouncementEntity>> GetAnnouncementsAsync(long gameId, int after, CancellationToken ct = default)
+            => await Context.Set<GameAnnouncementEntity>()
+                .AsNoTracking()
+                .Where(a => a.GameId == gameId && a.Sequence > after)
+                .OrderBy(a => a.Sequence)
+                .ToListAsync(ct);
+
         public Task<GameEntity?> GetWithDetailsAsync(long gameId, CancellationToken ct = default)
             => DbSet
                 .Include(g => g.Participants).ThenInclude(p => p.User)
