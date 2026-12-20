@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { PresenceDto } from '@/api/types'
 import { live } from './connection'
 
 /** Live-Stand des Spiels abonnieren (über LiveBridge) und Anwesenheit der Spieler mit Konto liefern. */
 export function useGamePresence(gameId: number) {
+  const queryClient = useQueryClient()
   const [presence, setPresence] = useState<Record<number, PresenceDto>>({})
 
   useEffect(() => {
@@ -13,7 +15,10 @@ export function useGamePresence(gameId: number) {
       live.joinGame(gameId).then((list) => {
         if (active) setPresence(Object.fromEntries(list.map((p) => [p.userId, p])))
       })
-    void load()
+    // Erst ab jetzt kommen Änderungen live an: Was zwischen dem ersten Laden und dem Beitreten geschah, hier nachholen.
+    void load().then(() => {
+      if (active) void queryClient.invalidateQueries({ queryKey: ['game', gameId] })
+    })
 
     const offPresence = live.on('presenceChanged', (p) => setPresence((old) => (p.userId in old ? { ...old, [p.userId]: p } : old)))
     const offReconnect = live.on('reconnected', () => void load())
@@ -23,7 +28,7 @@ export function useGamePresence(gameId: number) {
       offReconnect()
       void live.leaveGame(gameId)
     }
-  }, [gameId])
+  }, [gameId, queryClient])
 
   return presence
 }

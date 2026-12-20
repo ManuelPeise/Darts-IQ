@@ -85,6 +85,39 @@ test('Aufgeben: der Gegner gewinnt, beide sehen das Ergebnis', async ({ page: ho
   await closePlayer(guest)
 })
 
+test('Änderung während des Ladens geht nicht verloren', async ({ page: host, request, browser }) => {
+  const a = await createActivatedUser(request, 'rca')
+  const b = await createActivatedUser(request, 'rcb')
+  await signIn(host, a)
+  const guest = await playerPage(browser, b)
+
+  // Der erste Spielstand des Gastgebers stammt von vor dem Aufgeben, kommt aber erst danach an.
+  let release = () => {}
+  const forfeited = new Promise<void>((resolve) => { release = resolve })
+  let first = true
+  await host.route('**/api/Game/State/*', async (route) => {
+    if (!first) return route.continue()
+    first = false
+    const response = await route.fetch()
+    await forfeited
+    await route.fulfill({ response }).catch(() => undefined) // Anfrage evtl. schon durch eine neuere ersetzt
+  })
+
+  await invite(host, b.username)
+  await guest.goto('/play')
+  await guest.getByRole('button', { name: `Einladung von ${a.username} annehmen` }).click()
+  await expect(guest).toHaveURL(/\/game\/\d+$/, { timeout: 20_000 })
+  await expect(host).toHaveURL(guest.url(), { timeout: 20_000 })
+
+  await guest.getByRole('button', { name: 'Aufgeben' }).click()
+  await guest.getByRole('alertdialog', { name: 'Spiel aufgeben' }).getByRole('button', { name: 'Aufgeben' }).click()
+  await expect(guest.getByText(`${a.username} gewinnt`)).toBeVisible()
+  release()
+
+  await expect(host.getByText(`${a.username} gewinnt`)).toBeVisible()
+  await closePlayer(guest)
+})
+
 test('Lobby: öffentliches Spiel ausschreiben und beitreten', async ({ page: host, request, browser }) => {
   const a = await createActivatedUser(request, 'lba')
   const b = await createActivatedUser(request, 'lbb')

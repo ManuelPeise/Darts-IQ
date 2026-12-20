@@ -84,7 +84,16 @@ export function GamePage() {
   // Board-Modus: das Gerät gibt alle Darts der an ihm angelegten Spiele ein (die API prüft die Sitzungen).
   const { device } = useDevice()
   const deviceId = device?.deviceId
-  const game = useQuery({ queryKey, queryFn: () => gameApi.state(gameId), enabled: Number.isFinite(gameId) })
+  const game = useQuery({
+    queryKey,
+    queryFn: async () => {
+      const loaded = await gameApi.state(gameId)
+      // Kam während des Ladens live ein neuerer Stand an, darf die ältere Antwort ihn nicht überschreiben.
+      const cached = queryClient.getQueryData<GameStateDto>(queryKey)
+      return cached && cached.version > loaded.version ? cached : loaded
+    },
+    enabled: Number.isFinite(gameId),
+  })
   const state = game.data
   // Live: GameChanged ersetzt den Stand im Cache (LiveBridge); hier Anwesenheit und Verbindungsstatus.
   const presence = useGamePresence(gameId)
