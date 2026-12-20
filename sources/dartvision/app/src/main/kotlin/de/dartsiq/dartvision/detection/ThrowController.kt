@@ -16,6 +16,7 @@ import de.dartsiq.dartvision.geometry.BoardRing
 import de.dartsiq.dartvision.vision.detection.BoardChange
 import de.dartsiq.dartvision.vision.detection.CameraPose
 import de.dartsiq.dartvision.vision.detection.DartDetection
+import de.dartsiq.dartvision.vision.detection.ExposureMatch
 import de.dartsiq.dartvision.vision.detection.FrameAlign
 import de.dartsiq.dartvision.vision.detection.HitStatus
 import de.dartsiq.dartvision.vision.detection.RgbFrame
@@ -187,6 +188,8 @@ class ThrowController(
         val jpeg: ByteArray,
         val timing: ThrowTiming? = null,
         val thumbnail: LumaThumbnail? = null,
+        /** Siehe [CapturedShot.exposure]. */
+        val exposure: Int = 0,
     ) {
         /** Foto liegt vor; Ausgangspunkt für das Alter eines Darts. */
         val atNs: Long = System.nanoTime()
@@ -316,7 +319,7 @@ class ThrowController(
             }
             val decoded = region?.await()
             mutex.withLock {
-                val s = Shot(shot.name, shot.jpeg, shot.timing, thumbnail)
+                val s = Shot(shot.name, shot.jpeg, shot.timing, thumbnail, shot.exposure)
                 if (!shot.isCalibration) s.calibration = currentCalibration()
                 if (decoded != null && decoded.first == evaluatorKey) frames[s.name] = decoded.second
                 if (shot.isCalibration) handleCalibration(s, shot.boardEmpty == true) else handleAuto(s, shot)
@@ -428,6 +431,11 @@ class ThrowController(
                 startRound(s, "Leere Scheibe – neue Runde", shot)
                 "leer_angefordert"
             }
+            shot.exposureRenewed && (content == PhotoContent.EMPTY || showsEmptyBoard(s)) -> {
+                camera.setEmptyReference(shot.preview ?: camera.latestThumbnail(), confirmed = true)
+                startRound(s, "Belichtung angepasst – bereit", shot)
+                "belichtung"
+            }
             content == PhotoContent.EMPTY && !shot.duringPull && shot.boardEmpty != true && _state.value.round.isEmpty() -> {
                 // Scheibe war und ist leer (nur Licht oder kleiner Versatz): neue Vergleichsvorschau, sonst nichts
                 camera.setEmptyReference(shot.preview ?: camera.latestThumbnail(), confirmed = true)
@@ -523,7 +531,8 @@ class ThrowController(
                 evaluatorFor(stored, s.jpeg)
                 val before = frames.getOrPut(reference.name) { decode(reference, stored) }
                 val now = frames.getOrPut(s.name) { decode(s, stored) }
-                BoardChange.largest(before, now) < BoardChange.minDartPixels(stored.boardFromImage.pxPerMm())
+                val limit = BoardChange.minDartPixels(stored.boardFromImage.pxPerMm())
+                BoardChange.largest(before, now) < limit || BoardChange.largest(ExposureMatch.match(before, now), now) < limit
             } ?: false
         }
     }
@@ -590,9 +599,11 @@ class ThrowController(
                 val ev = evaluatorFor(stored, current.jpeg)
                 fun frame(s: Shot): RgbFrame = frames.getOrPut(s.name) { decode(s, stored) }
                 val emptyShot = empty
-                val emptyFrame = if (emptyShot != null && emptyShot.name != before.name) frame(emptyShot) else null
-                val fBefore = frame(before)
                 val fCurrent = frame(current)
+                // Andere Belichtung: angleichen, sonst wirkte alles verändert
+                fun comparable(s: Shot) = frame(s).let { if (s.exposure == current.exposure) it else ExposureMatch.match(it, fCurrent) }
+                val emptyFrame = if (emptyShot != null && emptyShot.name != before.name) comparable(emptyShot) else null
+                val fBefore = comparable(before)
                 val decoded = System.currentTimeMillis()
                 current.timing?.mark(ThrowTiming.T_DECODED)
                 timedModel?.totalMs = 0

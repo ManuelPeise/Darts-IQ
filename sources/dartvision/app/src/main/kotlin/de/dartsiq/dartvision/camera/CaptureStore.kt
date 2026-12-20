@@ -11,6 +11,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Anzahl und Größe gespeicherter Fotos. */
+data class StoredPhotos(val count: Int, val bytes: Long)
+
 /**
  * Speichert Aufnahmen einer Sitzung unter Documents/DartVision/<Sitzung>/ (per USB sichtbar).
  * Bild und Metadaten (JSON) liegen nebeneinander mit gleichem Namen.
@@ -21,6 +24,28 @@ class CaptureStore(private val context: Context, val enabled: Boolean) {
     val sessionName: String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
 
     private val relativePath = "${Environment.DIRECTORY_DOCUMENTS}/DartVision/$sessionName/"
+
+    /** Freier Platz dort, wo die Sitzungen liegen. */
+    val freeBytes: Long get() = context.getExternalFilesDir(null)?.usableSpace ?: Long.MAX_VALUE
+
+    private val collection get() = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
+    /** Fotos der App aus allen anderen Sitzungen. */
+    private val olderPhotosWhere = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND " +
+        "${MediaStore.MediaColumns.RELATIVE_PATH} <> ? AND ${MediaStore.MediaColumns.MIME_TYPE} = ?"
+    private val olderPhotosArgs = arrayOf("${Environment.DIRECTORY_DOCUMENTS}/DartVision/%", relativePath, "image/jpeg")
+
+    fun olderPhotos(): StoredPhotos {
+        val columns = arrayOf(MediaStore.MediaColumns.SIZE)
+        context.contentResolver.query(collection, columns, olderPhotosWhere, olderPhotosArgs, null)?.use { rows ->
+            var bytes = 0L
+            while (rows.moveToNext()) bytes += rows.getLong(0)
+            return StoredPhotos(rows.count, bytes)
+        }
+        return StoredPhotos(0, 0)
+    }
+
+    fun deleteOlderPhotos(): Int = context.contentResolver.delete(collection, olderPhotosWhere, olderPhotosArgs)
 
     fun saveImage(displayName: String, jpeg: ByteArray) {
         if (!enabled) return
@@ -33,7 +58,6 @@ class CaptureStore(private val context: Context, val enabled: Boolean) {
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
         }
-        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         return context.contentResolver.insert(collection, values)
             ?: throw IOException("Datei konnte nicht angelegt werden: $displayName")
     }

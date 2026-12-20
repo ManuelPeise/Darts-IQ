@@ -79,6 +79,11 @@ Für einen Kaltstart die App vorher ganz schließen; die Abfrage der Kameraberec
 
 - Meldungen für Spieler stehen mit festem Text in `diagnostics/Problem.kt`, technische Einzelheiten nur im Protokoll.
 - Liefert die Kamera 5 s kein Bild, verbindet die App sie neu (Abstände 5, 10, 20, dann 30 s). Danach wird neu kalibriert.
+- Weicht die Helligkeit 5 s lang um mehr als 20 % vom Stand beim Sperren ab (`ExposureWatch`), passt die App Belichtung und Weißabgleich an,
+  sobald die Scheibe leer ist. Das dauert rund 2 s, Fokus und Kalibrierung bleiben (`photo_check.csv`: „belichtung“). Fotos verschiedener
+  Belichtung gleicht `ExposureMatch` vor dem Vergleich an.
+- Unter 3 GB freiem Speicher speichert die App keine Fotos mehr und weist darauf hin, gezählt wird weiter. Fotos früherer Sitzungen lassen
+  sich unter „Einrichten“ löschen (nach Rückfrage, Protokolle bleiben).
 - Protokoll in jedem Build: `log/app.log` und `log/app.1.log` im App-Speicher, zusammen rund 1 MB, ohne Bilder, auch Abstürze.
 - **Diagnose teilen** (Startbildschirm, Einrichten, Pause) legt eine ZIP-Datei unter `Download/DartMetrics-Vision` ab.
 - Tokens und Verbindungscodes dürfen nie ins Protokoll.

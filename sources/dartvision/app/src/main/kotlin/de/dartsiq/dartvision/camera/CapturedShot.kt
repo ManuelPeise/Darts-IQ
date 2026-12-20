@@ -18,6 +18,10 @@ class CapturedShot(
     val duringPull: Boolean = false,
     /** Seit einer Weile ruhig, obwohl noch „Ziehen“ gilt: entscheiden, wie es weitergeht. */
     val resolvePull: Boolean = false,
+    /** Wechselt mit jeder neuen Belichtung; Fotos mit verschiedenem Wert sind verschieden hell. */
+    val exposure: Int = 0,
+    /** Erstes Foto nach einer neuen Belichtung auf leerer Scheibe. */
+    val exposureRenewed: Boolean = false,
     /** Vom Spieler bzw. der App angefordertes Leerbild. */
     val emptyRequested: Boolean = false,
 ) {

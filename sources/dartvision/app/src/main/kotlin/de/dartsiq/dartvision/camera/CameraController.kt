@@ -108,6 +108,18 @@ class CameraController(
     /** Fotos und Protokolle dieser Sitzung werden gespeichert. */
     val storesSession: Boolean get() = store.enabled
 
+    /** Fotos früherer Sitzungen auf diesem Handy. */
+    suspend fun olderPhotos(): StoredPhotos = withContext(Dispatchers.IO) {
+        AppLog.guard("Zählen der gespeicherten Fotos") { store.olderPhotos() } ?: StoredPhotos(0, 0)
+    }
+
+    /** Löscht die Fotos früherer Sitzungen; die Protokolle bleiben. */
+    suspend fun deleteOlderPhotos() {
+        val deleted = withContext(Dispatchers.IO) { AppLog.guard("Löschen alter Fotos") { store.deleteOlderPhotos() } }
+        AppLog.i("${deleted ?: 0} Fotos früherer Sitzungen gelöscht")
+        clear(Problem.STORAGE_LOW)
+    }
+
     /** Schreibt bzw. ersetzt eine Textdatei im Ordner der Sitzung (z. B. throws.csv). */
     fun writeSessionText(name: String, mimeType: String, text: String) = store.replaceText(name, mimeType, text)
 
@@ -416,25 +428,58 @@ class CameraController(
     /** Sperrt Belichtung, Weißabgleich und Fokus auf die aktuellen Werte (bzw. hebt die Sperre auf). */
     fun setLocked(locked: Boolean) {
         val cam = camera ?: return
-        val control = Camera2CameraControl.from(cam.cameraControl)
         if (locked) {
-            val builder = CaptureRequestOptions.Builder()
-                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
-                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
-                .setCaptureRequestOption(
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF,
-                )
-            val focus = lastResult?.get(CaptureResult.LENS_FOCUS_DISTANCE)
-            if (focus != null) {
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
-                builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, focus)
-            }
-            control.setCaptureRequestOptions(builder.build())
+            applyLock(exposure = true)
         } else {
-            control.clearCaptureRequestOptions()
+            Camera2CameraControl.from(cam.cameraControl).clearCaptureRequestOptions()
+            exposure++
         }
         _state.update { it.copy(isLocked = locked) }
+    }
+
+    /** Sperrt den Fokus, mit [exposure] auch Belichtung und Weißabgleich. */
+    private fun applyLock(exposure: Boolean) {
+        val cam = camera ?: return
+        val builder = CaptureRequestOptions.Builder()
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, exposure)
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, exposure)
+            .setCaptureRequestOption(
+                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF,
+            )
+        val focus = lastResult?.get(CaptureResult.LENS_FOCUS_DISTANCE)
+        if (focus != null) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, focus)
+        }
+        Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(builder.build())
+    }
+
+    private val exposureWatch = ExposureWatch()
+
+    /** Nummer der aktuellen Belichtung. */
+    @Volatile
+    private var exposure = 0
+
+    /**
+     * Passt Belichtung und Weißabgleich an geändertes Licht an. Fokus und Kalibrierung bleiben, es dauert etwa eine Sekunde.
+     * Nur auf leerer Scheibe, weil sich danach alle Fotos von den bisherigen unterscheiden.
+     */
+    private suspend fun renewExposure() {
+        AppLog.i("Licht hat sich geändert (Helligkeit %.0f), Belichtung wird angepasst".format(java.util.Locale.ROOT, _frame.value.brightness))
+        try {
+            applyLock(exposure = false)
+            withTimeoutOrNull(EXPOSURE_TIMEOUT_MS) {
+                delay(EXPOSURE_MIN_MS) // bis die Automatik den neuen Auftrag übernommen hat
+                while (lastResult?.get(CaptureResult.CONTROL_AE_STATE) !in AE_DONE) delay(50)
+            }
+        } finally {
+            exposure++
+            // Wurde inzwischen neu kalibriert, gehört die Sperre der Kalibrierung
+            if (_state.value.isLocked) applyLock(exposure = true)
+        }
+        delay(EXPOSURE_LOCK_MS)
+        exposureWatch.reset()
     }
 
     fun captureSingle() {
@@ -483,7 +528,7 @@ class CameraController(
             _state.update { it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg") }
             val empty = looksEmpty(thumbnail)
             if (empty) sessionHasEmpty = true
-            _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = empty, isCalibration = true))
+            _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = empty, isCalibration = true, exposure = exposure))
             CalibrationShot(bytes, up, name, empty)
         } catch (e: CancellationException) {
             _state.update { it.copy(isCapturing = false) }
@@ -514,6 +559,7 @@ class CameraController(
             var stableMs = 0L
             var handPreviews = 0
             var resolveAfterMs = PULL_RESOLVE_MS
+            var exposureRenewed = false
             // Letztes Paar aus Vergleichsbild und Vorschau ohne Veränderung: nicht noch einmal rechnen
             var unchangedReference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
             var unchangedPreview: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
@@ -522,8 +568,10 @@ class CameraController(
                 awaitForeground()
                 val s = _state.value
                 val current = thumbnail ?: continue
+                exposureWatch.update(_frame.value.brightness, s.isLocked, AUTO_TICK_MS)
                 if (!s.isReady || s.isSeriesRunning || s.isCapturing) continue
                 if (awaitingFreshBoard) {
+                    exposureRenewed = false
                     previous = null
                     stableMs = 0
                     handPreviews = 0
@@ -569,6 +617,17 @@ class CameraController(
                     continue
                 }
 
+                if (exposureRenewed) {
+                    // Leerbild mit der neuen Belichtung; steckt schon ein Dart, erkennt das die Auswertung
+                    val extra = mapOf<String, Any>("boardEmpty" to false, "exposureRenewed" to true)
+                    if (captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime(), trigger = current)) {
+                        lastCaptured = current
+                        exposureRenewed = false
+                    }
+                    stableMs = 0
+                    continue
+                }
+
                 if (_state.value.isPulling && stableMs >= resolveAfterMs) {
                     // Niemand mehr an der Scheibe, aber nicht als leer erkannt: Das Foto entscheidet, sonst zählte kein Dart mehr
                     val extra = mapOf<String, Any>("boardEmpty" to false, "duringPull" to true, "resolvePull" to true)
@@ -587,6 +646,13 @@ class CameraController(
                 if (changedSinceLast <= de.dartsiq.dartvision.vision.monitor.PhotoCheck.UNCHANGED_MAX) {
                     // Hand an der leeren Scheibe oder nur im Bild, ohne zu ziehen: Es geht normal weiter
                     if (reference === emptyReference || reference === beforePull) setPulling(false)
+                    if (reference === emptyReference && exposureWatch.isStale) {
+                        renewExposure()
+                        exposureRenewed = true
+                        previous = null
+                        stableMs = 0
+                        continue
+                    }
                     unchangedReference = reference
                     unchangedPreview = current
                     continue
@@ -769,6 +835,8 @@ class CameraController(
                         upInImage = gravitySensor.gravity?.let { GravitySensor.upInImage(it, sensorRotationDegrees) },
                         duringPull = extra["duringPull"] == true,
                         resolvePull = extra["resolvePull"] == true,
+                        exposure = exposure,
+                        exposureRenewed = extra["exposureRenewed"] == true,
                         emptyRequested = extra["emptyRequested"] == true,
                     ),
                 )
@@ -786,9 +854,16 @@ class CameraController(
 
     private suspend fun saveShot(name: String, jpeg: ByteArray, meta: JSONObject) = withContext(Dispatchers.IO) {
         try {
+            if (store.freeBytes < MIN_FREE_BYTES) {
+                // Ein voller Speicher stört das ganze Handy; gezählt wird auch ohne gespeicherte Fotos
+                if (_state.value.problem != Problem.STORAGE_LOW) AppLog.w("Speicher fast voll, Fotos werden nicht mehr gespeichert")
+                raise(Problem.STORAGE_LOW)
+                return@withContext
+            }
             store.saveImage("$name.jpg", jpeg)
             store.writeText("$name.json", "application/json", meta.toString(2))
             clear(Problem.STORAGE_FAILED)
+            clear(Problem.STORAGE_LOW)
         } catch (e: Exception) {
             AppLog.e("$name konnte nicht gespeichert werden", e)
             raise(Problem.STORAGE_FAILED)
@@ -904,6 +979,17 @@ class CameraController(
         /** So lange muss das Bild beim Ziehen ruhig sein, bis ein Foto über das Ende entscheidet; danach seltener. */
         const val PULL_RESOLVE_MS = 4_000L
         const val PULL_RESOLVE_AGAIN_MS = 15_000L
+
+        /** Neue Belichtung: Mindestzeit, Obergrenze und Zeit, bis die Sperre wirkt. */
+        const val EXPOSURE_MIN_MS = 400L
+        const val EXPOSURE_TIMEOUT_MS = 2_000L
+        const val EXPOSURE_LOCK_MS = 300L
+
+        /** Automatik eingeschwungen; bei wenig Licht meldet sie stattdessen „Blitz nötig“. */
+        val AE_DONE = setOf(CaptureResult.CONTROL_AE_STATE_CONVERGED, CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED)
+
+        /** Darunter werden keine Fotos mehr gespeichert (ein Foto hat rund 9 MB). */
+        const val MIN_FREE_BYTES = 3L * 1024 * 1024 * 1024
         const val WATCH_TICK_MS = 500L
 
         /** Ein Foto dauert 0,5 bis 1,7 s. */

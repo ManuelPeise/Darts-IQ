@@ -11,6 +11,7 @@ enum class Problem(
     CAMERA_DARK("Das Kamerabild ist dunkel. Ist das Licht aus oder der Kamerazugriff gesperrt?", blocksCamera = true),
     CAPTURE_FAILED("Das Foto hat nicht geklappt. Die App versucht es gleich noch einmal."),
     STORAGE_FAILED("Fotos konnten nicht gespeichert werden. Ist der Speicher voll?"),
+    STORAGE_LOW("Der Speicher ist fast voll: Fotos werden nicht mehr gesichert. Gezählt wird normal weiter."),
     MODEL_MISSING("Das Erkennungsmodell fehlt. Alle Würfe sind nur geschätzt, bitte prüfen."),
     OUT_OF_MEMORY("Zu wenig Arbeitsspeicher: Der letzte Dart zählt nicht. Bitte andere Apps schließen."),
     THROW_FAILED("Der letzte Dart konnte nicht ausgewertet werden und zählt nicht."),

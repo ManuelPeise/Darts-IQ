@@ -233,6 +233,7 @@ fun CameraScreen(
             storesSession = controller.storesSession,
             versionText = versionText,
             onShareDiagnostics = onShareDiagnostics,
+            storage = { if (controller.storesSession && !playing) StorageRow(controller) },
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
         )
 
@@ -341,6 +342,7 @@ private fun ControlPanel(
     storesSession: Boolean,
     versionText: String,
     onShareDiagnostics: () -> Unit,
+    storage: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -415,6 +417,7 @@ private fun ControlPanel(
             enabled = state.isReady && !state.isCapturing && !state.isSeriesRunning,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Jetzt neu kalibrieren") }
+        storage()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(versionText, color = Color.Gray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
             TextButton(onClick = onShareDiagnostics) { Text("Diagnose teilen") }
