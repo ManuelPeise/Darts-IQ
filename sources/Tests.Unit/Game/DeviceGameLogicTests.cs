@@ -97,6 +97,72 @@ namespace Tests.Unit.Game
             Assert.Equal(DeviceId, dto.CreatedByDeviceId);
         }
 
+        /// <summary>Zwei Spieler mit Konto an einem Gerät: ganzes Match, beide bekommen ihre Statistik.</summary>
+        [Theory]
+        [InlineData(301)]
+        [InlineData(501)]
+        [InlineData(701)]
+        public async Task TwoConnectedMembers_PlayWholeMatchOnOneDevice(int startScore)
+        {
+            GivenSession(PlayerId);
+            GivenSession(OtherUserId);
+            var anna = TestUsers.Create(id: PlayerId); anna.Username = "anna";
+            var ben = TestUsers.Create(id: OtherUserId); ben.Username = "ben";
+            _uow.Users.GetByUsernameAsync("anna", Arg.Any<CancellationToken>()).Returns(anna);
+            _uow.Users.GetByUsernameAsync("ben", Arg.Any<CancellationToken>()).Returns(ben);
+            GameEntity? game = null;
+            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g =>
+            {
+                game = g;
+                g.Id = GameId;
+                foreach (var p in g.Participants) p.Id = 40 + p.Order;
+            }), Arg.Any<CancellationToken>());
+            _uow.Games.GetWithDetailsAsync(GameId, Arg.Any<CancellationToken>()).Returns(_ => game);
+            var stats = new List<PlayerLegStatsEntity>();
+            await _uow.PlayerLegStats.AddAsync(Arg.Do<PlayerLegStatsEntity>(stats.Add), Arg.Any<CancellationToken>());
+            _uow.PlayerLegStats.GetByGameAsync(GameId, Arg.Any<CancellationToken>()).Returns(_ => stats.ToList());
+
+            var state = await _sut.CreateGameAsync(_device, new CreateGameRequest
+            {
+                Mode = GameModeEnum.X01,
+                X01 = new X01SettingsDto { StartScore = startScore, OutMode = X01OutModeEnum.Double, LegsToWin = 3 },
+                Participants =
+                [
+                    new CreateParticipantRequest { Type = ParticipantTypeEnum.User, Username = "anna" },
+                    new CreateParticipantRequest { Type = ParticipantTypeEnum.User, Username = "ben" }
+                ]
+            });
+
+            for (var i = 0; i < 500 && state.Status == GameStatusEnum.InProgress; i++)
+            {
+                var current = state.CurrentParticipantId!.Value;
+                var dart = NextDart(state.Participants.Single(p => p.Id == current).Remaining!.Value);
+                var response = await _sut.ThrowAsync(_device, GameId, new ThrowRequest
+                {
+                    ThrowId = Guid.NewGuid(), ParticipantId = current, ExpectedVersion = state.Version, Segment = dart.Segment, Multiplier = dart.Multiplier
+                });
+                Assert.Equal(ThrowStatusEnum.Accepted, response.Status);
+                state = response.State;
+            }
+
+            // Gleich gute Spieler gewinnen jeweils ihr Leg mit Anwurf: 3:2 für den, der begonnen hat.
+            Assert.Equal(GameStatusEnum.Finished, state.Status);
+            Assert.Equal((long?)40, game!.WinnerParticipantId);
+            Assert.Equal(new[] { 3, 2 }, state.Participants.Select(p => p.LegsWon));
+            Assert.Equal((5, 5), (stats.Count(s => s.UserId == PlayerId), stats.Count(s => s.UserId == OtherUserId)));
+            Assert.Equal((3, 2), (stats.Count(s => s.UserId == PlayerId && s.Won), stats.Count(s => s.UserId == OtherUserId && s.Won)));
+        }
+
+        /// <summary>Einfacher Weg auf null mit Double Out.</summary>
+        private static Dart NextDart(int remaining) => remaining switch
+        {
+            > 62 => Dart.T(20),
+            > 60 => Dart.S(20),
+            > 40 => Dart.S(remaining - 40),
+            _ when remaining % 2 == 0 => Dart.D(remaining / 2),
+            _ => Dart.S(1)
+        };
+
         [Fact]
         public async Task Create_ByDevice_AllowsOwnBotsOfConnectedPlayersOnly()
         {
