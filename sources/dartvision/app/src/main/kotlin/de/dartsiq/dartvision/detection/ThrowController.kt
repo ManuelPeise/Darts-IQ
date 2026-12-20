@@ -18,6 +18,10 @@ import de.dartsiq.dartvision.vision.monitor.LumaThumbnail
 import de.dartsiq.dartvision.vision.monitor.PhotoCheck
 import de.dartsiq.dartvision.vision.monitor.PhotoContent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -183,17 +187,68 @@ class ThrowController(
     }
 
     private suspend fun handle(shot: CapturedShot) {
-        val thumbnail = withContext(Dispatchers.Default) {
-            try {
-                FrameDecoder.thumbnail(shot.jpeg)
-            } catch (e: Exception) {
-                android.util.Log.e("DartVision", "Vorschau von ${shot.name} nicht lesbar", e)
-                null
+        coroutineScope {
+            // Beides braucht jedes Wurffoto: gleichzeitig lesen
+            val region = if (shot.isCalibration) null else async(Dispatchers.Default) { decodeRegion(shot.jpeg) }
+            val thumbnail = withContext(Dispatchers.Default) {
+                try {
+                    FrameDecoder.thumbnail(shot.jpeg)
+                } catch (e: Exception) {
+                    android.util.Log.e("DartVision", "Vorschau von ${shot.name} nicht lesbar", e)
+                    null
+                }
+            }
+            val decoded = region?.await()
+            mutex.withLock {
+                val s = Shot(shot.name, shot.jpeg, shot.timing, thumbnail)
+                if (decoded != null && decoded.first == evaluatorKey) frames[s.name] = decoded.second
+                if (shot.isCalibration) handleCalibration(s, shot.boardEmpty == true) else handleAuto(s, shot)
+                // Verworfene Fotos (Hand, unverändert) nicht im Speicher behalten
+                frames.keys.retainAll(setOfNotNull(empty?.name, previous?.name))
             }
         }
-        mutex.withLock {
-            val s = Shot(shot.name, shot.jpeg, shot.timing, thumbnail)
-            if (shot.isCalibration) handleCalibration(s, shot.boardEmpty == true) else handleAuto(s, shot)
+    }
+
+    private fun currentCalibration(): StoredCalibration? = when (val st = calibration.status.value) {
+        is CalibrationStatus.Valid -> st.stored
+        is CalibrationStatus.Uncertain -> st.stored
+        else -> null
+    }
+
+    private fun keyOf(stored: StoredCalibration) = "${stored.createdAtUtc}/${stored.shotName}"
+
+    private fun regionOf(stored: StoredCalibration) = FrameDecoder.boardRect(
+        stored.boardFromImage, stored.profile.doubleOuterMm + ThrowEvaluator.SEARCH_MARGIN_MM,
+        stored.imageWidth, stored.imageHeight,
+    )
+
+    /** Bildbereich der Scheibe samt Kennung der Kalibrierung, zu der er gehört; null, wenn (noch) nicht möglich. */
+    private fun decodeRegion(jpeg: ByteArray): Pair<String, RgbFrame>? {
+        val stored = currentCalibration() ?: return null
+        return try {
+            keyOf(stored) to FrameDecoder.decode(jpeg, regionOf(stored))
+        } catch (e: Exception) {
+            android.util.Log.e("DartVision", "Bildbereich nicht lesbar", e)
+            null
+        }
+    }
+
+    /** Liest das Leerbild vorab, damit der erste Dart der Runde nicht darauf wartet. */
+    private fun prepareEmpty(s: Shot) {
+        scope.launch {
+            withTimeoutOrNull(PREPARE_TIMEOUT_MS) { calibration.status.first { it is CalibrationStatus.Valid } } ?: return@launch
+            mutex.withLock {
+                val stored = currentCalibration() ?: return@withLock
+                if (empty !== s || s.name in frames) return@withLock
+                withContext(Dispatchers.Default) {
+                    try {
+                        evaluatorFor(stored, s.jpeg)
+                        frames[s.name] = FrameDecoder.decode(s.jpeg, regionOf(stored))
+                    } catch (e: Exception) {
+                        android.util.Log.e("DartVision", "Leerbild konnte nicht vorbereitet werden", e)
+                    }
+                }
+            }
         }
     }
 
@@ -273,8 +328,9 @@ class ThrowController(
     private fun startRound(s: Shot, info: String, shot: CapturedShot? = null) {
         empty = s
         previous = s
-        frames.clear()
+        frames.keys.retainAll(setOf(s.name))
         _state.update { it.copy(round = emptyList(), hasEmpty = true, info = info) }
+        prepareEmpty(s)
         if (shot != null) calibration.refreshFrom(shot)
     }
 
@@ -287,11 +343,7 @@ class ThrowController(
             return
         }
         // Auch bei „Möglicher Versatz“ auswerten (Kalibrierung gilt bis zur Prüfung weiter)
-        val stored = when (val st = calibration.status.value) {
-            is CalibrationStatus.Valid -> st.stored
-            is CalibrationStatus.Uncertain -> st.stored
-            else -> null
-        }
+        val stored = currentCalibration()
         if (stored == null) {
             add(ThrowEntry(current.name, before.name, empty?.name, dartSet, null, null, message = "Keine gültige Kalibrierung"))
             return
@@ -301,10 +353,7 @@ class ThrowController(
         val entry = try {
             withContext(Dispatchers.Default) {
                 val ev = evaluatorFor(stored, current.jpeg)
-                val rect = FrameDecoder.boardRect(
-                    stored.boardFromImage, stored.profile.doubleOuterMm + ThrowEvaluator.SEARCH_MARGIN_MM,
-                    stored.imageWidth, stored.imageHeight,
-                )
+                val rect = regionOf(stored)
                 fun frame(s: Shot): RgbFrame = frames.getOrPut(s.name) { FrameDecoder.decode(s.jpeg, rect) }
                 val emptyShot = empty
                 val emptyFrame = if (emptyShot != null && emptyShot.name != before.name) frame(emptyShot) else null
@@ -404,7 +453,7 @@ class ThrowController(
         require(w == stored.imageWidth && h == stored.imageHeight) {
             "Bildgröße $w×$h passt nicht zur Kalibrierung ${stored.imageWidth}×${stored.imageHeight}"
         }
-        val key = "${stored.createdAtUtc}/${stored.shotName}"
+        val key = keyOf(stored)
         evaluator?.takeIf { evaluatorKey == key }?.let { return it }
         val pose = CameraPose(stored.boardFromImage, w, h, FrameDecoder.effectiveFocal35(jpeg, stored.zoomRatio.toDouble()))
         // Neue Kalibrierung: anderer Bildausschnitt, zwischengespeicherte Bilder passen nicht mehr
@@ -459,6 +508,8 @@ class ThrowController(
         model?.close()
     }
 }
+
+private const val PREPARE_TIMEOUT_MS = 10_000L
 
 /** Protokoll der Würfe einer Sitzung (CSV mit Semikolon, UTF-8). */
 object ThrowLog {

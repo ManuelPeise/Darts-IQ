@@ -17,6 +17,7 @@ data class AppConfig(
     /** CPU, Speicher, Temperatur und UI-Reaktion laufend messen; die Werte landen in der Sitzung. */
     val measurePerformance: Boolean,
     val backend: BackendConfig = BackendConfig(),
+    val capture: CaptureConfig = CaptureConfig(),
     val timing: TimingConfig = TimingConfig(),
 ) {
     init {
@@ -58,6 +59,16 @@ data class BackendConfig(
         require(!realtimeEnabled || enabled) { "Echtzeit nur mit Backend" }
     }
 }
+
+/** Kamera-Einstellungen, die sich zum Vergleich umschalten lassen. */
+data class CaptureConfig(
+    /**
+     * false: CAPTURE_MODE_MAXIMIZE_QUALITY. Damit wartet CameraX vor jedem Foto bis zu 1 s auf Belichtung, Fokus und
+     * Weißabgleich; gesperrte Werte (LOCKED) zählen dort nicht als eingeschwungen. Wir sperren sie immer, das Warten
+     * bringt also nichts. true: MINIMIZE_LATENCY ohne dieses Warten, JPEG-Qualität weiterhin 100.
+     */
+    val skipConvergenceWait: Boolean = true,
+)
 
 /** Zeiten des Ablaufs. Grenzwerte der Erkennung bleiben in DetectionParams (mit der Python-Referenz abgeglichen). */
 data class TimingConfig(

@@ -243,7 +243,11 @@ class CameraController(
                     .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
                     .build()
                 val capture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                    .setCaptureMode(
+                        if (config.capture.skipConvergenceWait) ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+                        else ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY,
+                    )
+                    .setJpegQuality(100)
                     .setResolutionSelector(highest)
                     .setTargetRotation(Surface.ROTATION_0)
                     .build()
@@ -592,11 +596,11 @@ class CameraController(
         try {
             val bytes = takeJpeg(capture)
             val jpegAt = System.nanoTime()
-            withContext(Dispatchers.IO) {
-                store.saveImage("$name.jpg", bytes)
+            if (storesSession) {
+                val meta = metadata(name, index, mode, before, snapshot()).apply { extra.forEach { (k, v) -> put(k, v) } }
+                // Nebenher speichern: Die Auswertung braucht nur das Bild im Speicher
+                scope.launch { saveShot(name, bytes, meta) }
             }
-            val meta = metadata(name, index, mode, before, snapshot()).apply { extra.forEach { (k, v) -> put(k, v) } }
-            withContext(Dispatchers.IO) { store.writeText("$name.json", "application/json", meta.toString(2)) }
             _state.update {
                 it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg")
             }
@@ -622,6 +626,16 @@ class CameraController(
         } catch (e: Exception) {
             _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
             false
+        }
+    }
+
+    private suspend fun saveShot(name: String, jpeg: ByteArray, meta: JSONObject) = withContext(Dispatchers.IO) {
+        try {
+            store.saveImage("$name.jpg", jpeg)
+            store.writeText("$name.json", "application/json", meta.toString(2))
+        } catch (e: Exception) {
+            android.util.Log.e("DartVision", "$name konnte nicht gespeichert werden", e)
+            _state.update { it.copy(error = "Foto konnte nicht gespeichert werden: ${e.message}") }
         }
     }
 
@@ -705,6 +719,7 @@ class CameraController(
                 }
             }
             put("sensorRotationDegrees", sensorRotationDegrees)
+            put("captureMode", if (config.capture.skipConvergenceWait) "minimize_latency" else "maximize_quality")
             put("note", "Orientierung im EXIF-Tag ist fest (Hochformat) und nicht verlässlich; Lage über upInImage.")
         }
     }
