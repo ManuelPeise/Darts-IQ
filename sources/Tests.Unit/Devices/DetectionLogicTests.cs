@@ -143,6 +143,50 @@ namespace Tests.Unit.Devices
             Assert.False(state.CanUndo);
         }
 
+        /// <summary>Zwei Spieler mit Konto am selben Board: Die Kamera zählt für den, der am Zug ist – beide mit eigener Statistik.</summary>
+        [Fact]
+        public async Task TwoConnectedMembers_CameraCountsForPlayerAtTurn_WithStatsForBoth()
+        {
+            foreach (var (participant, userId) in _game.Participants.Zip(new long[] { 2, 3 }))
+            {
+                participant.Type = ParticipantTypeEnum.User;
+                participant.GuestName = null;
+                participant.UserId = userId;
+                participant.User = TestUsers.Create(id: userId);
+            }
+
+            var now = _time.GetUtcNow().UtcDateTime;
+            _uow.InputDevices.GetActiveSessionsAsync(DeviceId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(
+            [
+                new InputDeviceSessionEntity { DeviceId = DeviceId, UserId = 2, StartedAt = now, LastActivityAt = now },
+                new InputDeviceSessionEntity { DeviceId = DeviceId, UserId = 3, StartedAt = now, LastActivityAt = now }
+            ]);
+            var stats = new List<PlayerLegStatsEntity>();
+            await _uow.PlayerLegStats.AddAsync(Arg.Do<PlayerLegStatsEntity>(stats.Add), Arg.Any<CancellationToken>());
+            _uow.PlayerLegStats.GetByGameAsync(GameId, Arg.Any<CancellationToken>()).Returns(_ => stats.ToList());
+
+            async Task Round(params string[] darts)
+            {
+                foreach (var dart in darts)
+                {
+                    Assert.Equal(DetectionOutcomeEnum.Counted, await See(dart));
+                }
+
+                await Pull();
+            }
+
+            await Round("T20", "T20", "T20");
+            await Round("S20", "S20", "S20");
+            Assert.Equal((121, 241), (await Rest(Tom), await Rest(Ben)));
+
+            await Round("T20", "T20", "S1");
+
+            Assert.Equal(new long[] { 2, 3 }, stats.Select(s => s.UserId).Order());
+            Assert.Equal((6, 3), (stats.Single(s => s.UserId == 2).DartsThrown, stats.Single(s => s.UserId == 3).DartsThrown));
+            Assert.True(stats.Single(s => s.UserId == 2).Won);
+            Assert.False(stats.Single(s => s.UserId == 3).Won);
+        }
+
         private string Said() => string.Join(" | ", _game.Announcements.OrderBy(a => a.Sequence).Select(a => a.Text));
 
         [Fact]

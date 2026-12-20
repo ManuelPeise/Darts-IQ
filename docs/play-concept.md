@@ -46,7 +46,7 @@ Undo/Redo nur für eigene Darts (bzw. Darts der vom Gerät vertretenen Teilnehme
 
 ## Mitspieler finden
 
-- **Am Board:** über Kopplung (oben).
+- **Am Board:** über Kopplung (oben). Einstieg in der Web-App: „Spielen“ → **„Am Board“** (`/play?gegner=board`). Wer angemeldet ist, wird dabei gleich mit dem Board verbunden und hier abgemeldet; die anderen verbinden sich am Board. Gibt es in diesem Browser noch kein Board, führt der Einstieg zu `/board/setup` mit „Ich spiele selbst mit“.
 - **Auf eigenen Geräten:** Einladung per Benutzername (Mitspieler nimmt in der App an), offene Lobby, später Freunde (#21).
 - **Gemischt** geht automatisch: z. B. zwei Spieler am Board gegen einen, der von zu Hause per Einladung mitspielt.
 

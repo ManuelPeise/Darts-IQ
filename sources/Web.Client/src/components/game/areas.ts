@@ -21,7 +21,7 @@ export const AREAS: Record<GameKind, AreaInfo> = {
     path: '/play',
     label: 'Spielen',
     title: 'Spielen',
-    description: 'X01, Cricket und Around the Clock – gegen Gäste, Bots oder eingeladene Mitspieler.',
+    description: 'X01, Cricket und Around the Clock – gegen eingeladene Mitspieler, zusammen am Board oder gegen Gäste und Bots.',
     icon: Target,
     modes: ['X01', 'Cricket', 'AroundTheClock'],
   },

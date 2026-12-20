@@ -1,3 +1,4 @@
+import { logout } from './auth'
 import { apiAs, refreshSession } from './client'
 import { deviceStore, type StoredDevice } from './deviceStore'
 import { deviceKeys } from './devices'
@@ -26,12 +27,23 @@ export async function leftBoardCamera(board: StoredDevice): Promise<SensorStatus
   return apiAs<SensorStatusDto>(await boardToken(board), 'GET', '/api/Sensor/Status')
 }
 
+/** Angemeldeten Spieler mit einem Board dieses Browsers verbinden. */
+export async function joinBoard(board: StoredDevice): Promise<void> {
+  if (!tokenStore.accessToken) await refreshSession()
+  const { code } = await apiAs<PairingCodeDto>(await boardToken(board), 'POST', '/api/Device/PairingCode')
+  await apiAs<DeviceSessionDto>(tokenStore.accessToken, 'POST', '/api/Device/Pair', { code })
+}
+
+/** Zusammen am Board spielen: sich selbst verbinden, hier abmelden und in den Board-Modus wechseln. */
+export async function openLeftBoardWithMe(board: StoredDevice): Promise<void> {
+  await joinBoard(board)
+  await logout()
+  deviceStore.resume()
+}
+
 /** Angemeldeten Spieler mit dem Board verbinden, Spiel dort anlegen und in den Board-Modus wechseln. */
 export async function startGameOnLeftBoard(board: StoredDevice, request: CreateGameRequest): Promise<void> {
-  if (!tokenStore.accessToken) await refreshSession()
-  const asBoard = await boardToken(board)
-  const { code } = await apiAs<PairingCodeDto>(asBoard, 'POST', '/api/Device/PairingCode')
-  await apiAs<DeviceSessionDto>(tokenStore.accessToken, 'POST', '/api/Device/Pair', { code })
-  const game = await apiAs<GameStateDto>(asBoard, 'POST', '/api/Game/Create', request)
+  await joinBoard(board)
+  const game = await apiAs<GameStateDto>(await boardToken(board), 'POST', '/api/Game/Create', request)
   deviceStore.resumeAt(`/game/${game.gameId}`)
 }

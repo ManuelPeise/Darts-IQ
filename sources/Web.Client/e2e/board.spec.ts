@@ -24,6 +24,66 @@ async function pairingCode(board: Page): Promise<string> {
   return url.searchParams.get('code')!
 }
 
+/** Zweites Konto am Board verbinden, ohne Handy. */
+async function signInAtBoard(board: Page, user: TestUser) {
+  await board.getByRole('button', { name: 'Ohne Handy anmelden' }).click()
+  await board.getByLabel('Benutzername oder E-Mail').fill(user.username)
+  await board.getByLabel('Passwort').fill(user.password)
+  await board.getByRole('button', { name: 'Verbinden', exact: true }).click()
+  await expect(board.getByRole('button', { name: `${user.username} entfernen` })).toBeVisible()
+}
+
+test('Zwei Konten an einem Gerät: Einstieg über „Spielen“, beide bekommen ihre Statistik', async ({ page: board, request, browser }) => {
+  const anna = await createActivatedUser(request, 'duoa')
+  const ben = await createActivatedUser(request, 'duob')
+
+  // 1. Noch kein Board: einrichten und gleich selbst mitspielen
+  await signIn(board, anna)
+  await board.goto('/play')
+  await board.getByRole('radiogroup', { name: 'Gegner' }).getByRole('radio', { name: 'Am Board', exact: true }).click()
+  await board.getByRole('link', { name: 'Board einrichten und mitspielen' }).click()
+  await board.getByLabel('Name des Geräts').fill('Duo-Board')
+  await board.getByRole('button', { name: 'Als Eingabegerät einrichten' }).click()
+  await expect(board).toHaveURL(/\/board$/)
+  await expect(board.getByRole('button', { name: `${anna.username} entfernen` })).toBeVisible()
+
+  // 2. Board verlassen und aus der Web-App wieder öffnen: Das eigene Konto ist wieder dabei
+  await board.getByRole('button', { name: `${anna.username} abmelden` }).click()
+  await expect(board.getByText('Noch niemand verbunden.', { exact: false })).toBeVisible()
+  await board.getByRole('button', { name: 'Zur Web-App' }).click()
+  await board.goto('/login')
+  await board.getByLabel('Benutzername oder E-Mail').fill(anna.username)
+  await board.getByLabel('Passwort').fill(anna.password)
+  await board.getByRole('button', { name: 'Anmelden', exact: true }).click()
+  await expect(board.getByRole('button', { name: 'Benutzermenü' })).toBeVisible()
+  await board.goto('/play?gegner=board')
+  await board.getByRole('button', { name: 'Board öffnen und mitspielen' }).click()
+  await expect(board).toHaveURL(/\/board$/)
+  await expect(board.getByRole('button', { name: `${anna.username} entfernen` })).toBeVisible()
+  expect(await board.evaluate(() => localStorage.getItem('darts-iq.refreshToken'))).toBeNull() // Konto bleibt nicht am Board
+  await signInAtBoard(board, ben)
+
+  // 3. 301 Straight Out, First to 3: Anna 180 + 121, Ben wirft daneben
+  await board.getByRole('radiogroup', { name: 'Startpunkte' }).getByRole('radio', { name: '301', exact: true }).click()
+  await board.getByRole('radiogroup', { name: 'Check-out' }).getByRole('radio', { name: 'Straight Out', exact: true }).click()
+  await board.getByRole('button', { name: 'X01 starten' }).click()
+  await expect(board).toHaveURL(/\/game\/\d+$/)
+  await darts(board, 'T20', 'T20', 'T20')
+  await expect(board.getByText(new RegExp(`Letzte Aufnahme: ${anna.username} 180`))).toBeVisible()
+  await darts(board, 'Miss', 'Miss', 'Miss')
+  await darts(board, 'T20', 'T20', 'S1')
+
+  // 4. Beide haben das Leg in ihrer eigenen Statistik
+  for (const [user, won] of [[anna, 1], [ben, 0]] as const) {
+    const login = await request.post('/api/Auth/Login', { data: { usernameOrEmail: user.username, password: user.password } })
+    const headers = { Authorization: `Bearer ${(await login.json()).accessToken}` }
+    await expect.poll(async () => {
+      const { match } = await (await request.get('/api/Statistics/X01Overview/me', { headers })).json()
+      return [match.legsPlayed, match.legsWon]
+    }).toEqual([1, won])
+  }
+})
+
 test('Board einrichten, Spieler per Code verbinden, am Board spielen, abmelden und Gerät sperren', async ({ page: board, request, browser }) => {
   const owner = await createActivatedUser(request, 'bown')
   const player = await createActivatedUser(request, 'bply')
