@@ -44,6 +44,14 @@ namespace Service.Api.Controllers
         public Task<IActionResult> X01Details(long? userId, [FromQuery] StatisticsQuery query, CancellationToken ct)
             => ForUser(userId, async (viewer, target) => Ok(await _statistics.GetX01DetailsAsync(viewer, target, query, ct)));
 
+        /// <summary>Checkouts (Double Out): Doppel mit Fehlwürfen, Dart 1–3, unter Druck, verschenkte Legs.</summary>
+        [HttpGet("me")]
+        [HttpGet("{userId:long}")]
+        [ProducesResponseType<CheckoutStatsDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public Task<IActionResult> Checkout(long? userId, [FromQuery] StatisticsQuery query, CancellationToken ct)
+            => ForUser(userId, async (viewer, target) => Ok(await _statistics.GetCheckoutAsync(viewer, target, query, ct)));
+
         /// <summary>X01-Verlauf je Tag, Woche oder Monat.</summary>
         [HttpGet("me")]
         [HttpGet("{userId:long}")]

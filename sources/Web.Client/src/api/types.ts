@@ -297,6 +297,36 @@ export interface X01OverviewDto {
   match: X01SummaryDto
 }
 
+export interface CheckoutRateDto {
+  attempts: number
+  hits: number
+  hitRate: number
+}
+
+export interface CheckoutDoubleDto extends CheckoutRateDto {
+  /** 25 = Bull. */
+  segment: number
+  label: string
+  missedInside: number
+  missedOutside: number
+  missedOther: number
+  /** Median in mm; fehlt ohne genügend Kamera-Darts und bei Bull. */
+  deviation?: { darts: number; outwardMm: number; clockwiseMm: number }
+  /** Genaue Lagen in mm (Normmaße), y nach oben. */
+  points: { x: number; y: number; isHit: boolean }[]
+}
+
+/** Nur Double Out. */
+export interface CheckoutStatsDto {
+  total: CheckoutRateDto
+  byDart: CheckoutRateDto[]
+  underPressure: CheckoutRateDto
+  withoutPressure: CheckoutRateDto
+  legsLost: number
+  legsLostWithChance: number
+  doubles: CheckoutDoubleDto[]
+}
+
 /** Aufnahmen aus abgeschlossenen Legs. */
 export interface X01DetailsDto {
   visits: number
@@ -319,13 +349,6 @@ export interface TrendPointDto {
   threeDartAverage: number
   first9Average: number
   checkoutRate: number
-}
-
-export interface DoubleStatDto {
-  double: string
-  attempts: number
-  hits: number
-  hitRate: number
 }
 
 export interface HeatmapCellDto {

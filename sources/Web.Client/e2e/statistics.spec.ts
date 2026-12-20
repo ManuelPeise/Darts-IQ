@@ -14,6 +14,7 @@ test('Statistik zeigt Gesamt, Training und Match und wechselt die Details', asyn
   await areas.getByRole('radio', { name: /^Training/ }).click()
   await expect(page.getByRole('heading', { name: 'Training im Detail' })).toBeVisible()
   await expect(page.getByText('Matches', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Noch keine Versuche auf ein Doppel.')).toBeVisible()
   // Alle Abfragen sind angekommen, auch ohne Spiele
   await expect(page.getByText('Lädt …')).toHaveCount(0)
   await expect(page.getByText('Konnte nicht geladen werden.')).toHaveCount(0)

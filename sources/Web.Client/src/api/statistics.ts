@@ -1,6 +1,6 @@
 import { api } from './client'
 import type {
-  DoubleStatDto,
+  CheckoutStatsDto,
   HeatmapDto,
   StatisticsPeriod,
   StatisticsQuery,
@@ -33,7 +33,7 @@ export const statisticsApi = {
   details: (subject: StatsSubject, q: StatisticsQuery) => api<X01DetailsDto>('GET', url('X01Details', subject, q)),
   trend: (subject: StatsSubject, q: StatisticsQuery, period: StatisticsPeriod) =>
     api<TrendPointDto[]>('GET', url('X01Trend', subject, { ...q, period })),
-  doubles: (subject: StatsSubject, q: StatisticsQuery) => api<DoubleStatDto[]>('GET', url('Doubles', subject, q)),
+  checkout: (subject: StatsSubject, q: StatisticsQuery) => api<CheckoutStatsDto>('GET', url('Checkout', subject, q)),
   heatmap: (subject: StatsSubject, q: StatisticsQuery) => api<HeatmapDto>('GET', url('Heatmap', subject, q)),
   training: (subject: StatsSubject, q: StatisticsQuery) => api<TrainingStatsDto>('GET', url('Training', subject, q)),
 }

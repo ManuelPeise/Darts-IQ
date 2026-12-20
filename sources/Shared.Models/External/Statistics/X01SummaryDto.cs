@@ -19,7 +19,7 @@
         public int CheckoutAttempts { get; set; }
         public int CheckoutHits { get; set; }
 
-        /// <summary>Checkout-Quote in Prozent.</summary>
+        /// <summary>Checkout-Quote in Prozent. Versuche, Treffer und Quote zählen nur Spiele mit Double Out.</summary>
         public decimal CheckoutRate { get; set; }
 
         public int? HighestFinish { get; set; }

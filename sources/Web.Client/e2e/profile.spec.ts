@@ -55,7 +55,7 @@ test('App-Bar: Navigation und Abmelden', async ({ page, request }) => {
 
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Statistiken' }).click()
   await expect(page.getByRole('heading', { name: 'Statistiken', exact: true })).toBeVisible()
-  await expect(page.getByText('3-Dart-Ø')).toBeVisible()
+  await expect(page.getByRole('radio', { name: /^Gesamt 3-Dart-Ø/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'Benutzermenü' }).click()
   await page.getByRole('menuitem', { name: 'Profil' }).click()

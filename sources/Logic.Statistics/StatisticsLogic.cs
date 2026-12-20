@@ -47,7 +47,7 @@ namespace Logic.Statistics
         {
             await EnsureAccessAsync(viewerUserId, userId, ct);
             var rows = await _unitOfWork.Statistics.GetX01LegStatsAsync(userId, Filter(query, null), ct);
-            return BuildSummary(userId, rows);
+            return BuildSummary(userId, rows, DoubleOutFilter());
         }
 
         public async Task<X01OverviewDto> GetX01OverviewAsync(long viewerUserId, long userId, StatisticsQuery query, CancellationToken ct = default)
@@ -55,11 +55,13 @@ namespace Logic.Statistics
             await EnsureAccessAsync(viewerUserId, userId, ct);
             var rows = await _unitOfWork.Statistics.GetX01LegStatsAsync(userId, Filter(query, null) with { Kind = null }, ct);
 
+            var isDoubleOut = DoubleOutFilter();
+
             return new X01OverviewDto
             {
-                Total = BuildSummary(userId, rows),
-                Training = BuildSummary(userId, rows.Where(r => r.Game.Kind == GameKindEnum.Training).ToList()),
-                Match = BuildSummary(userId, rows.Where(r => r.Game.Kind == GameKindEnum.Match).ToList())
+                Total = BuildSummary(userId, rows, isDoubleOut),
+                Training = BuildSummary(userId, rows.Where(r => r.Game.Kind == GameKindEnum.Training).ToList(), isDoubleOut),
+                Match = BuildSummary(userId, rows.Where(r => r.Game.Kind == GameKindEnum.Match).ToList(), isDoubleOut)
             };
         }
 
@@ -67,6 +69,8 @@ namespace Logic.Statistics
         {
             await EnsureAccessAsync(viewerUserId, userId, ct);
             var rows = await _unitOfWork.Statistics.GetX01LegStatsAsync(userId, Filter(query, null), ct);
+
+            var isDoubleOut = DoubleOutFilter();
 
             return rows
                 .GroupBy(r => PeriodStart(r.Game.CreatedAt, query.Period))
@@ -77,12 +81,33 @@ namespace Logic.Statistics
                     Legs = g.Count(),
                     ThreeDartAverage = Average(g.Sum(r => r.PointsScored), g.Sum(r => r.DartsThrown)),
                     First9Average = Average(g.Sum(r => r.First9Points), g.Sum(r => r.First9Darts)),
-                    CheckoutRate = Rate(g.Sum(r => r.CheckoutHits), g.Sum(r => r.CheckoutAttempts))
+                    CheckoutRate = Rate(
+                        g.Where(r => isDoubleOut(r.Game)).Sum(r => r.CheckoutHits),
+                        g.Where(r => isDoubleOut(r.Game)).Sum(r => r.CheckoutAttempts))
                 })
                 .ToList();
         }
 
-        internal static X01SummaryDto BuildSummary(long userId, IReadOnlyList<PlayerLegStatsEntity> rows)
+        /// <summary>
+        /// Bei Straight Out gilt jeder mit einem Dart mögliche Rest als Versuch, also auch ein Single. Mit Double Out vermischt
+        /// sagte die Checkout-Quote nichts aus, deshalb zählt dort nur Double Out.
+        /// </summary>
+        private Func<GameEntity, bool> DoubleOutFilter()
+        {
+            var known = new Dictionary<long, bool>();
+            return game =>
+            {
+                if (!known.TryGetValue(game.Id, out var isDoubleOut))
+                {
+                    isDoubleOut = _gameStateProvider.GetSettings(game) is X01Settings { OutMode: X01OutModeEnum.Double };
+                    known[game.Id] = isDoubleOut;
+                }
+
+                return isDoubleOut;
+            };
+        }
+
+        internal static X01SummaryDto BuildSummary(long userId, IReadOnlyList<PlayerLegStatsEntity> rows, Func<GameEntity, bool> isDoubleOut)
         {
             var matches = rows
                 .Select(r => r.Game)
@@ -92,8 +117,9 @@ namespace Logic.Statistics
 
             var points = rows.Sum(r => r.PointsScored);
             var darts = rows.Sum(r => r.DartsThrown);
-            var attempts = rows.Sum(r => r.CheckoutAttempts);
-            var hits = rows.Sum(r => r.CheckoutHits);
+            var checkoutRows = rows.Where(r => isDoubleOut(r.Game)).ToList();
+            var attempts = checkoutRows.Sum(r => r.CheckoutAttempts);
+            var hits = checkoutRows.Sum(r => r.CheckoutHits);
             var recent = rows
                 .OrderByDescending(r => r.Game.CreatedAt)
                 .ThenByDescending(r => r.GameId)
@@ -162,7 +188,7 @@ namespace Logic.Statistics
                         {
                             result.Visits++;
 
-                            if (settings.OutMode == X01OutModeEnum.Double && remaining <= MaxCheckout && !ImpossibleCheckouts.Contains(remaining))
+                            if (settings.OutMode == X01OutModeEnum.Double && CanCheckout(remaining))
                             {
                                 var range = Array.FindIndex(CheckoutRanges, r => remaining >= r.From && remaining <= r.To);
                                 chances[range]++;
@@ -212,6 +238,129 @@ namespace Logic.Statistics
                 result.LegsReceivedWon += won ? 1 : 0;
             }
         }
+
+        // ------------------------------------------------------------------ Checkout
+
+        public async Task<CheckoutStatsDto> GetCheckoutAsync(long viewerUserId, long userId, StatisticsQuery query, CancellationToken ct = default)
+        {
+            await EnsureAccessAsync(viewerUserId, userId, ct);
+            var games = await _unitOfWork.Statistics.GetGamesAsync(userId, Filter(query, GameModeEnum.X01), ct);
+
+            var attempts = new List<CheckoutAttempt>();
+            int legsLost = 0, legsLostWithChance = 0;
+
+            foreach (var game in games)
+            {
+                var participantIds = UserParticipantIds(game, userId);
+                var state = _gameStateProvider.Replay(game);
+                if (state.Setup.Settings is not X01Settings { OutMode: X01OutModeEnum.Double } settings || participantIds.Count == 0)
+                {
+                    continue;
+                }
+
+                var throwIds = game.Darts.ToDictionary(d => d.Sequence, d => d.ThrowId);
+                var hasOpponent = state.Setup.Participants.Any(p => !participantIds.Contains(p.Id));
+
+                // Nur abgeschlossene Legs, damit die Quote zur Übersicht passt.
+                foreach (var leg in state.Legs.Where(l => l.WinnerParticipantId != null))
+                {
+                    var before = attempts.Count;
+                    var remaining = state.Setup.Participants.ToDictionary(p => p.Id, _ => settings.StartScore);
+
+                    foreach (var turn in leg.Turns)
+                    {
+                        if (participantIds.Contains(turn.ParticipantId))
+                        {
+                            bool? pressure = hasOpponent
+                                ? remaining.Any(r => !participantIds.Contains(r.Key) && CanCheckout(r.Value))
+                                : null;
+                            AddAttempts(attempts, turn, remaining[turn.ParticipantId], pressure, throwIds);
+                        }
+
+                        remaining[turn.ParticipantId] -= turn.Points;
+                    }
+
+                    if (hasOpponent && !participantIds.Contains(leg.WinnerParticipantId!.Value))
+                    {
+                        legsLost++;
+                        legsLostWithChance += attempts.Count > before ? 1 : 0;
+                    }
+                }
+            }
+
+            var positions = new Dictionary<Guid, DartPosition>();
+            foreach (var position in await _unitOfWork.Statistics.GetDartPositionsAsync(userId, ct))
+            {
+                positions[position.ThrowId] = position;
+            }
+
+            return new CheckoutStatsDto
+            {
+                Total = ToRate(attempts),
+                ByDart = Enumerable.Range(0, 3).Select(i => ToRate(attempts.Where(a => a.DartIndex == i))).ToList(),
+                UnderPressure = ToRate(attempts.Where(a => a.UnderPressure == true)),
+                WithoutPressure = ToRate(attempts.Where(a => a.UnderPressure == false)),
+                LegsLost = legsLost,
+                LegsLostWithChance = legsLostWithChance,
+                Doubles = attempts
+                    .GroupBy(a => a.Target)
+                    .OrderByDescending(g => g.Count())
+                    .ThenBy(g => g.Key.Segment)
+                    .Select(g => BuildDouble(g.Key, g.ToList(), positions))
+                    .ToList()
+            };
+        }
+
+        private sealed record CheckoutAttempt(Dart Target, Dart Thrown, int DartIndex, bool? UnderPressure, Guid ThrowId)
+        {
+            public bool IsHit => Thrown == Target;
+        }
+
+        private static void AddAttempts(
+            List<CheckoutAttempt> attempts, TurnRecord turn, int remaining, bool? pressure, IReadOnlyDictionary<long, Guid> throwIds)
+        {
+            for (var i = 0; i < turn.Darts.Count; i++)
+            {
+                var thrown = turn.Darts[i];
+                if (TryGetFinishingDouble(remaining, out var target))
+                {
+                    attempts.Add(new CheckoutAttempt(target, thrown.Dart, i, pressure, throwIds[thrown.Sequence]));
+                }
+
+                remaining -= thrown.Dart.Score;
+            }
+        }
+
+        private static CheckoutDoubleDto BuildDouble(Dart target, IReadOnlyList<CheckoutAttempt> attempts, IReadOnlyDictionary<Guid, DartPosition> positions)
+        {
+            var missed = attempts.Where(a => !a.IsHit).Select(a => a.Thrown).ToList();
+            var located = attempts.Where(a => positions.ContainsKey(a.ThrowId)).Select(a => (a.IsHit, At: positions[a.ThrowId])).ToList();
+            var rate = ToRate(attempts);
+
+            return new CheckoutDoubleDto
+            {
+                Segment = target.Segment,
+                Label = target.ToString(),
+                Attempts = rate.Attempts,
+                Hits = rate.Hits,
+                HitRate = rate.HitRate,
+                MissedInside = missed.Count(d => d.Segment == target.Segment),
+                MissedOutside = missed.Count(d => d.IsMiss),
+                MissedOther = missed.Count(d => !d.IsMiss && d.Segment != target.Segment),
+                Deviation = DoubleGeometry.Deviation(target, located.Select(l => l.At).ToList()),
+                Points = located.Select(l => new CheckoutPointDto { X = Math.Round(l.At.XMm, 1), Y = Math.Round(l.At.YMm, 1), IsHit = l.IsHit }).ToList()
+            };
+        }
+
+        private static CheckoutRateDto ToRate(IEnumerable<CheckoutAttempt> source)
+        {
+            var attempts = source.ToList();
+            var hits = attempts.Count(a => a.IsHit);
+            return new CheckoutRateDto { Attempts = attempts.Count, Hits = hits, HitRate = Rate(hits, attempts.Count) };
+        }
+
+        /// <summary>Mit drei Darts und Double Out machbar.</summary>
+        internal static bool CanCheckout(int remaining) => remaining is >= 2 and <= MaxCheckout && !ImpossibleCheckouts.Contains(remaining);
 
         // ------------------------------------------------------------------ Doppelquoten
 

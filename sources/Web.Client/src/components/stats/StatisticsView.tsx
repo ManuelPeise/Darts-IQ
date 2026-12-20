@@ -9,14 +9,13 @@ import { SwitchRow } from '@/components/ui/switch-row'
 import { cn } from '@/lib/utils'
 import { AreaComparison } from './AreaComparison'
 import { AREAS, mergeHeatmaps, summaryOf, type Area } from './areas'
-import { BarRows } from './BarRows'
-import { DoublesList } from './DoublesList'
+import { CheckoutPanel } from './CheckoutPanel'
 import { HeatmapPanel } from './HeatmapPanel'
 import { ModesPanel } from './ModesPanel'
 import { ScoringPanel } from './ScoringPanel'
 import { StatTile } from './StatTile'
 import { TrendChart, type TrendMetric } from './TrendChart'
-import { fmt1, fmtInt, fmtPct } from './format'
+import { fmt1, fmtInt } from './format'
 
 type Range = '30' | '90' | '365' | 'all'
 
@@ -65,7 +64,7 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
   const matchMap = useQuery({ queryKey: [...baseKey, 'heatmap', 'match'], queryFn: () => statisticsApi.heatmap(subject, { ...base, kind: 'Match' }), enabled })
   const trend = useQuery({ queryKey: [...key, 'trend'], queryFn: () => statisticsApi.trend(subject, q, period), enabled })
   const details = useQuery({ queryKey: [...key, 'details'], queryFn: () => statisticsApi.details(subject, q), enabled })
-  const doubles = useQuery({ queryKey: [...key, 'doubles'], queryFn: () => statisticsApi.doubles(subject, q), enabled })
+  const checkout = useQuery({ queryKey: [...key, 'checkout'], queryFn: () => statisticsApi.checkout(subject, q), enabled })
   const modes = useQuery({ queryKey: [...key, 'modes'], queryFn: () => statisticsApi.training(subject, q), enabled })
 
   const heatmaps = useMemo(
@@ -150,35 +149,12 @@ export function StatisticsView({ subject }: { subject: StatsSubject }) {
               {trend.data ? <TrendChart points={trend.data} period={period} metric={metric} /> : placeholder(trend.isError)}
             </Section>
 
+            <Section title="Checkout" hint="Nur Spiele mit Double Out. Tippe auf ein Doppel, um die Fehlwürfe zu sehen." className="@4xl:col-span-2">
+              {checkout.data && d ? <CheckoutPanel checkout={checkout.data} details={d} match={area !== 'training'} /> : placeholder(checkout.isError || details.isError)}
+            </Section>
+
             <Section title="Aufnahmen" hint="Punkte je Aufnahme und Schnitt je Dart, ohne Busts">
               {d ? <ScoringPanel details={d} /> : placeholder(details.isError)}
-            </Section>
-
-            <Section title="Checkout nach Rest" hint="Chance = Aufnahme, in der ein Finish möglich war (Double Out)">
-              {d ? (
-                <>
-                  <BarRows labelWidth="w-18" rows={d.checkouts.map((c) => ({
-                    label: `${c.from}–${c.to}`, percent: c.hitRate, value: c.chances ? fmtPct(c.hitRate) : '–', hint: `${c.hits}/${c.chances}`,
-                  }))} />
-                  {area !== 'training' && d.legsStarted + d.legsReceived > 0 && (
-                    <dl className="mt-auto grid grid-cols-2 gap-2 border-t border-border pt-4">
-                      {([['Legs mit Anwurf', d.legsStartedWon, d.legsStarted], ['Legs ohne Anwurf', d.legsReceivedWon, d.legsReceived]] as const).map(([label, won, played]) => (
-                        <div key={label}>
-                          <dt className="text-xs text-muted-foreground">{label}</dt>
-                          <dd className="font-display text-xl font-bold tabular">
-                            {played ? fmtPct(Math.round((won / played) * 100)) : '–'}
-                            <span className="block font-sans text-xs font-normal text-subtle-foreground">{won}/{played} gewonnen</span>
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
-                </>
-              ) : placeholder(details.isError)}
-            </Section>
-
-            <Section title="Doppelquoten" hint="Darts auf das jeweilige Doppel (Double Out)">
-              {doubles.data ? <DoublesList doubles={doubles.data} /> : placeholder(doubles.isError)}
             </Section>
 
             <Section title="Weitere Modi" hint="Cricket und Übungen">

@@ -7,5 +7,8 @@ namespace Shared.Interfaces.Logic.Game
     public interface IGameStateProvider
     {
         GameState Replay(GameEntity game);
+
+        /// <summary>Nur die Einstellungen, ohne die Darts auszuwerten.</summary>
+        GameSettings GetSettings(GameEntity game);
     }
 }

@@ -213,12 +213,14 @@ Ein Modus pro Klasse: `X01Mode`, `CricketMode`, `AroundTheClockMode`, `Bobs27Mod
 | `X01` – Übersicht (Averages, Checkout-Quote, Highscores, Legs/Matches) | `player_leg_stats` |
 | `X01Overview` – dieselbe Übersicht für Gesamt, Training und Match nebeneinander | `player_leg_stats` |
 | `X01Details` – Verteilung der Aufnahmen, Schnitt je 1./2./3. Dart, Busts, Checkout nach Rest, Legs mit/ohne Anwurf | Darts → Spielstand |
+| `Checkout` – je Doppel mit Fehlwürfen (innen/außen/andere) und Lagen, je Dart der Aufnahme, unter Druck, verschenkte Legs | Darts → Spielstand, `dart_detections` |
 | `X01Trend` – Verlauf je Tag/Woche/Monat | `player_leg_stats` |
 | `Doubles` – Quote je Double (nur Double-Out) | Darts → Spielstand |
 | `Heatmap` – Treffer je Feld und genaue Lagen | Darts, `dart_detections` |
 | `Training` – Bob's 27, Around the Clock, Segment-Training, Cricket (MPR) | Darts → Spielstand |
 
 Filter: `from`, `to` (Spielbeginn, UTC), `kind` (`Match`/`Training`, nicht bei `X01Overview`), `excludeBotGames`; Heatmap zusätzlich `mode`.
+Checkout-Quoten zählen nur Double Out; bei Straight Out gälte auch ein Single als Versuch.
 Match-Bilanzen (gewonnen/gespielt) zählen in der Oberfläche nur Matches, weil ein Training allein immer als gewonnen gilt.
 Fremde Statistiken nur bei sichtbarem Profil und freigegebenem Feld `Statistics` (sonst 404).
 

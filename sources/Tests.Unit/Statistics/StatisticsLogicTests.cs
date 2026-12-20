@@ -70,12 +70,15 @@ namespace Tests.Unit.Statistics
 
         private static PlayerLegStatsEntity Row(GameEntity game, int leg, bool won, int darts, int points, int f9Darts, int f9Points,
             int attempts, int hits, int? checkout = null, int c180 = 0)
-            => new()
+        {
+            game.SettingsJson ??= GameSettingsSerializer.Serialize(new X01Settings { StartScore = 501, OutMode = X01OutModeEnum.Double, LegsToWin = 3 });
+            return new()
             {
                 Game = game, GameId = game.Id, ParticipantId = 1, UserId = UserId, LegNumber = leg, Won = won,
                 DartsThrown = darts, PointsScored = points, First9Darts = f9Darts, First9Points = f9Points,
                 CheckoutAttempts = attempts, CheckoutHits = hits, CheckoutScore = checkout, Count180 = c180
             };
+        }
 
         // ---------------- Zugriff
 
@@ -114,7 +117,7 @@ namespace Tests.Unit.Statistics
                 Row(game, 2, won: false, darts: 18, points: 400, f9Darts: 9, f9Points: 240, attempts: 3, hits: 0)
             };
 
-            var dto = StatisticsLogic.BuildSummary(UserId, rows);
+            var dto = StatisticsLogic.BuildSummary(UserId, rows, _ => true);
 
             Assert.Equal((1, 1, 2, 1), (dto.MatchesPlayed, dto.MatchesWon, dto.LegsPlayed, dto.LegsWon));
             Assert.Equal(81.91m, dto.ThreeDartAverage);      // 901 * 3 / 33
@@ -129,7 +132,7 @@ namespace Tests.Unit.Statistics
         [Fact]
         public void Summary_Empty_IsZero()
         {
-            var dto = StatisticsLogic.BuildSummary(UserId, []);
+            var dto = StatisticsLogic.BuildSummary(UserId, [], _ => true);
 
             Assert.Equal(0, dto.LegsPlayed);
             Assert.Equal(0m, dto.ThreeDartAverage);
@@ -186,8 +189,8 @@ namespace Tests.Unit.Statistics
                 .Select(i => Row(new GameEntity { Id = i, CreatedAt = new DateTime(2026, 12, 1).AddDays(i) }, 1, true, 15, i == 1 ? 150 : 300, 9, 100, 1, 1))
                 .ToList();
 
-            Assert.Null(StatisticsLogic.BuildSummary(UserId, Rows(10)).RecentAverage);
-            Assert.Equal((decimal?)60m, StatisticsLogic.BuildSummary(UserId, Rows(11)).RecentAverage); // das schwache erste Leg zählt nicht mehr
+            Assert.Null(StatisticsLogic.BuildSummary(UserId, Rows(10), _ => true).RecentAverage);
+            Assert.Equal((decimal?)60m, StatisticsLogic.BuildSummary(UserId, Rows(11), _ => true).RecentAverage); // das schwache erste Leg zählt nicht mehr
         }
 
         [Fact]
@@ -221,6 +224,101 @@ namespace Tests.Unit.Statistics
 
             Assert.Equal((0, 0m), (details.Visits, details.BustRate));
             Assert.All(details.Scores, s => Assert.Equal(0, s.Count));
+        }
+
+        // ---------------- Checkout
+
+        [Fact]
+        public async Task CheckoutRate_IgnoresStraightOut()
+        {
+            var doubleOut = new GameEntity { Id = 1 };
+            var straightOut = new GameEntity
+            {
+                Id = 2, SettingsJson = GameSettingsSerializer.Serialize(new X01Settings { StartScore = 501, OutMode = X01OutModeEnum.Straight, LegsToWin = 3 })
+            };
+            _uow.Statistics.GetX01LegStatsAsync(UserId, Arg.Any<StatisticsFilter>(), Arg.Any<CancellationToken>()).Returns(new List<PlayerLegStatsEntity>
+            {
+                Row(doubleOut, 1, true, 15, 501, 9, 300, 4, 1),
+                Row(straightOut, 1, true, 15, 501, 9, 300, 1, 1)
+            });
+
+            var overview = await _sut.GetX01OverviewAsync(UserId, UserId, new StatisticsQuery());
+            var trend = await _sut.GetX01TrendAsync(UserId, UserId, new TrendQuery());
+
+            Assert.Equal((2, 4, 1, 25m), (overview.Total.LegsPlayed, overview.Total.CheckoutAttempts, overview.Total.CheckoutHits, overview.Total.CheckoutRate));
+            Assert.Equal(25m, Assert.Single(trend).CheckoutRate);
+        }
+
+        [Fact]
+        public async Task Checkout_SplitsMissesDartsAndPressure()
+        {
+            var game = GameDriver.X01(startScore: 301);
+            game.Throws("T20 T20 T20");      // Alice 121
+            game.Throws("Miss Miss Miss");   // Gast 301
+            game.Throws("T20 S1 S20");       // Alice 40
+            game.Throws("T20 T20 T20");      // Gast 121: steht auf einem Finish
+            game.Throws("Miss S5 S3");       // unter Druck: D20 außen, D20 anderes Feld, 35 ungerade; Rest 32
+            game.Throws("Miss Miss Miss");
+            game.Throws("S16 D8");           // D16 innen, D8 getroffen
+            Store(game);
+
+            var stats = await _sut.GetCheckoutAsync(UserId, UserId, new StatisticsQuery());
+
+            Assert.Equal((4, 1, 25m), (stats.Total.Attempts, stats.Total.Hits, stats.Total.HitRate));
+            Assert.Equal(new[] { (2, 0), (2, 1), (0, 0) }, stats.ByDart.Select(d => (d.Attempts, d.Hits)));
+            Assert.Equal((4, 0), (stats.UnderPressure.Attempts, stats.WithoutPressure.Attempts));
+            Assert.Equal((0, 0), (stats.LegsLost, stats.LegsLostWithChance));
+            Assert.Equal(new[] { "D20", "D8", "D16" }, stats.Doubles.Select(d => d.Label));
+            Assert.Equal((0, 1, 1), (stats.Doubles[0].MissedInside, stats.Doubles[0].MissedOutside, stats.Doubles[0].MissedOther));
+            Assert.Equal((1, 0, 0), (stats.Doubles[2].MissedInside, stats.Doubles[2].MissedOutside, stats.Doubles[2].MissedOther));
+            Assert.Null(stats.Doubles[0].Deviation);
+        }
+
+        [Fact]
+        public async Task Checkout_CountsLostLegsWithChance()
+        {
+            var game = GameDriver.X01(startScore: 301);
+            game.Throws("T20 T20 T20");      // Alice 121
+            game.Throws("T20 T20 T20");      // Gast 121
+            game.Throws("T20 S1 S20");       // Alice 40
+            game.Throws("T20 S1 S20");       // Gast 40
+            game.Throws("Miss Miss Miss");   // drei Versuche vergeben
+            game.Throws("D20");              // Gast gewinnt
+            Store(game);
+
+            var stats = await _sut.GetCheckoutAsync(UserId, UserId, new StatisticsQuery());
+
+            Assert.Equal((1, 1), (stats.LegsLost, stats.LegsLostWithChance));
+            Assert.Equal((3, 3), (stats.Total.Attempts, stats.UnderPressure.Attempts));
+        }
+
+        [Fact]
+        public async Task Checkout_ReturnsPositionsOfAttempts()
+        {
+            var entity = Store(PlayX01CheckoutGame());
+            var hit = entity.Darts.Single(d => d is { Segment: 10, Multiplier: 2 });
+            var scoring = entity.Darts.First(d => d is { Segment: 20, Multiplier: 3 });
+            _uow.Statistics.GetDartPositionsAsync(UserId, Arg.Any<CancellationToken>())
+                .Returns([new DartPosition(hit.ThrowId, 157.96, -51.3), new DartPosition(scoring.ThrowId, 0, 103)]);
+
+            var stats = await _sut.GetCheckoutAsync(UserId, UserId, new StatisticsQuery());
+
+            var point = Assert.Single(stats.Doubles.Single(d => d.Label == "D10").Points);
+            Assert.Equal((158.0, -51.3, true), (point.X, point.Y, point.IsHit));
+            Assert.Empty(stats.Doubles.Single(d => d.Label == "D20").Points);
+        }
+
+        [Fact]
+        public void Deviation_IsRelativeToDouble()
+        {
+            static DartPosition At(double x, double y) => new(Guid.NewGuid(), x, y);
+
+            // D6 liegt rechts: außen = größeres x, im Uhrzeigersinn = nach unten. Der Ausreißer zählt nicht.
+            var d6 = DoubleGeometry.Deviation(Dart.D(6), [At(174, -3), At(174, -3), At(176, -5), At(172, -1), At(174, -3), At(0, 100)]);
+
+            Assert.Equal((5, 8.0, 3.0), (d6!.Darts, d6.OutwardMm, d6.ClockwiseMm));
+            Assert.Null(DoubleGeometry.Deviation(Dart.D(6), [At(174, 0)]));
+            Assert.Null(DoubleGeometry.Deviation(Dart.Bullseye, Enumerable.Repeat(At(1, 1), 9).ToList()));
         }
 
         // ---------------- Doppelquoten & Heatmap
