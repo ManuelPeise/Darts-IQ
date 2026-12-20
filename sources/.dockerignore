@@ -8,3 +8,6 @@
 **/.env
 **/.env.*
 Tests.Unit/TestResults/
+# Android-Apps (Build-Ausgaben, Fotos, Trainingsdaten; mehrere GB) – API und Web-Client brauchen sie nicht
+dartvision/
+android/
