@@ -49,6 +49,17 @@ namespace Service.Api.Controllers
                 return NoContent();
             });
 
+        /// <summary>„Scheibe ist leer“ melden, wenn die Kamera das Ende des Ziehens nicht erkennt.</summary>
+        [HttpPost]
+        [Authorize(Roles = AuthClaimTypes.DeviceRole)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public Task<IActionResult> EmptyBoard(CancellationToken ct)
+            => WithDevice(async deviceId =>
+            {
+                await _sensors.ReportEmptyBoardAsync(deviceId, ct);
+                return NoContent();
+            });
+
         // ------------------------------------------------------------------ Kamera
 
         /// <summary>Code einlösen. Das Sensor-Token gibt es nur hier; eine bisherige Kamera des Boards wird ersetzt.</summary>

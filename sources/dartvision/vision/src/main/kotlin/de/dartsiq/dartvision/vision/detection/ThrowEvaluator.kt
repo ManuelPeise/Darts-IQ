@@ -6,7 +6,12 @@ import de.dartsiq.dartvision.geometry.Point2
 import kotlin.math.abs
 
 /** Erkannter und bewerteter Wurf. */
-data class ThrowEvaluation(val detection: DartDetection, val result: ThrowResult)
+data class ThrowEvaluation(
+    val detection: DartDetection,
+    val result: ThrowResult,
+    /** Verändert hat sich nur etwas an Stellen, an denen schon Darts stecken (verdeckter oder ausgeschwungener Dart). */
+    val nothingNew: Boolean = false,
+)
 
 /** Ergebnis eines Auto-Fotos: Wurf, kein neuer Dart oder Entnahme (Darts gezogen, kein Wurf). */
 sealed interface ThrowOutcome {
@@ -85,6 +90,7 @@ class ThrowEvaluator(
         return ThrowEvaluation(
             primary,
             c.copy(status = HitStatus.ESTIMATED, choices = choices.sortedBy { it.label }, notes = c.notes + note),
+            nothingNew = fresh == null,
         )
     }
 

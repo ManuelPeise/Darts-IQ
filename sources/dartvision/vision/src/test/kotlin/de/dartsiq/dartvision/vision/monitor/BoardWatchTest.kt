@@ -14,6 +14,21 @@ class BoardWatchTest {
     })
 
     @Test
+    fun `Ziehen bleibt nicht haengen, wenn noch Wuerfe fehlen`() {
+        // Hand im Bild, aber nichts gezogen
+        assertEquals(PullStep.NOTHING_PULLED, PullCheck.next(PhotoContent.UNCHANGED, resolve = false, dartsInRound = 2))
+        // Ein Dart ist herausgefallen oder ein neuer steckt: erst entscheiden, wenn niemand mehr an der Scheibe ist
+        assertEquals(PullStep.KEEP_PULLING, PullCheck.next(PhotoContent.DARTS, resolve = false, dartsInRound = 2))
+        assertEquals(PullStep.COUNT, PullCheck.next(PhotoContent.DARTS, resolve = true, dartsInRound = 2))
+        assertEquals(PullStep.KEEP_PULLING, PullCheck.next(PhotoContent.HAND, resolve = true, dartsInRound = 2))
+    }
+
+    @Test
+    fun `nach drei Darts zaehlt erst nach dem Ziehen wieder einer`() {
+        assertEquals(PullStep.KEEP_PULLING, PullCheck.next(PhotoContent.DARTS, resolve = true, dartsInRound = 3))
+    }
+
+    @Test
     fun `gezogene Darts sind leer, auch wenn sich viel aendert`() {
         assertEquals(PhotoContent.EMPTY, PhotoCheck.classify(1053, 0))
         assertEquals(PhotoContent.EMPTY, PhotoCheck.classify(3146, 2))

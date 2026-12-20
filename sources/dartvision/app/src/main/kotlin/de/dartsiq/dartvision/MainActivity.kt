@@ -37,8 +37,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -88,19 +90,31 @@ class MainActivity : ComponentActivity() {
         throws = ThrowController(applicationContext, controller, calibration)
         coordinator = AppCoordinator(controller, calibration, autoStart = config.autoStartGame)
         caller = ScoreCaller(applicationContext)
+        // Normales Ziehen dauert nur Sekunden und braucht keinen Hinweis am Board
+        val waitsForEmpty = MutableStateFlow(false)
+        uiScope.launch {
+            controller.state.map { it.isPulling }.distinctUntilChanged().collectLatest { pulling ->
+                waitsForEmpty.value = false
+                if (pulling) {
+                    delay(WAITS_FOR_EMPTY_MS)
+                    waitsForEmpty.value = true
+                }
+            }
+        }
         connection = BoardConnection(
             api = HttpBackendApi(),
             store = PrefsPairingStore(applicationContext),
             scope = uiScope,
-            status = combine(coordinator.state, calibration.status, controller.state) { app, calibrated, camera ->
+            status = combine(coordinator.state, calibration.status, controller.state, waitsForEmpty) { app, calibrated, camera, waits ->
                 val valid = calibrated is CalibrationStatus.Valid || calibrated is CalibrationStatus.Uncertain
-                sensorStatusOf(app, valid, camera.problem)
+                sensorStatusOf(app, valid, camera.problem, waits)
             }.stateIn(uiScope, SharingStarted.Eagerly, sensorStatusOf(AppState.Initializing, false, null)),
             deviceName = Build.MODEL,
             allowHttp = config.allowHttp,
             // Korrekturen sind nur als Trainingsdaten in einer gespeicherten Sitzung von Nutzen
             onCorrection = if (config.storeSessions) throws::applyCorrection else null,
             onAnnouncements = { items, isNewGame -> caller.announce(items, isNewGame) },
+            onEmptyBoard = throws::newRound,
             log = AppLog::i,
         )
         uiScope.launch { throws.boardEvents.collect { connection.send(it) } }
@@ -266,5 +280,10 @@ class MainActivity : ComponentActivity() {
         calibration.release()
         controller.release()
         super.onDestroy()
+    }
+
+    private companion object {
+        /** Länger als die App selbst braucht, um ein hängendes Ziehen aufzulösen (4 s Ruhe und ein Foto). */
+        const val WAITS_FOR_EMPTY_MS = 7_000L
     }
 }

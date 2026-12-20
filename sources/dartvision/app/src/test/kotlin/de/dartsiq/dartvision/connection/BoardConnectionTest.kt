@@ -35,6 +35,7 @@ class BoardConnectionTest {
         var onHeartbeat: () -> Unit = {}
         var onToken: () -> Unit = {}
         var corrections = emptyList<BoardCorrection>()
+        var emptyBoardRequest: String? = null
         private var attempts = 0
 
         /** Antworten auf Ansage-Anfragen; null = Verbindung bricht ab. Sind alle verbraucht, wartet die Anfrage. */
@@ -79,7 +80,7 @@ class BoardConnectionTest {
             check(accessToken)
             onHeartbeat()
             heartbeats += request
-            return HeartbeatReply("Board", true, corrections, "c${heartbeats.size}").also { corrections = emptyList() }
+            return HeartbeatReply("Board", true, corrections, "c${heartbeats.size}", emptyBoardRequest).also { corrections = emptyList() }
         }
 
         override suspend fun sendDart(baseUrl: String, accessToken: String, dart: BoardEvent.Dart, ageMs: Long) {
@@ -101,6 +102,7 @@ class BoardConnectionTest {
     private val status = MutableStateFlow(SensorStatus(SensorState.RUNNING))
     private val corrections = ArrayList<BoardCorrection>()
     private val said = ArrayList<String>()
+    private var emptied = 0
     private var now = 0L
     private val round = UUID.randomUUID()
 
@@ -110,7 +112,8 @@ class BoardConnectionTest {
     private fun test(allowHttp: Boolean = true, block: suspend CoroutineScope.(BoardConnection) -> Unit) = runBlocking {
         val connection = BoardConnection(
             api, store, this, status, "S24", allowHttp, { corrections += it },
-            onAnnouncements = { items, new -> said += (if (new) "neu:" else "") + items.joinToString { it.text } }, log = {}, nowNs = { now },
+            onAnnouncements = { items, new -> said += (if (new) "neu:" else "") + items.joinToString { it.text } },
+            onEmptyBoard = { emptied++ }, log = {}, nowNs = { now },
             timing = BoardConnection.Timing(heartbeatMs = 40, rejectedMs = 40, retryMs = listOf(5)),
         )
         try {
@@ -121,6 +124,18 @@ class BoardConnectionTest {
     }
 
     private suspend fun until(condition: () -> Boolean) = withTimeout(2_000) { while (!condition()) delay(2) }
+
+    @Test
+    fun `Scheibe ist leer vom Board gilt je Meldung einmal`() = test {
+        api.emptyBoardRequest = "a"
+        until { emptied == 1 }
+        val seen = api.heartbeats.size
+        until { api.heartbeats.size >= seen + 2 }
+        assertEquals(1, emptied)
+
+        api.emptyBoardRequest = "b"
+        until { emptied == 2 }
+    }
 
     @Test
     fun `sendet der Reihe nach und wiederholt bei Netzfehler und Konflikt`() = test { c ->

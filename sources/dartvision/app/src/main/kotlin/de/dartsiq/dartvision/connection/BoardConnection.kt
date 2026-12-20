@@ -34,6 +34,8 @@ class BoardConnection(
     private val onCorrection: ((BoardCorrection) -> Unit)?,
     /** Ansagen des Backends; der zweite Wert ist true, wenn am Board ein anderes Spiel geöffnet wurde. */
     private val onAnnouncements: (List<Announcement>, Boolean) -> Unit,
+    /** Am Board wurde „Scheibe ist leer“ gemeldet. */
+    private val onEmptyBoard: () -> Unit,
     private val log: (String) -> Unit,
     private val nowNs: () -> Long = System::nanoTime,
     private val timing: Timing = Timing(),
@@ -42,6 +44,8 @@ class BoardConnection(
     data class Timing(
         /** Das Board hält die Kamera nach 15 s ohne Meldung für getrennt. */
         val heartbeatMs: Long = 5_000,
+        /** Solange das Board „Scheibe ist leer“ anbietet: Der Druck auf den Knopf soll schnell ankommen. */
+        val waitingMs: Long = 1_000,
         /** Nach einer Ablehnung (entfernt, gesperrt) nur noch selten nachfragen. */
         val rejectedMs: Long = 30_000,
         val retryMs: List<Long> = listOf(300, 1_000, 2_000, 5_000),
@@ -67,6 +71,7 @@ class BoardConnection(
     private val tokenMutex = Mutex()
     private var accessToken: String? = null
     private var correctionsCursor: String? = null
+    private var emptyBoardRequest: String? = null
 
     init {
         store.pairing?.let { start(it) }
@@ -138,13 +143,19 @@ class BoardConnection(
         while (true) {
             foreground.first { it }
             val sent = status.value
-            var wait = timing.heartbeatMs
+            var wait = if (sent.state == SensorState.WAITING_FOR_EMPTY) timing.waitingMs else timing.heartbeatMs
             val next = try {
                 val reply = authorized(pairing) { token ->
                     api.heartbeat(pairing.baseUrl, token, Heartbeat(sent, onCorrection != null, correctionsCursor))
                 }
                 reply.corrections.forEach { onCorrection?.invoke(it) }
                 correctionsCursor = reply.correctionsCursor ?: correctionsCursor
+                // Das Board wiederholt die Meldung eine Weile, falls eine Antwort verloren geht
+                if (reply.emptyBoardRequest != null && reply.emptyBoardRequest != emptyBoardRequest) {
+                    emptyBoardRequest = reply.emptyBoardRequest
+                    log("Scheibe am Board als leer gemeldet")
+                    onEmptyBoard()
+                }
                 ConnectionInfo(ConnectionState.CONNECTED, reply.boardName, reply.isGameOpen)
             } catch (e: BackendException) {
                 if (e.status == UNAUTHORIZED) {

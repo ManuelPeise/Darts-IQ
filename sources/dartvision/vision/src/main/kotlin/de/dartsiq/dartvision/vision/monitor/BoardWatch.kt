@@ -26,6 +26,28 @@ object PhotoCheck {
     }
 }
 
+enum class PullStep {
+    /** Weiter warten: Es zählt kein Dart. */
+    KEEP_PULLING,
+
+    /** Alle Darts stecken noch wie vorher. */
+    NOTHING_PULLED,
+
+    /** Ziehen beenden und das Foto als möglichen Wurf auswerten. */
+    COUNT,
+}
+
+/** Wie es weitergeht, wenn ein Foto während „Darts werden gezogen“ keine leere Scheibe zeigt. */
+object PullCheck {
+    /** [resolve]: Seit einer Weile ist niemand mehr an der Scheibe. */
+    fun next(content: PhotoContent, resolve: Boolean, dartsInRound: Int): PullStep = when {
+        content == PhotoContent.UNCHANGED -> PullStep.NOTHING_PULLED
+        // Nach drei Darts kommt sicher das Ziehen: Ein weiterer Dart gehörte schon zur nächsten Aufnahme
+        !resolve || content == PhotoContent.HAND || dartsInRound >= 3 -> PullStep.KEEP_PULLING
+        else -> PullStep.COUNT
+    }
+}
+
 /**
  * Echte Ruhe vor der Kalibrierung: Über [windowMs] muss die mittlere Bewegung klein sein und das Bild darf nicht
  * wandern. Der Vergleich von Bild zu Bild allein übersieht langsames Wandern (Stativ setzt sich). Bleibt das Bild

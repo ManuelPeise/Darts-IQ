@@ -9,6 +9,7 @@ namespace Logic.Devices
     public sealed class SensorStatusTracker : ISensorStatusTracker
     {
         private readonly ConcurrentDictionary<long, SensorLiveStatus> _entries = new();
+        private readonly ConcurrentDictionary<long, (Guid Id, DateTime At)> _emptyBoard = new();
         private readonly TimeProvider _time;
 
         public SensorStatusTracker(TimeProvider time)
@@ -30,6 +31,18 @@ namespace Logic.Devices
 
         public SensorLiveStatus? Get(long sensorId) => _entries.GetValueOrDefault(sensorId);
 
-        public void Remove(long sensorId) => _entries.TryRemove(sensorId, out _);
+        public void RequestEmptyBoard(long sensorId) => _emptyBoard[sensorId] = (Guid.NewGuid(), _time.GetUtcNow().UtcDateTime);
+
+        public Guid? GetEmptyBoardRequest(long sensorId)
+            => _emptyBoard.TryGetValue(sensorId, out var request)
+               && _time.GetUtcNow().UtcDateTime - request.At < SensorRules.EmptyBoardRequestLifetime
+                ? request.Id
+                : null;
+
+        public void Remove(long sensorId)
+        {
+            _entries.TryRemove(sensorId, out _);
+            _emptyBoard.TryRemove(sensorId, out _);
+        }
     }
 }

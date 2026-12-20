@@ -85,6 +85,11 @@ namespace Shared.Models.External.Device
 
         /// <summary>Bei der nächsten Meldung zurückschicken; leer, wenn keine Korrekturen gewünscht sind.</summary>
         public DateTime? CorrectionsCursor { get; set; }
+
+        /// <summary>
+        /// Am Board wurde „Scheibe ist leer“ gemeldet. Kommt in mehreren Antworten gleich vor; die App handelt je Kennung einmal.
+        /// </summary>
+        public Guid? EmptyBoardRequest { get; set; }
     }
 
     /// <summary>Am Board geprüfter oder korrigierter Dart der Kamera.</summary>

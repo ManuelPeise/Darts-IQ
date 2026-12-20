@@ -15,6 +15,9 @@ namespace Shared.Interfaces.Logic.Devices
         /// <summary>Kamera entfernen; ihre Tokens sind sofort ungültig.</summary>
         Task RemoveAsync(long deviceId, CancellationToken ct = default);
 
+        /// <summary>„Scheibe ist leer“: hilft der Kamera weiter, wenn sie das Ende des Ziehens nicht erkennt.</summary>
+        Task ReportEmptyBoardAsync(long deviceId, CancellationToken ct = default);
+
         // ---- Kamera
         /// <summary>Kopplungscode gegen ein langlebiges Sensor-Token einlösen.</summary>
         Task<ClaimSensorResponse> ClaimAsync(ClaimSensorRequest request, CancellationToken ct = default);

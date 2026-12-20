@@ -439,7 +439,7 @@ export interface DeviceSessionDto {
 
 // ---------------------------------------------------------------- Kamera am Board
 
-export type SensorState = 'Starting' | 'Calibrating' | 'Ready' | 'Running' | 'Paused' | 'Error'
+export type SensorState = 'Starting' | 'Calibrating' | 'Ready' | 'Running' | 'Paused' | 'Error' | 'WaitingForEmpty'
 
 export interface SensorStatusDto {
   isPaired: boolean

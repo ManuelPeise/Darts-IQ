@@ -26,7 +26,7 @@ class FakeCamera {
     return res
   }
 
-  heartbeat = () => this.post('Sensor/Heartbeat', { state: 'Running' })
+  heartbeat = async (state = 'Running') => (await this.post('Sensor/Heartbeat', { state })).json()
 
   private game: number | undefined
   private cursor = 0
@@ -146,7 +146,15 @@ test('Kamera koppeln, Darts zählen, vor dem Ziehen korrigieren und fehlenden Da
   await expect(board.getByText('276', { exact: true }).first()).toBeVisible()
   expect(await camera.announcements()).toEqual(['Twenty-five', 'Tom, you require 161.'])
 
-  // 7. Im Kamera-Spiel hat der Browser nichts gesagt
+  // 7. Die Kamera erkennt die leere Scheibe nicht: Das Board hilft ihr weiter
+  await camera.heartbeat('WaitingForEmpty')
+  const empty = board.waitForResponse((r) => r.url().includes('/api/Sensor/EmptyBoard') && r.ok())
+  await board.getByRole('button', { name: 'Scheibe ist leer' }).click()
+  await empty
+  expect((await camera.heartbeat()).emptyBoardRequest).toBeTruthy()
+  await expect(board.getByRole('button', { name: 'Scheibe ist leer' })).toHaveCount(0)
+
+  // 8. Im Kamera-Spiel hat der Browser nichts gesagt
   expect(await spoken(board)).toEqual([])
 })
 

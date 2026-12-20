@@ -12,7 +12,8 @@ class SensorStatusTest {
         assertEquals(SensorState.CALIBRATING, sensorStatusOf(AppState.Playing, false, null).state)
         // Störung ohne Bildausfall: Die Erkennung läuft weiter
         assertEquals(SensorState.RUNNING, sensorStatusOf(AppState.Playing, true, Problem.STORAGE_FAILED).state)
-        val lost = sensorStatusOf(AppState.Playing, true, Problem.CAMERA_LOST)
+        assertEquals(SensorState.WAITING_FOR_EMPTY, sensorStatusOf(AppState.Playing, true, null, waitsForEmpty = true).state)
+        val lost = sensorStatusOf(AppState.Playing, true, Problem.CAMERA_LOST, waitsForEmpty = true)
         assertEquals(SensorState.ERROR, lost.state)
         assertEquals(Problem.CAMERA_LOST.playerText, lost.problem)
     }

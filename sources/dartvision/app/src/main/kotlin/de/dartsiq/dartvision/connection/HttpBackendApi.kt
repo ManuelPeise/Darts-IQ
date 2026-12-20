@@ -36,7 +36,8 @@ class HttpBackendApi : BackendApi {
             )
         }
         val cursor = if (r.has("correctionsCursor")) r.getString("correctionsCursor") else null
-        return HeartbeatReply(r.getString("deviceName"), r.optBoolean("isGameOpen"), corrections, cursor)
+        val empty = if (r.isNull("emptyBoardRequest")) null else r.getString("emptyBoardRequest")
+        return HeartbeatReply(r.getString("deviceName"), r.optBoolean("isGameOpen"), corrections, cursor, empty)
     }
 
     override suspend fun announcements(baseUrl: String, accessToken: String, after: CallerCursor?): AnnouncementBatch {

@@ -14,6 +14,8 @@ export function cameraStatus(s: SensorStatusDto): { tone: CameraTone; text: stri
       return { tone: 'busy', text: 'Richtet sich aus – bitte kurz nicht werfen' }
     case 'Paused':
       return { tone: 'busy', text: 'Pausiert' }
+    case 'WaitingForEmpty':
+      return { tone: 'busy', text: 'Wartet, bis die Scheibe leer ist' }
     case 'Error':
       return { tone: 'off', text: s.problem ?? 'Störung' }
     default:

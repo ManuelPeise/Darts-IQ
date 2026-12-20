@@ -12,8 +12,8 @@ android {
         applicationId = "de.dartsiq.dartvision"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.5.0"
+        versionCode = 7
+        versionName = "0.5.1"
         manifestPlaceholders["appLabel"] = "DartMetrics-Vision"
         // Nur Entwickler-Builds dürfen unverschlüsselt ins Heimnetz (passend zu AppConfig.allowHttp)
         manifestPlaceholders["allowHttp"] = "false"

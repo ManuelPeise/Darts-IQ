@@ -15,6 +15,12 @@ namespace Shared.Interfaces.Services
         /// <summary>Letzte Meldung; null, wenn sich die Kamera seit dem Start der API nicht gemeldet hat.</summary>
         SensorLiveStatus? Get(long sensorId);
 
+        /// <summary>„Scheibe ist leer“ für die Kamera hinterlegen; sie holt es mit der nächsten Statusmeldung ab.</summary>
+        void RequestEmptyBoard(long sensorId);
+
+        /// <summary>Kennung der offenen Meldung „Scheibe ist leer“, sonst null.</summary>
+        Guid? GetEmptyBoardRequest(long sensorId);
+
         void Remove(long sensorId);
     }
 }

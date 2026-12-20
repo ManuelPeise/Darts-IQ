@@ -56,11 +56,16 @@ data class HeartbeatReply(
     val isGameOpen: Boolean,
     val corrections: List<BoardCorrection>,
     val correctionsCursor: String?,
+    /** Kennung der letzten Meldung „Scheibe ist leer“ am Board; null = keine offen. */
+    val emptyBoardRequest: String? = null,
 )
 
 /** Zustand der App für das Board. Namen wie SensorStateEnum im Backend. */
 enum class SensorState(val wireName: String) {
-    STARTING("Starting"), CALIBRATING("Calibrating"), READY("Ready"), RUNNING("Running"), PAUSED("Paused"), ERROR("Error")
+    STARTING("Starting"), CALIBRATING("Calibrating"), READY("Ready"), RUNNING("Running"), PAUSED("Paused"), ERROR("Error"),
+
+    /** Wartet ungewöhnlich lange auf die leere Scheibe und zählt so lange nichts. */
+    WAITING_FOR_EMPTY("WaitingForEmpty")
 }
 
 /** [problem]: Ursache einer Störung, für Spieler formuliert. */

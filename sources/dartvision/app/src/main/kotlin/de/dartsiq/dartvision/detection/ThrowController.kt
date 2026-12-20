@@ -13,16 +13,20 @@ import de.dartsiq.dartvision.diagnostics.Problem
 import de.dartsiq.dartvision.geometry.BoardField
 import de.dartsiq.dartvision.geometry.BoardProfile
 import de.dartsiq.dartvision.geometry.BoardRing
+import de.dartsiq.dartvision.vision.detection.BoardChange
 import de.dartsiq.dartvision.vision.detection.CameraPose
 import de.dartsiq.dartvision.vision.detection.DartDetection
 import de.dartsiq.dartvision.vision.detection.HitStatus
 import de.dartsiq.dartvision.vision.detection.RgbFrame
+import de.dartsiq.dartvision.vision.detection.ThrowEvaluation
 import de.dartsiq.dartvision.vision.detection.ThrowEvaluator
 import de.dartsiq.dartvision.vision.detection.ThrowResult
 import de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck
 import de.dartsiq.dartvision.vision.monitor.LumaThumbnail
 import de.dartsiq.dartvision.vision.monitor.PhotoCheck
 import de.dartsiq.dartvision.vision.monitor.PhotoContent
+import de.dartsiq.dartvision.vision.monitor.PullCheck
+import de.dartsiq.dartvision.vision.monitor.PullStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -372,24 +376,29 @@ class ThrowController(
                 startRound(s, "Leere Scheibe – neue Runde", shot)
                 "leer_vorschau"
             }
+            // Leerbild passt nicht mehr (Licht, Versatz): Das ganze Foto zeigt trotzdem sicher, dass nichts steckt
+            (shot.duringPull || content == PhotoContent.HAND) && (vsEmpty ?: 0) <= PhotoCheck.HAND_MIN_CHANGED && showsEmptyBoard(s) ->
+                emptyInPhoto(s, shot)
             // Foto lief noch, als „Scheibe leer“ gemeldet wurde: kein Wurf, das Leerbild folgt
             camera.emptyRequested -> "ignoriert"
-            shot.duringPull -> "ziehen"
+            shot.duringPull -> when (PullCheck.next(content, shot.resolvePull && currentCalibration() != null, dartsInRound())) {
+                PullStep.KEEP_PULLING -> "ziehen"
+                PullStep.NOTHING_PULLED -> {
+                    camera.setPulling(false)
+                    "nicht_gezogen"
+                }
+                PullStep.COUNT -> {
+                    camera.setPulling(false)
+                    count(s, shot)
+                }
+            }
             content == PhotoContent.HAND -> {
                 camera.setPulling(true)
                 _state.update { it.copy(info = "Darts werden gezogen – warte auf leere Scheibe") }
                 "hand"
             }
             content == PhotoContent.UNCHANGED -> "unveraendert"
-            evaluate(s) -> "wurf"
-            else -> {
-                // Das Bild ist nur gewandert. War die Scheibe leer, gilt ab jetzt dieses Foto als Leerbild
-                if (_state.value.round.isEmpty()) {
-                    camera.setEmptyReference(shot.preview ?: camera.latestThumbnail(), confirmed = true)
-                    startRound(s, "Scheibe unverändert – bereit", shot)
-                }
-                "versatz"
-            }
+            else -> count(s, shot)
         }
         if (!camera.storesSession) return
         photoChecks += listOf(s.name, vsPrevious ?: "", vsEmpty ?: "", decision).joinToString(";")
@@ -402,6 +411,59 @@ class ThrowController(
                 AppLog.e("photo_check.csv konnte nicht geschrieben werden", e)
             }
         }
+    }
+
+    /** Wertet das Foto als möglichen Wurf aus. Liefert die Entscheidung für photo_check.csv. */
+    private suspend fun count(s: Shot, shot: CapturedShot): String = when (evaluate(s)) {
+        Evaluated.THROW -> "wurf"
+        Evaluated.REMOVAL -> if (showsEmptyBoard(s)) emptyInPhoto(s, shot) else "entnahme"
+        Evaluated.SAME_DART -> "nachgeschwungen"
+        Evaluated.SHIFTED -> {
+            // Das Bild ist nur gewandert. War die Scheibe leer, gilt ab jetzt dieses Foto als Leerbild
+            if (_state.value.round.isEmpty()) {
+                camera.setEmptyReference(shot.preview ?: camera.latestThumbnail(), confirmed = true)
+                startRound(s, "Scheibe unverändert – bereit", shot)
+            }
+            "versatz"
+        }
+    }
+
+    private enum class Evaluated { THROW, REMOVAL, SAME_DART, SHIFTED }
+
+    private fun dartsInRound() = _state.value.round.count { it.result != null && it.confirmed != FieldLabels.NO_DART }
+
+    private fun emptyInPhoto(s: Shot, shot: CapturedShot): String {
+        camera.acceptEmpty(shot.preview)
+        startRound(s, "Leere Scheibe – neue Runde", shot)
+        return "leer_foto"
+    }
+
+    /**
+     * Steckt laut dem ganzen Foto nichts mehr in der Scheibe? Genauer als die kleine Vorschau und unempfindlich gegen
+     * kleinen Versatz. 20.12.2026: leere Scheiben höchstens 42 veränderte Pixel, ein einzelner Dart mindestens 667.
+     */
+    private suspend fun showsEmptyBoard(s: Shot): Boolean {
+        val reference = empty ?: return false
+        val stored = currentCalibration() ?: return false
+        return withContext(Dispatchers.Default) {
+            AppLog.guard("Leer-Prüfung von ${s.name}") {
+                evaluatorFor(stored, s.jpeg)
+                val rect = regionOf(stored)
+                val before = frames.getOrPut(reference.name) { FrameDecoder.decode(reference.jpeg, rect) }
+                val now = frames.getOrPut(s.name) { FrameDecoder.decode(s.jpeg, rect) }
+                BoardChange.largest(before, now) < BoardChange.MIN_DART_PIXELS
+            } ?: false
+        }
+    }
+
+    /**
+     * Derselbe Dart noch einmal? Schlägt er während der Aufnahme ein, ist er auf dem Foto schon zu sehen, die Vorschau
+     * vom Auslösen kennt ihn aber nicht: Es folgt ein zweites Foto, auf dem er nur ausgeschwungen ist.
+     */
+    private fun isSameDart(before: Shot, evaluation: ThrowEvaluation): Boolean {
+        if (!camera.wasUnsettled(before.name)) return false
+        val last = _state.value.round.lastOrNull { it.image == before.name }?.result ?: return false
+        return evaluation.nothingNew || evaluation.result.boardMm.distanceTo(last.boardMm) < SAME_DART_MM
     }
 
     private suspend fun changed(reference: LumaThumbnail?, current: LumaThumbnail?): Int? =
@@ -421,24 +483,24 @@ class ThrowController(
         if (shot != null) calibration.refreshFrom(shot)
     }
 
-    /** false: kein Wurf, nur das Bild ist gewandert ([BoardChange]). */
-    private suspend fun evaluate(current: Shot): Boolean {
+    private suspend fun evaluate(current: Shot): Evaluated {
         val before = previous
         previous = current
         val dartSet = _state.value.dartSet
         if (before == null) {
             add(ThrowEntry(current.name, "", null, dartSet, null, null, message = "Kein Leerbild – ist die Scheibe leer? Dann „Scheibe ist leer“ tippen"))
-            return true
+            return Evaluated.THROW
         }
         // Auch bei „Möglicher Versatz“ auswerten (Kalibrierung gilt bis zur Prüfung weiter)
         val stored = currentCalibration()
         if (stored == null) {
             add(ThrowEntry(current.name, before.name, empty?.name, dartSet, null, null, message = "Keine gültige Kalibrierung"))
-            return true
+            return Evaluated.THROW
         }
         _state.update { it.copy(busy = true) }
         val start = System.currentTimeMillis()
         var onlyShifted = false
+        var sameDart = false
         val entry = try {
             withContext(Dispatchers.Default) {
                 val ev = evaluatorFor(stored, current.jpeg)
@@ -460,9 +522,12 @@ class ThrowController(
                 }
                 // Nur unsichere Ergebnisse und „Miss“ nachprüfen: Alle bisherigen Phantom-Würfe waren darunter
                 val hit = result?.result
-                if (hit != null && (hit.status == HitStatus.ESTIMATED || hit.field.ring == BoardRing.MISS)) {
-                    val pixels = de.dartsiq.dartvision.vision.detection.BoardChange.largest(fBefore, fCurrent)
-                    onlyShifted = pixels < de.dartsiq.dartvision.vision.detection.BoardChange.MIN_DART_PIXELS
+                if (result != null && isSameDart(before, result)) {
+                    sameDart = true
+                    AppLog.i("${current.name}: ${result.result.field.label} verworfen, Dart aus ${before.name} ist nur ausgeschwungen")
+                } else if (hit != null && (hit.status == HitStatus.ESTIMATED || hit.field.ring == BoardRing.MISS)) {
+                    val pixels = BoardChange.largest(fBefore, fCurrent)
+                    onlyShifted = pixels < BoardChange.MIN_DART_PIXELS
                     if (onlyShifted) AppLog.i("${current.name}: ${hit.field.label} verworfen, nichts Neues auf der Scheibe ($pixels px)")
                 }
                 current.timing?.apply {
@@ -506,7 +571,8 @@ class ThrowController(
             )
         }
         _state.update { it.copy(busy = false) }
-        if (onlyShifted) return false
+        if (onlyShifted) return Evaluated.SHIFTED
+        if (sameDart) return Evaluated.SAME_DART
         add(entry)
         report(entry, current.atNs)
         current.timing?.let {
@@ -516,7 +582,7 @@ class ThrowController(
                 writeTiming()
             }
         }
-        return true
+        return if (entry.isRemoval) Evaluated.REMOVAL else Evaluated.THROW
     }
 
     /** Ohne Modell ist die Spitze deutlich ungenauer (Median 3,3 statt 0,4 mm): nie als bestätigt ausgeben. */
@@ -632,6 +698,9 @@ private const val PREPARE_TIMEOUT_MS = 10_000L
 
 /** Ab hier hat der Spieler den Punkt am Board verschoben (sonst nur Rundung). */
 private const val MOVED_MM = 0.5
+
+/** Näher am vorigen Treffer ist es nach einem unruhigen Foto derselbe Dart. */
+private const val SAME_DART_MM = 3.0
 
 /** Protokoll der Würfe einer Sitzung (CSV mit Semikolon, UTF-8). */
 object ThrowLog {

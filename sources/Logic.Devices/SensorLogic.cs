@@ -103,6 +103,17 @@ namespace Logic.Devices
             await NotifyDeviceAsync(deviceId, ct);
         }
 
+        public async Task ReportEmptyBoardAsync(long deviceId, CancellationToken ct = default)
+        {
+            await EnsureActiveDeviceAsync(deviceId, ct);
+
+            var sensor = await _unitOfWork.BoardSensors.GetByDeviceAsync(deviceId, ct);
+            if (sensor != null)
+            {
+                _tracker.RequestEmptyBoard(sensor.Id);
+            }
+        }
+
         // ------------------------------------------------------------------ Kamera
 
         public async Task<ClaimSensorResponse> ClaimAsync(ClaimSensorRequest request, CancellationToken ct = default)
@@ -172,7 +183,7 @@ namespace Logic.Devices
                 await NotifyDeviceAsync(sensor.DeviceId, ct);
             }
 
-            var response = new SensorHeartbeatResponse { DeviceName = sensor.Device.Name, IsGameOpen = sensor.Device.ActiveGameId != null };
+            var response = new SensorHeartbeatResponse { DeviceName = sensor.Device.Name, IsGameOpen = sensor.Device.ActiveGameId != null, EmptyBoardRequest = _tracker.GetEmptyBoardRequest(sensor.Id) };
             if (request.WantsCorrections)
             {
                 await AddCorrectionsAsync(response, sensor.DeviceId, request.CorrectionsCursor, ct);

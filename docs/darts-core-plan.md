@@ -144,6 +144,7 @@ Mit einer Kamera am Board gilt zusätzlich (`DetectionLogic`, `ThrowEngine.SetTu
 - Alle Darts zwischen zwei leeren Scheiben bilden eine **Aufnahme**. Der erste Dart bindet sie an den Spieler am Zug; überzählige Darts zählen nie für den Nächsten.
 - Solange die Darts stecken, zählen sie vorläufig und **jeder** Dart ist korrigierbar. Eine Korrektur nimmt die betroffenen Darts zurück und hängt neue an (weiterhin append-only).
 - **Ziehen bestätigt:** `games.ConfirmedThroughSequence` sperrt die Aufnahme, auch gegen Undo/Redo.
+- Erkennt die Kamera die leere Scheibe nicht, hilft „Scheibe ist leer“ am Board; das beendet die Aufnahme wie das Ziehen.
 - Fehlen beim Ziehen Darts, fragt das Board nach; Darts des Nächsten warten so lange.
 - Ein Dart, der das **Spiel** beendet, wird erst beim Ziehen gebucht (sonst wären Ergebnis und Bot-Lernen vor der Korrektur geschrieben).
 - Während einer offenen Aufnahme sind Handeingabe, Undo/Redo und Bot-Würfe gesperrt (409).

@@ -16,6 +16,8 @@ class CapturedShot(
     val upInImage: Pair<Double, Double>? = null,
     /** Bei der Auslösung wurde gerade gezogen. */
     val duringPull: Boolean = false,
+    /** Seit einer Weile ruhig, obwohl noch „Ziehen“ gilt: entscheiden, wie es weitergeht. */
+    val resolvePull: Boolean = false,
     /** Vom Spieler bzw. der App angefordertes Leerbild. */
     val emptyRequested: Boolean = false,
 ) {

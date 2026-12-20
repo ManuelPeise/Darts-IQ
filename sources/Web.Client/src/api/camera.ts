@@ -14,6 +14,8 @@ export const cameraApi = {
   status: () => api<SensorStatusDto>('GET', '/api/Sensor/Status'),
   pairingCode: () => api<PairingCodeDto>('POST', '/api/Sensor/PairingCode'),
   remove: () => api<void>('DELETE', '/api/Sensor/Remove'),
+  /** Hilft der Kamera weiter, wenn sie das Ende des Ziehens nicht erkennt. */
+  emptyBoard: () => api<void>('POST', '/api/Sensor/EmptyBoard'),
 
   setActiveGame: (gameId: number | null) => api<CurrentVisitDto>('POST', '/api/Detection/ActiveGame', { gameId }),
   visit: () => api<CurrentVisitDto>('GET', '/api/Detection/Current'),

@@ -91,7 +91,14 @@ Ohne Kopplung arbeitet die App rein lokal und baut keine Verbindung auf. Mit „
 (Darts-IQ → Board → „Kamera koppeln“) wird sie zum Sensor: `connection/BoardConnection` meldet alle 5 s den Zustand und sendet
 Darts und das Ende der Aufnahme einzeln und der Reihe nach. Gezählt und korrigiert wird nur am Board.
 Die App zeigt Spielstand und Scheibe (`Sensor/Game`) und wechselt von selbst dorthin, wenn am Board ein Kamera-Spiel beginnt. Jeder Dart geht mit seiner Lage raus, umgerechnet auf Normmaße (`BoardProfile.toNominal`).
-Unsichere Würfe und „Miss“ prüft `BoardChange` nach: Ist das Bild nur gewandert, ist es kein Wurf (`photo_check.csv`: „versatz“). Die Ansagen kommen
+Unsichere Würfe und „Miss“ prüft `BoardChange` nach: Ist das Bild nur gewandert, ist es kein Wurf (`photo_check.csv`: „versatz“).
+Schlägt ein Dart während der Aufnahme ein, folgt ein zweites Foto desselben Darts; es zählt nicht („nachgeschwungen“).
+
+„Darts werden gezogen“ endet, sobald die Scheibe leer ist; das prüft auch das ganze Foto gegen das Leerbild („leer_foto“). Wurde
+nichts gezogen oder fiel nur ein Dart heraus, geht es nach 4 s Ruhe weiter, solange noch Würfe fehlen. Dauert es länger als 7 s,
+meldet die App `WaitingForEmpty` und das Board bietet „Scheibe ist leer“ an (`Sensor/EmptyBoard`).
+
+Die Ansagen kommen
 als fertiger Text aus dem Backend (`audio/ScoreCaller`), der Browser schweigt dann; Korrekturen kommen
 zurück und landen in `throws.csv`. Netzausfälle halten die Erkennung nicht auf, offene Darts werden nachgesendet.
 Unverschlüsselte Server (`http://`) erlauben nur `debug` und `internal`.

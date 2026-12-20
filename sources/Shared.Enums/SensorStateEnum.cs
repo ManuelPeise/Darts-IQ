@@ -18,6 +18,9 @@
         Paused = 4,
 
         /// <summary>Störung, Ursache als Text in der Statusmeldung.</summary>
-        Error = 5
+        Error = 5,
+
+        /// <summary>Wartet ungewöhnlich lange auf die leere Scheibe; so lange zählt kein Dart.</summary>
+        WaitingForEmpty = 6
     }
 }

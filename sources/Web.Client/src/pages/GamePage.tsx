@@ -7,6 +7,7 @@ import { gameApi } from '@/api/game'
 import type { CurrentVisitDto, GameInputMode, GameStateDto, ThrowRejectReason, ThrowResponseDto } from '@/api/types'
 import { cameraStatus } from '@/components/camera/cameraStatus'
 import { useCameraStatus, useCameraVisit } from '@/components/camera/useCamera'
+import { EmptyBoardButton } from '@/components/camera/EmptyBoardButton'
 import type { VisitEdit } from '@/components/camera/visit'
 import { VisitPanel } from '@/components/camera/VisitPanel'
 import { VisitSlots } from '@/components/camera/VisitSlots'
@@ -346,6 +347,9 @@ export function GamePage() {
           <span className="flex items-center gap-2">
             <CameraOff className="size-4 shrink-0" aria-hidden="true" /> Kamera: {cameraInfo?.text ?? 'Nicht mehr gekoppelt'}
           </span>
+          {cameraInfo && camera?.state === 'WaitingForEmpty' && (
+            <EmptyBoardButton onError={setNotice} />
+          )}
           {cameraInfo?.tone !== 'busy' && (visitOpen
             ? <span>Zum Umstellen zuerst die Aufnahme abschließen.</span>
             : <Button variant="outline" className="h-9 px-4 text-sm" disabled={switchInput.isPending} onClick={() => switchInput.mutate('Manual')}>Auf Handeingabe umstellen</Button>)}

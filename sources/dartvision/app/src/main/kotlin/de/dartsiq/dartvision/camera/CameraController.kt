@@ -155,8 +155,20 @@ class CameraController(
 
     /** „Darts werden gezogen“ setzen bzw. beenden. */
     fun setPulling(pulling: Boolean) {
+        if (!pulling) beforePull = null
         if (_state.value.isPulling != pulling) _state.update { it.copy(isPulling = pulling) }
     }
+
+    /** Vergleichsbild, bevor die Hand kam: Sieht es wieder so aus, wurde nichts gezogen. */
+    @Volatile
+    private var beforePull: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
+
+    /** Letztes Auto-Foto, während dessen Aufnahme sich das Bild noch verändert hat (z. B. schlug gerade ein Dart ein). */
+    @Volatile
+    private var unsettledShot: String? = null
+
+    /** Das Auto-Foto [name] entstand, während sich das Bild noch veränderte. */
+    fun wasUnsettled(name: String): Boolean = unsettledShot == name
 
     /** Das fertige Foto zeigt die leere Scheibe, obwohl die Vorschau [preview] das nicht erkannt hat. */
     fun acceptEmpty(preview: de.dartsiq.dartvision.vision.monitor.LumaThumbnail?) {
@@ -501,6 +513,7 @@ class CameraController(
             var previous: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
             var stableMs = 0L
             var handPreviews = 0
+            var resolveAfterMs = PULL_RESOLVE_MS
             // Letztes Paar aus Vergleichsbild und Vorschau ohne Veränderung: nicht noch einmal rechnen
             var unchangedReference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
             var unchangedPreview: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
@@ -536,6 +549,7 @@ class CameraController(
                         de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(prev, current)
                     } > AUTO_STABLE_MAX_CHANGED
                     stableMs = if (moving || !_frame.value.isStill) 0L else stableMs + AUTO_TICK_MS
+                    if (moving) resolveAfterMs = PULL_RESOLVE_MS
                     // Hand an der Scheibe: viel größere Veränderung als durch einen Dart, in zwei Vorschauen nacheinander
                     val before = lastCaptured
                     val hand = moving && prev != null && before != null && !s.isPulling && withContext(Dispatchers.Default) {
@@ -543,6 +557,7 @@ class CameraController(
                     } > de.dartsiq.dartvision.vision.monitor.PhotoCheck.HAND_MIN_CHANGED
                     handPreviews = if (hand) handPreviews + 1 else 0
                     if (handPreviews >= 2) {
+                        beforePull = before
                         setPulling(true)
                         handPreviews = 0
                     }
@@ -554,6 +569,15 @@ class CameraController(
                     continue
                 }
 
+                if (_state.value.isPulling && stableMs >= resolveAfterMs) {
+                    // Niemand mehr an der Scheibe, aber nicht als leer erkannt: Das Foto entscheidet, sonst zählte kein Dart mehr
+                    val extra = mapOf<String, Any>("boardEmpty" to false, "duringPull" to true, "resolvePull" to true)
+                    if (captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime(), trigger = current)) lastCaptured = current
+                    resolveAfterMs = PULL_RESOLVE_AGAIN_MS
+                    stableMs = 0
+                    continue
+                }
+
                 val reference = lastCaptured ?: continue
                 if (reference === unchangedReference && current === unchangedPreview) continue
                 val changedSinceLast = withContext(Dispatchers.Default) {
@@ -561,8 +585,8 @@ class CameraController(
                 }
                 // Früh auslösen (dunkle Darts auf dunklen Feldern verändern wenig); ob es ein Wurf ist, entscheidet das Foto
                 if (changedSinceLast <= de.dartsiq.dartvision.vision.monitor.PhotoCheck.UNCHANGED_MAX) {
-                    // Hand an der schon leeren Scheibe: nichts zu ziehen, es geht normal weiter
-                    if (reference === emptyReference) setPulling(false)
+                    // Hand an der leeren Scheibe oder nur im Bild, ohne zu ziehen: Es geht normal weiter
+                    if (reference === emptyReference || reference === beforePull) setPulling(false)
                     unchangedReference = reference
                     unchangedPreview = current
                     continue
@@ -586,7 +610,8 @@ class CameraController(
                 if (captureOne(MODE_AUTO, extra, stillAtNs = System.nanoTime(), trigger = current)) {
                     lastCaptured = current
                     val shot = "img_%04d.jpg".format(_state.value.savedCount)
-                    if (storesSession) scope.launch { recordStability(shot, current, stableMs) }
+                    val stillFor = stableMs
+                    scope.launch { recordStability(shot, current, stillFor) }
                     if (empty) {
                         beeper.double()
                         emptyReference = current
@@ -601,12 +626,12 @@ class CameraController(
         }
     }
 
-    /** Nachkontrolle je Auto-Foto (nur Messung): Zeilen für stability.csv. */
+    /** Nachkontrolle je Auto-Foto: Zeilen für stability.csv. */
     private val stabilityRows = ArrayList<String>()
 
     /**
      * Prüft nach der Aufnahme, ob sich die Vorschau gegenüber dem Zeitpunkt der Auslösung noch verändert hat
-     * (Dart schwang nach, Hand im Bild). Schreibt eine Zeile in stability.csv; ändert nichts am Ablauf.
+     * (Dart schlug gerade ein, Hand im Bild). Solche Fotos merkt sich [wasUnsettled]; dazu eine Zeile in stability.csv.
      */
     private suspend fun recordStability(
         shot: String,
@@ -624,6 +649,8 @@ class CameraController(
         val changed = withContext(Dispatchers.Default) {
             de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(atTrigger, next)
         }
+        if (changed > AUTO_STABLE_MAX_CHANGED) unsettledShot = shot
+        if (!storesSession) return
         val text = synchronized(stabilityRows) {
             stabilityRows += listOf(shot, config.timing.autoCaptureStillMs, THUMBNAIL_EVERY_FRAMES, stableMs, changed,
                 if (changed <= AUTO_STABLE_MAX_CHANGED) "ruhig" else "VERAENDERT").joinToString(";")
@@ -741,6 +768,7 @@ class CameraController(
                         preview = trigger,
                         upInImage = gravitySensor.gravity?.let { GravitySensor.upInImage(it, sensorRotationDegrees) },
                         duringPull = extra["duringPull"] == true,
+                        resolvePull = extra["resolvePull"] == true,
                         emptyRequested = extra["emptyRequested"] == true,
                     ),
                 )
@@ -872,6 +900,10 @@ class CameraController(
         const val MODE_CALIBRATION = "calibration"
         const val MODE_AUTO = "auto"
         const val AUTO_TICK_MS = 100L
+
+        /** So lange muss das Bild beim Ziehen ruhig sein, bis ein Foto über das Ende entscheidet; danach seltener. */
+        const val PULL_RESOLVE_MS = 4_000L
+        const val PULL_RESOLVE_AGAIN_MS = 15_000L
         const val WATCH_TICK_MS = 500L
 
         /** Ein Foto dauert 0,5 bis 1,7 s. */

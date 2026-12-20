@@ -226,6 +226,32 @@ namespace Tests.Unit.Devices
             Assert.Empty(third.Corrections);
         }
 
+        [Fact]
+        public async Task EmptyBoard_ReachesSensor_AndExpires()
+        {
+            GivenSensor();
+            var before = await _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.WaitingForEmpty));
+
+            await _sut.ReportEmptyBoardAsync(DeviceId);
+            var first = await _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.WaitingForEmpty));
+            var repeated = await _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.Running));
+            _time.Now += SensorRules.EmptyBoardRequestLifetime;
+            var expired = await _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.Running));
+
+            Assert.Null(before.EmptyBoardRequest);
+            Assert.NotNull(first.EmptyBoardRequest);
+            Assert.Equal(first.EmptyBoardRequest, repeated.EmptyBoardRequest);
+            Assert.Null(expired.EmptyBoardRequest);
+        }
+
+        [Fact]
+        public async Task EmptyBoard_WithoutSensor_DoesNothing()
+        {
+            await _sut.ReportEmptyBoardAsync(DeviceId);
+
+            Assert.Null(_tracker.GetEmptyBoardRequest(SensorId));
+        }
+
         private void GivenTarget(long? gameId)
             => _uow.BoardSensors.GetTargetAsync(SensorId, Arg.Any<CancellationToken>()).Returns(new SensorTarget(DeviceId, gameId));
 
