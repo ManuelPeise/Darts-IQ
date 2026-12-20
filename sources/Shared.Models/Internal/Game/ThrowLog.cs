@@ -20,7 +20,8 @@
 
     /// <summary>Alle erfassten Darts eines Spiels und die Version für die Konflikterkennung.</summary>
     /// <param name="Version">Erhöht sich bei jeder Änderung (Wurf, Undo, Redo).</param>
-    public sealed record ThrowLog(IReadOnlyList<RecordedDart> Darts, long Version)
+    /// <param name="ConfirmedThroughSequence">Bis hier bestätigt (Darts gezogen, nur mit Kamera) und damit gesperrt.</param>
+    public sealed record ThrowLog(IReadOnlyList<RecordedDart> Darts, long Version, long ConfirmedThroughSequence = 0)
     {
         public static ThrowLog Empty { get; } = new([], 0);
 
@@ -31,6 +32,7 @@
         public long LastActiveSequence => Darts.Where(d => !d.IsRevoked).Select(d => d.Sequence).DefaultIfEmpty(0).Max();
 
         /// <summary>Alle Darts bis einschließlich dieser Sequence gehören zu abgeschlossenen Aufnahmen und sind gesperrt.</summary>
-        public long LockedThroughSequence => Darts.Where(d => d.StartsTurn).Select(d => d.Sequence - 1).DefaultIfEmpty(0).Max();
+        public long LockedThroughSequence
+            => Math.Max(ConfirmedThroughSequence, Darts.Where(d => d.StartsTurn).Select(d => d.Sequence - 1).DefaultIfEmpty(0).Max());
     }
 }

@@ -11,6 +11,9 @@
         NotAllowed,
 
         /// <summary>Spiel ist bereits beendet (z. B. durch Aufgabe).</summary>
-        GameOver
+        GameOver,
+
+        /// <summary>Die Kamera erfasst gerade eine Aufnahme; geändert wird sie nur dort.</summary>
+        VisitOpen
     }
 }

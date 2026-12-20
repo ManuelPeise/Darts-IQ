@@ -52,8 +52,91 @@ namespace Logic.Game.Engine
                 dart,
                 StartsTurn: state.DartsInCurrentTurn == 0);
 
-            var newLog = new ThrowLog([.. log.Darts, recorded], log.Version + 1);
+            var newLog = log with { Darts = [.. log.Darts, recorded], Version = log.Version + 1 };
             return ThrowResult.Accepted(newLog, Replay(setup, newLog), recorded);
+        }
+
+        public TurnResult SetTurn(GameSetup setup, ThrowLog log, SetTurnCommand command)
+        {
+            TurnResult Reject(ThrowRejectReasonEnum reason) => new(ThrowResult.Rejected(reason, log, Replay(setup, log)), [], false, 0);
+
+            if (command.Darts.Any(d => !d.Dart.IsValid))
+            {
+                return Reject(ThrowRejectReasonEnum.InvalidDart);
+            }
+
+            var current = log.ActiveDarts.Where(d => d.Sequence > command.AfterSequence).ToList();
+            if (log.ConfirmedThroughSequence > command.AfterSequence || current.Any(d => d.ParticipantId != command.ParticipantId))
+            {
+                return Reject(ThrowRejectReasonEnum.TurnLocked);
+            }
+
+            // Vom Stand vor der Aufnahme aus Dart für Dart neu aufbauen.
+            var before = log.Darts.Where(d => d.Sequence <= command.AfterSequence).ToList();
+            var state = Replay(setup, log with { Darts = before });
+            if (state.IsFinished)
+            {
+                return Reject(ThrowRejectReasonEnum.GameFinished);
+            }
+
+            if (state.CurrentParticipantId != command.ParticipantId)
+            {
+                return Reject(ThrowRejectReasonEnum.NotYourTurn);
+            }
+
+            var booked = new List<RecordedDart>();
+            var nextSequence = log.NextSequence;
+            var isComplete = false;
+            var isWinPending = false;
+            var unchanged = true;
+
+            foreach (var dart in command.Darts)
+            {
+                if (isComplete)
+                {
+                    break; // überzählig
+                }
+
+                unchanged = unchanged && booked.Count < current.Count && current[booked.Count].Dart == dart.Dart;
+                var recorded = unchanged
+                    ? current[booked.Count]
+                    : new RecordedDart(
+                        // Zurückgenommene Darts behalten ihre Id, eine Korrektur braucht daher eine neue.
+                        log.Darts.Any(d => d.ThrowId == dart.ThrowId) ? Guid.NewGuid() : dart.ThrowId,
+                        nextSequence++,
+                        command.ParticipantId,
+                        dart.Dart,
+                        StartsTurn: state.DartsInCurrentTurn == 0);
+
+                var next = Replay(setup, log with { Darts = [.. before, .. booked, recorded] });
+                if (next.IsFinished && !command.Confirm)
+                {
+                    isWinPending = true;
+                    break;
+                }
+
+                booked.Add(recorded);
+                state = next;
+                isComplete = state.DartsInCurrentTurn == 0;
+            }
+
+            var missing = isComplete || isWinPending ? 0 : GameReplayer.DartsPerTurn - state.DartsInCurrentTurn;
+            var newVersion = log.Version + 1;
+            var kept = booked.Select(d => d.Sequence).ToHashSet();
+            var known = log.Darts.Select(d => d.Sequence).ToHashSet();
+            var darts = log.Darts
+                .Select(d => d.Sequence > command.AfterSequence && !d.IsRevoked && !kept.Contains(d.Sequence) ? d with { RevokedAtVersion = newVersion } : d)
+                .Concat(booked.Where(d => !known.Contains(d.Sequence)))
+                .ToList();
+
+            var confirmed = command.Confirm && isComplete ? darts.Max(d => d.Sequence) : log.ConfirmedThroughSequence;
+            if (confirmed == log.ConfirmedThroughSequence && darts.SequenceEqual(log.Darts))
+            {
+                return new TurnResult(new ThrowResult(ThrowStatusEnum.Duplicate, null, log, Replay(setup, log)), booked, isWinPending, missing);
+            }
+
+            var newLog = new ThrowLog(darts, newVersion, confirmed);
+            return new TurnResult(new ThrowResult(ThrowStatusEnum.Accepted, null, newLog, Replay(setup, newLog)), booked, isWinPending, missing);
         }
 
         public ThrowResult Undo(GameSetup setup, ThrowLog log, UndoCommand command)
@@ -78,7 +161,7 @@ namespace Logic.Game.Engine
 
             var newVersion = log.Version + 1;
             var revoked = target with { RevokedAtVersion = newVersion };
-            var newLog = new ThrowLog(Replace(log.Darts, target, revoked), newVersion);
+            var newLog = log with { Darts = Replace(log.Darts, target, revoked), Version = newVersion };
 
             return ThrowResult.Accepted(newLog, Replay(setup, newLog), revoked);
         }
@@ -100,7 +183,7 @@ namespace Logic.Game.Engine
 
             var newVersion = log.Version + 1;
             var restored = target with { RevokedAtVersion = null };
-            var newLog = new ThrowLog(Replace(log.Darts, target, restored), newVersion);
+            var newLog = log with { Darts = Replace(log.Darts, target, restored), Version = newVersion };
 
             return ThrowResult.Accepted(newLog, Replay(setup, newLog), restored);
         }
@@ -112,7 +195,7 @@ namespace Logic.Game.Engine
         internal static RecordedDart? FindRedoCandidate(ThrowLog log)
         {
             var candidate = log.Darts.Where(d => d.IsRevoked).MaxBy(d => d.RevokedAtVersion);
-            return candidate != null && candidate.Sequence > log.LastActiveSequence ? candidate : null;
+            return candidate != null && candidate.Sequence > log.LastActiveSequence && candidate.Sequence > log.ConfirmedThroughSequence ? candidate : null;
         }
 
         private static IReadOnlyList<RecordedDart> Replace(IReadOnlyList<RecordedDart> darts, RecordedDart oldDart, RecordedDart newDart)

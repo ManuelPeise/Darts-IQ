@@ -177,6 +177,7 @@ namespace Logic.Game
         {
             var game = await LoadAsync(actor, gameId, ct);
             EnsureNotEndedEarly(game);
+            await EnsureNoOpenVisitAsync(game, ct);
             var sessions = await ActiveSessionsAsync(actor, ct);
 
             // Jeder gibt nur seine eigenen Darts ein (Gäste/Bots: der Ersteller bzw. das Eingabegerät).
@@ -198,6 +199,7 @@ namespace Logic.Game
         {
             var game = await LoadAsync(actor, gameId, ct);
             EnsureNotEndedEarly(game);
+            await EnsureNoOpenVisitAsync(game, ct);
             var sessions = await ActiveSessionsAsync(actor, ct);
 
             // Nur den eigenen zuletzt geworfenen Dart zurücknehmen.
@@ -214,6 +216,7 @@ namespace Logic.Game
         {
             var game = await LoadAsync(actor, gameId, ct);
             EnsureNotEndedEarly(game);
+            await EnsureNoOpenVisitAsync(game, ct);
             var sessions = await ActiveSessionsAsync(actor, ct);
 
             // Nur den eigenen zuletzt zurückgenommenen Dart wiederherstellen.
@@ -230,6 +233,7 @@ namespace Logic.Game
         {
             var game = await LoadAsync(actor, gameId, ct);
             EnsureNotEndedEarly(game);
+            await EnsureNoOpenVisitAsync(game, ct);
 
             // Bots gehören zum Spiel des Erstellers (Benutzer oder Eingabegerät) – nur er lässt sie werfen.
             if (!IsCreator(game, actor))
@@ -260,6 +264,60 @@ namespace Logic.Game
                 var command = new ThrowCommand(Guid.NewGuid(), participants[index].Id, request.ExpectedVersion, dart.Segment, dart.Multiplier);
                 return _engine.Submit(setup, log, command);
             }, ct);
+        }
+
+        // ------------------------------------------------------------------ Kamera am Board
+
+        public async Task<TurnStart?> GetTurnStartAsync(GameActor actor, long gameId, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(actor, gameId, ct);
+            var state = _engine.Replay(BuildSetup(game), BuildLog(game));
+            if (game.EndReason != GameEndReasonEnum.Regular || state.CurrentParticipantId is not { } participantId)
+            {
+                return null;
+            }
+
+            var isBot = game.Participants.First(p => p.Id == participantId).Type == ParticipantTypeEnum.Bot;
+            return new TurnStart(participantId, state.LastActiveSequence, isBot);
+        }
+
+        public async Task<TurnResult> SetTurnAsync(GameActor actor, long gameId, SetTurnCommand command, CancellationToken ct = default)
+        {
+            var game = await LoadAsync(actor, gameId, ct);
+            EnsureNotEndedEarly(game);
+            var sessions = await ActiveSessionsAsync(actor, ct);
+
+            var participant = game.Participants.FirstOrDefault(p => p.Id == command.ParticipantId);
+            if (participant == null || participant.Type == ParticipantTypeEnum.Bot || !MayEnterFor(game, participant, actor, sessions))
+            {
+                throw new GameException(GameErrorTypeEnum.NotAllowed, "Für diesen Spieler darf das Board keine Darts eingeben.");
+            }
+
+            TurnResult? turn = null;
+            var response = await ApplyAsync(game, actor, sessions, (setup, log) =>
+            {
+                turn = _engine.SetTurn(setup, log, command);
+                return turn.Result;
+            }, ct);
+
+            return response.Status switch
+            {
+                ThrowStatusEnum.Conflict => throw new ConcurrencyConflictException("Der Spielstand hat sich geändert.", new InvalidOperationException("games.Version")),
+                ThrowStatusEnum.Rejected => throw new GameException(GameErrorTypeEnum.NotAllowed, "Die Aufnahme passt nicht mehr zum Spielstand."),
+                _ => turn!
+            };
+        }
+
+        /// <summary>
+        /// Solange die Darts einer Kamera-Aufnahme stecken, ändert nur die Kamera bzw. die Korrektur am Board den Stand.
+        /// Sonst würde z. B. ein Bot sofort weiterwerfen und die Aufnahme gegen Korrekturen sperren.
+        /// </summary>
+        private async Task EnsureNoOpenVisitAsync(GameEntity game, CancellationToken ct)
+        {
+            if (game.CreatedByDeviceId != null && await _unitOfWork.BoardVisits.HasOpenAsync(game.Id, ct))
+            {
+                throw new GameException(GameErrorTypeEnum.VisitOpen, "Die Kamera erfasst gerade diese Aufnahme. Korrigiere sie dort oder schließe sie ab.");
+            }
         }
 
         // ------------------------------------------------------------------ Mitspieler mit Konto
@@ -481,7 +539,10 @@ namespace Logic.Game
                 return ToResponse(game, result);
             }
 
-            PersistDartChange(game, result.Dart!, actor.UserId);
+            foreach (var dart in result.Log.Darts)
+            {
+                PersistDartChange(game, dart, actor.UserId);
+            }
 
             // Eingabegerät: Aktivität hält die Sitzungen der mitspielenden Spieler offen.
             var playerIds = game.Participants.Where(p => p.UserId != null).Select(p => p.UserId!.Value).ToHashSet();
@@ -491,6 +552,7 @@ namespace Logic.Game
             }
 
             game.Version = result.Log.Version;
+            game.ConfirmedThroughSequence = result.Log.ConfirmedThroughSequence;
             game.Status = result.State.IsFinished ? GameStatusEnum.Finished : GameStatusEnum.InProgress;
             game.WinnerParticipantId = result.State.WinnerParticipantId;
             game.FinishedAt = result.State.IsFinished ? game.FinishedAt ?? DateTime.UtcNow : null;
@@ -541,8 +603,11 @@ namespace Logic.Game
                 return;
             }
 
-            existing.RevokedAtVersion = dart.RevokedAtVersion;
-            existing.RevokedByUserId = dart.IsRevoked ? userId : null;
+            if (existing.RevokedAtVersion != dart.RevokedAtVersion)
+            {
+                existing.RevokedAtVersion = dart.RevokedAtVersion;
+                existing.RevokedByUserId = dart.IsRevoked ? userId : null;
+            }
         }
 
         /// <summary>Gleicht die gespeicherten Leg-Statistiken registrierter Spieler mit dem berechneten Stand ab (auch nach Undo).</summary>
@@ -760,7 +825,8 @@ namespace Logic.Game
                     .OrderBy(d => d.Sequence)
                     .Select(d => new RecordedDart(d.ThrowId, d.Sequence, d.ParticipantId, new Dart(d.Segment, d.Multiplier), d.StartsTurn, d.RevokedAtVersion))
                     .ToList(),
-                game.Version);
+                game.Version,
+                game.ConfirmedThroughSequence);
 
         private static string NameOf(GameParticipantEntity participant) => participant.Type switch
         {

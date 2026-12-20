@@ -121,10 +121,5 @@ namespace Service.Api.Controllers
             => Execute(() => CurrentUserId is { } userId
                 ? action(userId)
                 : Task.FromResult<IActionResult>(Unauthorized()));
-
-        private Task<IActionResult> WithDevice(Func<long, Task<IActionResult>> action)
-            => Execute(() => CurrentDeviceId is { } deviceId
-                ? action(deviceId)
-                : Task.FromResult<IActionResult>(Unauthorized()));
     }
 }

@@ -28,6 +28,17 @@ namespace Shared.Interfaces.Logic.Game
         /// <summary>Lässt den Bot am Zug genau einen Dart werfen (nur der Ersteller).</summary>
         Task<ThrowResponseDto> BotThrowAsync(GameActor actor, long gameId, VersionRequest request, CancellationToken ct = default);
 
+        // ---- Kamera am Board (über Logic.Devices)
+
+        /// <summary>Wer als Nächstes wirft; null, wenn das Spiel beendet ist.</summary>
+        Task<TurnStart?> GetTurnStartAsync(GameActor actor, long gameId, CancellationToken ct = default);
+
+        /// <summary>
+        /// Setzt die Aufnahme auf die angegebenen Darts und speichert (mit allen offenen Änderungen der Unit of Work).
+        /// Wirft <c>ConcurrencyConflictException</c> bei parallelem Zugriff, <c>GameException</c>, wenn die Aufnahme nicht (mehr) passt.
+        /// </summary>
+        Task<TurnResult> SetTurnAsync(GameActor actor, long gameId, SetTurnCommand command, CancellationToken ct = default);
+
         // Bequeme Varianten für angemeldete Benutzer.
         Task<GameStateDto> CreateGameAsync(long userId, CreateGameRequest request, CancellationToken ct = default)
             => CreateGameAsync(GameActor.User(userId), request, ct);

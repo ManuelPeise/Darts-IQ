@@ -22,6 +22,7 @@ namespace Tests.Unit.TestHelpers
         public IGameInvitationRepository GameInvitations { get; } = Substitute.For<IGameInvitationRepository>();
         public IInputDeviceRepository InputDevices { get; } = Substitute.For<IInputDeviceRepository>();
         public IBoardSensorRepository BoardSensors { get; } = Substitute.For<IBoardSensorRepository>();
+        public FakeBoardVisitRepository BoardVisits { get; } = new();
         public IBotRepository Bots { get; } = Substitute.For<IBotRepository>();
 
         public FakeUnitOfWork()
@@ -39,6 +40,7 @@ namespace Tests.Unit.TestHelpers
             UnitOfWork.GameInvitations.Returns(GameInvitations);
             UnitOfWork.InputDevices.Returns(InputDevices);
             UnitOfWork.BoardSensors.Returns(BoardSensors);
+            UnitOfWork.BoardVisits.Returns(BoardVisits);
             UnitOfWork.Bots.Returns(Bots);
             BoardSensors.GetWithDeviceAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
                 .Returns((Shared.Models.Entities.Device.BoardSensorEntity?)null);

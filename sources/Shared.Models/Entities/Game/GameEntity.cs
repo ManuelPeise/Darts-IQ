@@ -24,6 +24,9 @@ namespace Shared.Models.Entities.Game
         /// <summary>Concurrency-Token: erhöht sich bei jedem Wurf, Undo und Redo.</summary>
         public long Version { get; set; }
 
+        /// <summary>Bis hier bestätigt (Darts gezogen, nur mit Kamera): kein Undo mehr.</summary>
+        public long ConfirmedThroughSequence { get; set; }
+
         /// <summary>Ersteller (Benutzer) – leer bei Spielen, die ein Eingabegerät angelegt hat.</summary>
         public long? CreatedByUserId { get; set; }
         public UserEntity? CreatedByUser { get; set; }

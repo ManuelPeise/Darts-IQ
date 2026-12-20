@@ -13,6 +13,9 @@ namespace Shared.Interfaces.Logic.Game
 
         ThrowResult Submit(GameSetup setup, ThrowLog log, ThrowCommand command);
 
+        /// <summary>Aufnahme der Kamera: ersetzt alle Darts nach <c>AfterSequence</c>, lässt unveränderte stehen.</summary>
+        TurnResult SetTurn(GameSetup setup, ThrowLog log, SetTurnCommand command);
+
         ThrowResult Undo(GameSetup setup, ThrowLog log, UndoCommand command);
 
         ThrowResult Redo(GameSetup setup, ThrowLog log, RedoCommand command);

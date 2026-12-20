@@ -1,0 +1,119 @@
+# Darts der Kamera in ein Spiel am Board. Von oben nach unten ausführen.
+# Voraussetzung: aktivierter Benutzer (siehe Auth.http).
+@baseUrl = http://localhost:5080
+@username = testuser
+@password = Passw0rd!123
+
+# Vor jedem weiteren Durchlauf ändern (8 Hex-Ziffern): Wurf-Kennungen zählen nur einmal.
+@run = 10000001
+
+### Login (Mitglied)
+# @name login
+POST {{baseUrl}}/api/Auth/Login
+Content-Type: application/json
+
+{ "usernameOrEmail": "{{username}}", "password": "{{password}}" }
+
+### Board registrieren
+# @name board
+POST {{baseUrl}}/api/Device/Register
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Test-Board" }
+
+### Board anmelden
+# @name boardAuth
+POST {{baseUrl}}/api/Device/Token
+Content-Type: application/json
+
+{ "deviceToken": "{{board.response.body.$.deviceToken}}" }
+
+### Board: Code für die Kamera
+# @name code
+POST {{baseUrl}}/api/Sensor/PairingCode
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}
+
+### Kamera: Code einlösen
+# @name claim
+POST {{baseUrl}}/api/Sensor/Claim
+Content-Type: application/json
+
+{ "code": "{{code.response.body.$.code}}", "name": "Galaxy S24" }
+
+### Kamera anmelden
+# @name sensorAuth
+POST {{baseUrl}}/api/Sensor/Token
+Content-Type: application/json
+
+{ "sensorToken": "{{claim.response.body.$.sensorToken}}" }
+
+### Board: Spiel anlegen (Tom gegen Ben)
+# @name game
+POST {{baseUrl}}/api/Game/Create
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "mode": "X01",
+  "x01": { "startScore": 301, "outMode": "Straight", "legsToWin": 3 },
+  "participants": [ { "type": "Guest", "guestName": "Tom" }, { "type": "Guest", "guestName": "Ben" } ]
+}
+
+### Board: Spiel ist geöffnet
+POST {{baseUrl}}/api/Detection/ActiveGame
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "gameId": {{game.response.body.$.gameId}} }
+
+### Kamera: Dart 1 = T20 -> Counted (noch einmal senden: zählt nicht doppelt)
+POST {{baseUrl}}/api/Detection/Dart
+Authorization: Bearer {{sensorAuth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "throwId": "{{run}}-0000-4000-8000-000000000001", "roundId": "{{run}}-0000-4000-8000-00000000000a", "segment": 20, "multiplier": 3, "ageMs": 900 }
+
+### Kamera: Dart 2 = S1, geschätzt -> Counted
+POST {{baseUrl}}/api/Detection/Dart
+Authorization: Bearer {{sensorAuth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "throwId": "{{run}}-0000-4000-8000-000000000002", "roundId": "{{run}}-0000-4000-8000-00000000000a", "segment": 1, "multiplier": 1, "isEstimated": true, "ageMs": 900 }
+
+### Board: laufende Aufnahme -> T20 und S1, canCorrect true, missingDarts 1
+# @name visit
+GET {{baseUrl}}/api/Detection/Current
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}
+
+### Board: Dart 2 auf S20 korrigieren
+POST {{baseUrl}}/api/Detection/Correct/{{visit.response.body.$.visit.darts[1].detectionId}}
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "segment": 20, "multiplier": 1 }
+
+### Kamera: Darts gezogen -> 204
+POST {{baseUrl}}/api/Detection/RoundEnd
+Authorization: Bearer {{sensorAuth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "roundId": "{{run}}-0000-4000-8000-00000000000a" }
+
+### Gegenprobe: Korrektur nach dem Ziehen -> 409
+POST {{baseUrl}}/api/Detection/Correct/{{visit.response.body.$.visit.darts[1].detectionId}}
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "segment": 5, "multiplier": 1 }
+
+### Board: fehlenden Dart als „daneben“ nachtragen -> visit fehlt in der Antwort (abgeschlossen)
+POST {{baseUrl}}/api/Detection/Add/{{visit.response.body.$.visit.visitId}}
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "segment": 0, "multiplier": 1 }
+
+### Spielstand -> Tom 221, Ben am Zug, canUndo false
+GET {{baseUrl}}/api/Game/State/{{game.response.body.$.gameId}}
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}

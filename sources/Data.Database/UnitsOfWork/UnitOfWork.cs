@@ -27,6 +27,7 @@ namespace Data.Database.UnitsOfWork
         private IGameInvitationRepository? _gameInvitations;
         private IInputDeviceRepository? _inputDevices;
         private IBoardSensorRepository? _boardSensors;
+        private IBoardVisitRepository? _boardVisits;
         private IBotRepository? _bots;
 
         public UnitOfWork(DartIqContext context, ICurrentUserProvider currentUserProvider)
@@ -48,6 +49,7 @@ namespace Data.Database.UnitsOfWork
         public IGameInvitationRepository GameInvitations => _gameInvitations ??= new GameInvitationRepository(_context);
         public IInputDeviceRepository InputDevices => _inputDevices ??= new InputDeviceRepository(_context);
         public IBoardSensorRepository BoardSensors => _boardSensors ??= new BoardSensorRepository(_context);
+        public IBoardVisitRepository BoardVisits => _boardVisits ??= new BoardVisitRepository(_context);
         public IBotRepository Bots => _bots ??= new BotRepository(_context);
 
         public async Task<int> SaveChangesAsync(CancellationToken ct = default)

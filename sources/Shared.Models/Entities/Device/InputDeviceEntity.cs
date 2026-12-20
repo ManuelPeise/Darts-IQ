@@ -24,6 +24,9 @@ namespace Shared.Models.Entities.Device
 
         public DateTime? LastSeenAt { get; set; }
 
+        /// <summary>Spiel, das gerade am Board geöffnet ist: Dorthin zählen die Darts der Kamera.</summary>
+        public long? ActiveGameId { get; set; }
+
         public ICollection<InputDeviceSessionEntity> Sessions { get; set; } = new List<InputDeviceSessionEntity>();
     }
 }

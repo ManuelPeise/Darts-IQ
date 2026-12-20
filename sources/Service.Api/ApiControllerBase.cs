@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Shared.Enums;
+using Shared.Models.Internal;
 using Shared.Models.Internal.Auth;
 using Shared.Models.Internal.Game;
 using Shared.Models.Internal.Admin;
@@ -36,6 +37,18 @@ namespace Service.Api
                 : CurrentDeviceId is { } deviceId ? GameActor.Device(deviceId)
                 : null;
 
+        /// <summary>Nur für angemeldete Eingabegeräte, sonst 401.</summary>
+        protected Task<IActionResult> WithDevice(Func<long, Task<IActionResult>> action)
+            => Execute(() => CurrentDeviceId is { } deviceId
+                ? action(deviceId)
+                : Task.FromResult<IActionResult>(Unauthorized()));
+
+        /// <summary>Nur für angemeldete Kameras, sonst 401.</summary>
+        protected Task<IActionResult> WithSensor(Func<long, Task<IActionResult>> action)
+            => Execute(() => CurrentSensorId is { } sensorId
+                ? action(sensorId)
+                : Task.FromResult<IActionResult>(Unauthorized()));
+
         /// <summary>Führt die Aktion aus und übersetzt fachliche Fehler in ProblemDetails.</summary>
         protected async Task<IActionResult> Execute(Func<Task<IActionResult>> action)
         {
@@ -66,6 +79,7 @@ namespace Service.Api
                     GameErrorTypeEnum.NotBotTurn => StatusCodes.Status409Conflict,
                     GameErrorTypeEnum.NotAllowed => StatusCodes.Status403Forbidden,
                     GameErrorTypeEnum.GameOver => StatusCodes.Status409Conflict,
+                    GameErrorTypeEnum.VisitOpen => StatusCodes.Status409Conflict,
                     _ => StatusCodes.Status400BadRequest
                 };
 
@@ -101,9 +115,14 @@ namespace Service.Api
                     DeviceErrorTypeEnum.DeviceNotFound => StatusCodes.Status404NotFound,
                     DeviceErrorTypeEnum.InvalidDeviceToken => StatusCodes.Status401Unauthorized,
                     DeviceErrorTypeEnum.InvalidPairingCode => StatusCodes.Status400BadRequest,
+                    DeviceErrorTypeEnum.VisitLocked => StatusCodes.Status409Conflict,
                     _ => StatusCodes.Status400BadRequest
                 };
                 return Problem(detail: ex.Message, statusCode: status);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                return Problem(detail: "Der Stand hat sich gerade geändert. Bitte erneut versuchen.", statusCode: StatusCodes.Status409Conflict);
             }
             catch (AdminException ex)
             {

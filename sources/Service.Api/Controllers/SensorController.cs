@@ -74,13 +74,6 @@ namespace Service.Api.Controllers
         [ProducesResponseType<SensorHeartbeatResponse>(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public Task<IActionResult> Heartbeat(SensorHeartbeatRequest request, CancellationToken ct)
-            => Execute(async () => CurrentSensorId is { } sensorId
-                ? Ok(await _sensors.HeartbeatAsync(sensorId, request, ct))
-                : Unauthorized());
-
-        private Task<IActionResult> WithDevice(Func<long, Task<IActionResult>> action)
-            => Execute(() => CurrentDeviceId is { } deviceId
-                ? action(deviceId)
-                : Task.FromResult<IActionResult>(Unauthorized()));
+            => WithSensor(async sensorId => Ok(await _sensors.HeartbeatAsync(sensorId, request, ct)));
     }
 }

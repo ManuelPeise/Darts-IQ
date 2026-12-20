@@ -34,6 +34,8 @@ namespace Data.Database
         public DbSet<DevicePairingCodeEntity> DevicePairingCodes => Set<DevicePairingCodeEntity>();
         public DbSet<BoardSensorEntity> BoardSensors => Set<BoardSensorEntity>();
         public DbSet<SensorPairingCodeEntity> SensorPairingCodes => Set<SensorPairingCodeEntity>();
+        public DbSet<BoardVisitEntity> BoardVisits => Set<BoardVisitEntity>();
+        public DbSet<DartDetectionEntity> DartDetections => Set<DartDetectionEntity>();
 
         protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
         {
@@ -175,6 +177,35 @@ namespace Data.Database
                 entity.HasOne(c => c.Device)
                     .WithMany()
                     .HasForeignKey(c => c.DeviceId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<BoardVisitEntity>(entity =>
+            {
+                entity.ToTable("board_visits");
+                entity.Property(v => v.Version).IsConcurrencyToken();
+                entity.HasIndex(v => new { v.DeviceId, v.RoundId }).IsUnique();
+                entity.HasIndex(v => new { v.GameId, v.Status });
+                entity.HasOne(v => v.Device)
+                    .WithMany()
+                    .HasForeignKey(v => v.DeviceId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne<GameEntity>()
+                    .WithMany()
+                    .HasForeignKey(v => v.GameId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<DartDetectionEntity>(entity =>
+            {
+                entity.ToTable("dart_detections");
+                entity.Ignore(d => d.IsEffective);
+                entity.HasIndex(d => d.ThrowId).IsUnique();
+                // Verknüpfung zu game_darts für Heatmap und Streuung.
+                entity.HasIndex(d => d.BookedThrowId);
+                entity.HasOne(d => d.Visit)
+                    .WithMany(v => v.Detections)
+                    .HasForeignKey(d => d.VisitId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 

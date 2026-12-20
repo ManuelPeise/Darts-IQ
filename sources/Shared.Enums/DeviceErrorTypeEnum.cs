@@ -10,6 +10,9 @@
         /// <summary>Kopplungscode unbekannt, abgelaufen oder schon benutzt.</summary>
         InvalidPairingCode,
 
-        InvalidSetup
+        InvalidSetup,
+
+        /// <summary>Aufnahme ist bestätigt (Darts gezogen) oder schon abgeschlossen.</summary>
+        VisitLocked
     }
 }
