@@ -69,6 +69,8 @@ services:
       Account__PasswordResetUrl: "${PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}/reset-password?token={token}"
       # QR-Code am Board; ohne PUBLIC_URL bildet der Client den Link aus der Adresse, unter der das Board geöffnet ist.
       Device__PairingUrl: "${PUBLIC_URL:+${PUBLIC_URL}/pair?code={code}}"
+      # QR-Code „Kamera koppeln“; die App liest daraus auch die Serveradresse.
+      Device__SensorPairingUrl: "${PUBLIC_URL:+${PUBLIC_URL}/sensor?code={code}}"
       # Lokale Dev-Umgebung: hohes Limit, damit die E2E-Tests (viele Logins) nicht in 429 laufen. Produktion: Standard 10.
       RateLimiting__AuthPermitLimit: ${AUTH_RATE_LIMIT:-1000}
       # nginx (Container "web") ist der einzige Proxy – Anfragen aus dem Compose-Netz gelten als vertrauenswürdig.

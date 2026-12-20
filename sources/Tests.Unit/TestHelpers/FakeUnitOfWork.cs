@@ -21,6 +21,7 @@ namespace Tests.Unit.TestHelpers
         public IOnlineMatchRepository OnlineMatches { get; } = Substitute.For<IOnlineMatchRepository>();
         public IGameInvitationRepository GameInvitations { get; } = Substitute.For<IGameInvitationRepository>();
         public IInputDeviceRepository InputDevices { get; } = Substitute.For<IInputDeviceRepository>();
+        public IBoardSensorRepository BoardSensors { get; } = Substitute.For<IBoardSensorRepository>();
         public IBotRepository Bots { get; } = Substitute.For<IBotRepository>();
 
         public FakeUnitOfWork()
@@ -37,7 +38,16 @@ namespace Tests.Unit.TestHelpers
             UnitOfWork.OnlineMatches.Returns(OnlineMatches);
             UnitOfWork.GameInvitations.Returns(GameInvitations);
             UnitOfWork.InputDevices.Returns(InputDevices);
+            UnitOfWork.BoardSensors.Returns(BoardSensors);
             UnitOfWork.Bots.Returns(Bots);
+            BoardSensors.GetWithDeviceAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+                .Returns((Shared.Models.Entities.Device.BoardSensorEntity?)null);
+            BoardSensors.GetByDeviceAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+                .Returns((Shared.Models.Entities.Device.BoardSensorEntity?)null);
+            BoardSensors.GetByTokenHashAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns((Shared.Models.Entities.Device.BoardSensorEntity?)null);
+            BoardSensors.GetPairingCodeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns((Shared.Models.Entities.Device.SensorPairingCodeEntity?)null);
             InputDevices.GetActiveSessionsAsync(Arg.Any<long>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
                 .Returns(Array.Empty<Shared.Models.Entities.Device.InputDeviceSessionEntity>());
             UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(1);

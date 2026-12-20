@@ -1,0 +1,65 @@
+# Kamera am Board: koppeln, anmelden, Zustand melden. Von oben nach unten ausführen.
+# Voraussetzung: aktivierter Benutzer (siehe Auth.http).
+@baseUrl = https://localhost:7009
+@username = testuser
+@password = Passw0rd!123
+
+### Login (Mitglied)
+# @name login
+POST {{baseUrl}}/api/Auth/Login
+Content-Type: application/json
+
+{ "usernameOrEmail": "{{username}}", "password": "{{password}}" }
+
+### Board registrieren
+# @name board
+POST {{baseUrl}}/api/Device/Register
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Test-Board" }
+
+### Board anmelden
+# @name boardAuth
+POST {{baseUrl}}/api/Device/Token
+Content-Type: application/json
+
+{ "deviceToken": "{{board.response.body.$.deviceToken}}" }
+
+### Board: Code für die Kamera (5 Minuten gültig)
+# @name code
+POST {{baseUrl}}/api/Sensor/PairingCode
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}
+
+### Kamera: Code einlösen (zweites Mal -> 400)
+# @name claim
+POST {{baseUrl}}/api/Sensor/Claim
+Content-Type: application/json
+
+{ "code": "{{code.response.body.$.code}}", "name": "Galaxy S24" }
+
+### Kamera anmelden
+# @name sensorAuth
+POST {{baseUrl}}/api/Sensor/Token
+Content-Type: application/json
+
+{ "sensorToken": "{{claim.response.body.$.sensorToken}}" }
+
+### Kamera: Zustand melden (Starting, Calibrating, Ready, Running, Paused, Error)
+POST {{baseUrl}}/api/Sensor/Heartbeat
+Authorization: Bearer {{sensorAuth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "state": "Running" }
+
+### Board: Status der Kamera (15 s nach der letzten Meldung: isOnline = false)
+GET {{baseUrl}}/api/Sensor/Status
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}
+
+### Gegenprobe: Kamera darf keine Spielercodes erzeugen -> 403
+POST {{baseUrl}}/api/Device/PairingCode
+Authorization: Bearer {{sensorAuth.response.body.$.accessToken}}
+
+### Board: Kamera entfernen (danach Heartbeat -> 401)
+DELETE {{baseUrl}}/api/Sensor/Remove
+Authorization: Bearer {{boardAuth.response.body.$.accessToken}}

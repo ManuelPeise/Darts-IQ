@@ -32,6 +32,8 @@ namespace Data.Database
         public DbSet<BotHistoryEntity> BotHistory => Set<BotHistoryEntity>();
         public DbSet<InputDeviceSessionEntity> InputDeviceSessions => Set<InputDeviceSessionEntity>();
         public DbSet<DevicePairingCodeEntity> DevicePairingCodes => Set<DevicePairingCodeEntity>();
+        public DbSet<BoardSensorEntity> BoardSensors => Set<BoardSensorEntity>();
+        public DbSet<SensorPairingCodeEntity> SensorPairingCodes => Set<SensorPairingCodeEntity>();
 
         protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
         {
@@ -147,6 +149,28 @@ namespace Data.Database
             modelBuilder.Entity<DevicePairingCodeEntity>(entity =>
             {
                 entity.ToTable("device_pairing_codes");
+                entity.HasIndex(c => c.CodeHash).IsUnique();
+                entity.HasOne(c => c.Device)
+                    .WithMany()
+                    .HasForeignKey(c => c.DeviceId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<BoardSensorEntity>(entity =>
+            {
+                entity.ToTable("board_sensors");
+                entity.HasIndex(s => s.TokenHash).IsUnique();
+                // Höchstens eine Kamera je Board.
+                entity.HasIndex(s => s.DeviceId).IsUnique();
+                entity.HasOne(s => s.Device)
+                    .WithMany()
+                    .HasForeignKey(s => s.DeviceId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SensorPairingCodeEntity>(entity =>
+            {
+                entity.ToTable("sensor_pairing_codes");
                 entity.HasIndex(c => c.CodeHash).IsUnique();
                 entity.HasOne(c => c.Device)
                     .WithMany()

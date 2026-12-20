@@ -16,6 +16,7 @@ namespace Shared.Interfaces.Data
         IOnlineMatchRepository OnlineMatches { get; }
         IGameInvitationRepository GameInvitations { get; }
         IInputDeviceRepository InputDevices { get; }
+        IBoardSensorRepository BoardSensors { get; }
         IBotRepository Bots { get; }
 
         /// <summary>

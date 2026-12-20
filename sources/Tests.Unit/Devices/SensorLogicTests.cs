@@ -1,0 +1,222 @@
+﻿using Logic.Devices;
+using Logic.Shared.Security;
+using Shared.Enums;
+using Shared.Interfaces.Logic.Auth;
+using Shared.Interfaces.Services;
+using Shared.Models.Entities.Device;
+using Shared.Models.External.Device;
+using Shared.Models.Internal;
+using Shared.Models.Internal.Auth;
+using Shared.Models.Internal.Device;
+using Tests.Unit.TestHelpers;
+
+namespace Tests.Unit.Devices
+{
+    public class SensorLogicTests
+    {
+        private const long DeviceId = 30;
+        private const long SensorId = 70;
+        private static readonly DateTimeOffset Start = new(2026, 12, 20, 18, 0, 0, TimeSpan.Zero);
+
+        private readonly FakeUnitOfWork _uow = new();
+        private readonly ITokenService _tokens = Substitute.For<ITokenService>();
+        private readonly IGameNotifier _notifier = Substitute.For<IGameNotifier>();
+        private readonly FixedTimeProvider _time = new(Start);
+        private readonly SensorStatusTracker _tracker;
+        private readonly InputDeviceEntity _board = new() { Id = DeviceId, Name = "Board Vereinsheim", OwnerUserId = 1, TokenHash = "x" };
+        private readonly SensorLogic _sut;
+
+        public SensorLogicTests()
+        {
+            _tracker = new SensorStatusTracker(_time);
+            _sut = new SensorLogic(_uow.UnitOfWork, _tokens, _tracker, _notifier, _time,
+                Microsoft.Extensions.Options.Options.Create(new DeviceSettings { SensorPairingUrl = "https://board.test/sensor?code={code}" }));
+            _uow.InputDevices.GetByIdAsync(DeviceId, Arg.Any<CancellationToken>()).Returns(_board);
+        }
+
+        private BoardSensorEntity GivenSensor()
+        {
+            var sensor = new BoardSensorEntity { Id = SensorId, DeviceId = DeviceId, Device = _board, Name = "Galaxy S24", TokenHash = SecureToken.Hash("secret") };
+            _uow.BoardSensors.GetWithDeviceAsync(SensorId, Arg.Any<CancellationToken>()).Returns(sensor);
+            _uow.BoardSensors.GetByDeviceAsync(DeviceId, Arg.Any<CancellationToken>()).Returns(sensor);
+            _uow.BoardSensors.GetByTokenHashAsync(SecureToken.Hash("secret"), Arg.Any<CancellationToken>()).Returns(sensor);
+            return sensor;
+        }
+
+        private SensorPairingCodeEntity GivenCode(string code, TimeSpan expiresIn, DateTime? usedAt = null)
+        {
+            var entity = new SensorPairingCodeEntity { DeviceId = DeviceId, Device = _board, CodeHash = SecureToken.Hash(code), ExpiresAt = Start.UtcDateTime + expiresIn, UsedAt = usedAt };
+            _uow.BoardSensors.GetPairingCodeAsync(SecureToken.Hash(code), Arg.Any<CancellationToken>()).Returns(entity);
+            return entity;
+        }
+
+        private static ClaimSensorRequest Claim(string code) => new() { Code = code, Name = " Galaxy S24 " };
+
+        private static SensorHeartbeatRequest Beat(SensorStateEnum state, string? problem = null) => new() { State = state, Problem = problem };
+
+        [Fact]
+        public async Task CreatePairingCode_StoresOnlyHash_AndBuildsUrl()
+        {
+            SensorPairingCodeEntity? added = null;
+            await _uow.BoardSensors.AddPairingCodeAsync(Arg.Do<SensorPairingCodeEntity>(c => added = c), Arg.Any<CancellationToken>());
+
+            var result = await _sut.CreatePairingCodeAsync(DeviceId);
+
+            Assert.Equal(SecureToken.Hash(result.Code), added!.CodeHash);
+            Assert.Equal(Start.UtcDateTime + SensorRules.PairingCodeLifetime, result.ExpiresAt);
+            Assert.Equal($"https://board.test/sensor?code={Uri.EscapeDataString(result.Code)}", result.PairUrl);
+        }
+
+        [Fact]
+        public async Task Claim_ValidCode_StoresOnlyTokenHash_AndNotifiesBoard()
+        {
+            var code = GivenCode("abc", TimeSpan.FromMinutes(1));
+            BoardSensorEntity? added = null;
+            await _uow.BoardSensors.AddAsync(Arg.Do<BoardSensorEntity>(s => added = s), Arg.Any<CancellationToken>());
+
+            var result = await _sut.ClaimAsync(Claim("abc"));
+
+            Assert.Equal(SecureToken.Hash(result.SensorToken), added!.TokenHash);
+            Assert.Equal("Galaxy S24", added.Name);
+            Assert.Equal(DeviceId, added.DeviceId);
+            Assert.Equal("Board Vereinsheim", result.DeviceName);
+            Assert.Equal(Start.UtcDateTime, code.UsedAt);
+            await _notifier.Received(1).DeviceChangedAsync(DeviceId, Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task Claim_UnknownExpiredOrUsedCode_ThrowsInvalidPairingCode()
+        {
+            GivenCode("old", TimeSpan.Zero);
+            GivenCode("used", TimeSpan.FromMinutes(1), usedAt: Start.UtcDateTime.AddSeconds(-5));
+
+            foreach (var code in new[] { "unknown", "old", "used" })
+            {
+                var ex = await Assert.ThrowsAsync<DeviceException>(() => _sut.ClaimAsync(Claim(code)));
+                Assert.Equal(DeviceErrorTypeEnum.InvalidPairingCode, ex.ErrorType);
+            }
+
+            await _uow.BoardSensors.DidNotReceive().AddAsync(Arg.Any<BoardSensorEntity>(), Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task Claim_PlayerCode_IsNotAccepted()
+        {
+            _uow.InputDevices.GetPairingCodeAsync(SecureToken.Hash("player"), Arg.Any<CancellationToken>())
+                .Returns(new DevicePairingCodeEntity { DeviceId = DeviceId, Device = _board, ExpiresAt = Start.UtcDateTime.AddMinutes(1) });
+
+            var ex = await Assert.ThrowsAsync<DeviceException>(() => _sut.ClaimAsync(Claim("player")));
+
+            Assert.Equal(DeviceErrorTypeEnum.InvalidPairingCode, ex.ErrorType);
+        }
+
+        [Fact]
+        public async Task Claim_ReplacesPreviousSensor()
+        {
+            var previous = GivenSensor();
+            _tracker.Report(SensorId, SensorStateEnum.Running, null);
+            GivenCode("new", TimeSpan.FromMinutes(1));
+
+            await _sut.ClaimAsync(Claim("new"));
+
+            _uow.BoardSensors.Received(1).Remove(previous);
+            await _uow.BoardSensors.Received(1).AddAsync(Arg.Any<BoardSensorEntity>(), Arg.Any<CancellationToken>());
+            Assert.Null(_tracker.Get(SensorId));
+        }
+
+        [Fact]
+        public async Task Claim_ParallelClaim_ThrowsInvalidPairingCode()
+        {
+            GivenCode("abc", TimeSpan.FromMinutes(1));
+            _uow.UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>())
+                .Returns(Task.FromException<int>(new ConcurrencyConflictException("parallel", new Exception())));
+
+            var ex = await Assert.ThrowsAsync<DeviceException>(() => _sut.ClaimAsync(Claim("abc")));
+
+            Assert.Equal(DeviceErrorTypeEnum.InvalidPairingCode, ex.ErrorType);
+        }
+
+        [Fact]
+        public async Task Authenticate_ValidToken_ReturnsSensorAccessToken()
+        {
+            GivenSensor();
+            _tokens.CreateSensorAccessToken(SensorId, "Galaxy S24").Returns(new AccessTokenResult("jwt", Start.UtcDateTime.AddMinutes(15)));
+
+            var result = await _sut.AuthenticateAsync("secret");
+
+            Assert.Equal("jwt", result.AccessToken);
+            Assert.Equal("Board Vereinsheim", result.DeviceName);
+        }
+
+        [Fact]
+        public async Task BlockedBoard_RejectsSensorEverywhere()
+        {
+            GivenSensor();
+            GivenCode("abc", TimeSpan.FromMinutes(1));
+            _board.IsBlocked = true;
+
+            var auth = await Assert.ThrowsAsync<DeviceException>(() => _sut.AuthenticateAsync("secret"));
+            var beat = await Assert.ThrowsAsync<DeviceException>(() => _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.Running)));
+            var claim = await Assert.ThrowsAsync<DeviceException>(() => _sut.ClaimAsync(Claim("abc")));
+
+            Assert.Equal(DeviceErrorTypeEnum.InvalidDeviceToken, auth.ErrorType);
+            Assert.Equal(DeviceErrorTypeEnum.InvalidDeviceToken, beat.ErrorType);
+            Assert.Equal(DeviceErrorTypeEnum.InvalidPairingCode, claim.ErrorType);
+        }
+
+        [Fact]
+        public async Task Heartbeat_NotifiesBoardOnlyOnChange()
+        {
+            GivenSensor();
+
+            await _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.Running));                       // neu
+            await _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.Running));                       // unverändert
+            await _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.Error, "Kamera ausgefallen"));   // Zustand
+            _time.Now += SensorRules.OfflineAfter;
+            await _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.Error, "Kamera ausgefallen"));   // wieder verbunden
+
+            await _notifier.Received(3).DeviceChangedAsync(DeviceId, Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task Status_ShowsStateWhileOnline_AndOfflineAfterTimeout()
+        {
+            GivenSensor();
+            await _sut.HeartbeatAsync(SensorId, Beat(SensorStateEnum.Error, "Kamera ausgefallen"));
+
+            var online = await _sut.GetStatusAsync(DeviceId);
+            _time.Now += SensorRules.OfflineAfter;
+            var offline = await _sut.GetStatusAsync(DeviceId);
+
+            Assert.True(online.IsOnline);
+            Assert.Equal(SensorStateEnum.Error, online.State);
+            Assert.Equal("Kamera ausgefallen", online.Problem);
+            Assert.True(offline.IsPaired);
+            Assert.False(offline.IsOnline);
+            Assert.Null(offline.State);
+            Assert.Equal(Start.UtcDateTime, offline.LastSeenAt);
+        }
+
+        [Fact]
+        public async Task Status_WithoutSensor_IsNotPaired()
+        {
+            var status = await _sut.GetStatusAsync(DeviceId);
+
+            Assert.False(status.IsPaired);
+            Assert.False(status.IsOnline);
+        }
+
+        [Fact]
+        public async Task Remove_DeletesSensor_AndNotifiesBoard()
+        {
+            var sensor = GivenSensor();
+            _tracker.Report(SensorId, SensorStateEnum.Running, null);
+
+            await _sut.RemoveAsync(DeviceId);
+
+            _uow.BoardSensors.Received(1).Remove(sensor);
+            Assert.Null(_tracker.Get(SensorId));
+            await _notifier.Received(1).DeviceChangedAsync(DeviceId, Arg.Any<CancellationToken>());
+        }
+    }
+}

@@ -210,6 +210,8 @@ namespace Web.Api.Bundles
             services.AddSingleton<IGameNotifier, SignalRGameNotifier>();
             services.AddScoped<IOnlineMatchLogic, OnlineMatchLogic>();
             services.AddScoped<IDeviceLogic, DeviceLogic>();
+            services.AddSingleton<ISensorStatusTracker, SensorStatusTracker>();
+            services.AddScoped<ISensorLogic, SensorLogic>();
         }
     }
 }

@@ -1,0 +1,207 @@
+﻿using Logic.Shared.Security;
+using Microsoft.Extensions.Options;
+using Shared.Enums;
+using Shared.Interfaces.Data;
+using Shared.Interfaces.Logic.Auth;
+using Shared.Interfaces.Logic.Devices;
+using Shared.Interfaces.Services;
+using Shared.Models.Entities.Device;
+using Shared.Models.External.Device;
+using Shared.Models.Internal;
+using Shared.Models.Internal.Device;
+
+namespace Logic.Devices
+{
+    public class SensorLogic : ISensorLogic
+    {
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly ITokenService _tokens;
+        private readonly ISensorStatusTracker _tracker;
+        private readonly IGameNotifier _notifier;
+        private readonly TimeProvider _time;
+        private readonly DeviceSettings _settings;
+
+        public SensorLogic(
+            IUnitOfWork unitOfWork,
+            ITokenService tokens,
+            ISensorStatusTracker tracker,
+            IGameNotifier notifier,
+            TimeProvider time,
+            IOptions<DeviceSettings> settings)
+        {
+            _unitOfWork = unitOfWork;
+            _tokens = tokens;
+            _tracker = tracker;
+            _notifier = notifier;
+            _time = time;
+            _settings = settings.Value;
+        }
+
+        private DateTime Now => _time.GetUtcNow().UtcDateTime;
+
+        // ------------------------------------------------------------------ Board
+
+        public async Task<PairingCodeDto> CreatePairingCodeAsync(long deviceId, CancellationToken ct = default)
+        {
+            await EnsureActiveDeviceAsync(deviceId, ct);
+
+            var code = SecureToken.Create(18);
+            var expiresAt = Now.Add(SensorRules.PairingCodeLifetime);
+            await _unitOfWork.BoardSensors.AddPairingCodeAsync(
+                new SensorPairingCodeEntity { DeviceId = deviceId, CodeHash = SecureToken.Hash(code), ExpiresAt = expiresAt }, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            return new PairingCodeDto { Code = code, ExpiresAt = expiresAt, PairUrl = BuildPairUrl(code) };
+        }
+
+        public async Task<SensorStatusDto> GetStatusAsync(long deviceId, CancellationToken ct = default)
+        {
+            await EnsureActiveDeviceAsync(deviceId, ct);
+
+            var sensor = await _unitOfWork.BoardSensors.GetByDeviceAsync(deviceId, ct);
+            if (sensor == null)
+            {
+                return new SensorStatusDto();
+            }
+
+            var live = _tracker.Get(sensor.Id);
+            var online = live?.IsOnlineAt(Now) == true;
+            return new SensorStatusDto
+            {
+                IsPaired = true,
+                Name = sensor.Name,
+                IsOnline = online,
+                State = online ? live!.State : null,
+                Problem = online ? live!.Problem : null,
+                LastSeenAt = live?.SeenAt ?? sensor.LastSeenAt
+            };
+        }
+
+        public async Task RemoveAsync(long deviceId, CancellationToken ct = default)
+        {
+            await EnsureActiveDeviceAsync(deviceId, ct);
+
+            var sensor = await _unitOfWork.BoardSensors.GetByDeviceAsync(deviceId, ct);
+            if (sensor == null)
+            {
+                return;
+            }
+
+            _unitOfWork.BoardSensors.Remove(sensor);
+            await _unitOfWork.SaveChangesAsync(ct);
+            _tracker.Remove(sensor.Id);
+            await NotifyDeviceAsync(deviceId, ct);
+        }
+
+        // ------------------------------------------------------------------ Kamera
+
+        public async Task<ClaimSensorResponse> ClaimAsync(ClaimSensorRequest request, CancellationToken ct = default)
+        {
+            var name = request.Name.Trim();
+            if (name.Length < 2)
+            {
+                throw new DeviceException(DeviceErrorTypeEnum.InvalidSetup, "Der Name ist zu kurz.");
+            }
+
+            var pairing = await _unitOfWork.BoardSensors.GetPairingCodeAsync(SecureToken.Hash(request.Code.Trim()), ct);
+            if (pairing == null || pairing.UsedAt != null || pairing.ExpiresAt <= Now || pairing.Device.IsBlocked)
+            {
+                throw InvalidCode();
+            }
+
+            pairing.UsedAt = Now;
+
+            // Neuer Datensatz statt Update: Zugangstokens der alten Kamera tragen deren Id und laufen damit ins Leere.
+            var previous = await _unitOfWork.BoardSensors.GetByDeviceAsync(pairing.DeviceId, ct);
+            if (previous != null)
+            {
+                _unitOfWork.BoardSensors.Remove(previous);
+            }
+
+            var token = SecureToken.Create(48);
+            var sensor = new BoardSensorEntity { DeviceId = pairing.DeviceId, Name = name, TokenHash = SecureToken.Hash(token), LastSeenAt = Now };
+            await _unitOfWork.BoardSensors.AddAsync(sensor, ct);
+
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                // Zwei Kameras lösen gleichzeitig ein: Der eindeutige Index je Board lässt nur eine zu.
+                throw InvalidCode();
+            }
+
+            if (previous != null)
+            {
+                _tracker.Remove(previous.Id);
+            }
+
+            await NotifyDeviceAsync(pairing.DeviceId, ct);
+            return new ClaimSensorResponse { SensorId = sensor.Id, SensorToken = token, DeviceName = pairing.Device.Name };
+        }
+
+        public async Task<SensorAuthResponse> AuthenticateAsync(string sensorToken, CancellationToken ct = default)
+        {
+            var sensor = EnsureActive(await _unitOfWork.BoardSensors.GetByTokenHashAsync(SecureToken.Hash(sensorToken.Trim()), ct));
+
+            sensor.LastSeenAt = Now;
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            var access = _tokens.CreateSensorAccessToken(sensor.Id, sensor.Name);
+            return new SensorAuthResponse { AccessToken = access.Token, AccessTokenExpiresAt = access.ExpiresAt, DeviceName = sensor.Device.Name };
+        }
+
+        public async Task<SensorHeartbeatResponse> HeartbeatAsync(long sensorId, SensorHeartbeatRequest request, CancellationToken ct = default)
+        {
+            var sensor = EnsureActive(await _unitOfWork.BoardSensors.GetWithDeviceAsync(sensorId, ct));
+
+            var problem = string.IsNullOrWhiteSpace(request.Problem) ? null : request.Problem.Trim();
+            if (_tracker.Report(sensor.Id, request.State ?? SensorStateEnum.Starting, problem))
+            {
+                await NotifyDeviceAsync(sensor.DeviceId, ct);
+            }
+
+            return new SensorHeartbeatResponse { DeviceName = sensor.Device.Name };
+        }
+
+        // ------------------------------------------------------------------ Hilfen
+
+        private async Task EnsureActiveDeviceAsync(long deviceId, CancellationToken ct)
+        {
+            var device = await _unitOfWork.InputDevices.GetByIdAsync(deviceId, ct);
+            if (device == null || device.IsBlocked)
+            {
+                throw new DeviceException(DeviceErrorTypeEnum.InvalidDeviceToken, "Dieses Gerät ist nicht (mehr) registriert.");
+            }
+        }
+
+        private static BoardSensorEntity EnsureActive(BoardSensorEntity? sensor)
+            => sensor != null && !sensor.Device.IsBlocked
+                ? sensor
+                : throw new DeviceException(DeviceErrorTypeEnum.InvalidDeviceToken, "Diese Kamera ist nicht (mehr) mit einem Board gekoppelt.");
+
+        private static DeviceException InvalidCode()
+            => new(DeviceErrorTypeEnum.InvalidPairingCode, "Der Code ist abgelaufen. Scanne den aktuellen QR-Code am Board.");
+
+        private string? BuildPairUrl(string code)
+        {
+            var template = _settings.SensorPairingUrl?.Trim();
+            return string.IsNullOrEmpty(template)
+                ? null
+                : template.Replace("{code}", Uri.EscapeDataString(code), StringComparison.Ordinal);
+        }
+
+        private async Task NotifyDeviceAsync(long deviceId, CancellationToken ct)
+        {
+            try
+            {
+                await _notifier.DeviceChangedAsync(deviceId, ct);
+            }
+            catch
+            {
+                // "best effort"
+            }
+        }
+    }
+}

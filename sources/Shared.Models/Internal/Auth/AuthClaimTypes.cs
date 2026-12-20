@@ -13,5 +13,11 @@
 
         /// <summary>Rolle eines Eingabegeräts.</summary>
         public const string DeviceRole = "Device";
+
+        /// <summary>Kamera an einem Board – weder "sub" noch "device_id", damit sie nicht als Board handeln kann.</summary>
+        public const string SensorId = "sensor_id";
+
+        /// <summary>Rolle einer Kamera.</summary>
+        public const string SensorRole = "Sensor";
     }
 }

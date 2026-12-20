@@ -26,6 +26,10 @@ namespace Service.Api
         protected long? CurrentDeviceId
             => long.TryParse(User.FindFirst(AuthClaimTypes.DeviceId)?.Value, out var id) ? id : null;
 
+        /// <summary>Id der angemeldeten Kamera aus dem "sensor_id"-Claim, sonst null.</summary>
+        protected long? CurrentSensorId
+            => long.TryParse(User.FindFirst(AuthClaimTypes.SensorId)?.Value, out var id) ? id : null;
+
         /// <summary>Handelnder: Benutzer oder Eingabegerät; null ohne Anmeldung.</summary>
         protected GameActor? CurrentActor
             => CurrentUserId is { } userId ? GameActor.User(userId)
