@@ -209,9 +209,10 @@ namespace Logic.Devices
             {
                 var next = _announcements.Next(target.DeviceId);
                 target = await LoadTargetAsync(sensorId, ct);
+                // Ein gelöschtes Spiel (keine Version) gilt als geschlossen, sonst fragte die App pausenlos nach.
                 // Beim Warten nur die Version lesen: Ein einmal geladenes Spiel bliebe in dieser Anfrage auf dem alten Stand.
                 var current = target.ActiveGameId is { } activeId ? await _unitOfWork.Games.GetVersionAsync(activeId, ct) : null;
-                if (target.ActiveGameId != gameId || current != version || timeout.IsCompleted)
+                if ((current == null ? null : target.ActiveGameId) != gameId || current != version || timeout.IsCompleted)
                 {
                     return await ReadGameAsync(target, ct);
                 }

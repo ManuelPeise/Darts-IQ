@@ -327,6 +327,18 @@ namespace Tests.Unit.Devices
         }
 
         [Fact]
+        public async Task Game_Deleted_WaitsInsteadOfAnsweringAtOnce()
+        {
+            GivenTarget(5);
+            _uow.Games.GetVersionAsync(5, Arg.Any<CancellationToken>()).Returns((long?)null);
+
+            var waiting = _sut.WaitForGameAsync(SensorId, null, null);
+            await Task.Delay(50);
+
+            Assert.False(waiting.IsCompleted);
+        }
+
+        [Fact]
         public async Task Status_WithoutSensor_IsNotPaired()
         {
             var status = await _sut.GetStatusAsync(DeviceId);

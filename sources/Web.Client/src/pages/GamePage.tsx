@@ -122,7 +122,8 @@ export function GamePage() {
   const [inputPref, setInputPref] = useState<InputMode | null>(readInputMode)
 
   const apply = (res: ThrowResponseDto) => {
-    queryClient.setQueryData<GameStateDto>(queryKey, res.state)
+    // Live kann schon ein neuerer Stand da sein (z. B. Kamera-Darts direkt nach dem Bot).
+    queryClient.setQueryData<GameStateDto>(queryKey, (old) => (old && old.version > res.state.version ? old : res.state))
     if (res.status === 'Rejected' && res.rejectReason) setNotice(REJECT_TEXT[res.rejectReason])
     else if (res.status === 'Conflict') setNotice('Der Spielstand wurde aktualisiert.')
     else setNotice(null)
@@ -182,6 +183,7 @@ export function GamePage() {
   // Bot am Zug: einzeln werfen lassen (nur das Gerät des Erstellers – Bots gehören zu seinem Spiel).
   // Solange Kamera-Darts stecken, wartet der Bot: Sie sind noch korrigierbar.
   const botVersion = !visitOpen && state?.isBotTurn && state.status === 'InProgress' && (deviceId ? state.createdByDeviceId === deviceId : state.createdByUserId === me) ? state.version : null
+  const [botAttempt, setBotAttempt] = useState(0)
   const botStartsTurn = state?.dartsInCurrentTurn === 0
   useEffect(() => {
     if (botVersion === null) return
@@ -193,14 +195,15 @@ export function GamePage() {
       if (botStartsTurn && automatic) await wait(BOT_TURN_WITH_CAMERA_MS - BOT_DART_MS)
       else if (botStartsTurn && caller.speaks) await Promise.race([caller.idle(), wait(BOT_MAX_WAIT_MS)])
       if (current) await wait(BOT_DART_MS)
-      if (current) action.mutate(() => gameApi.botThrow(gameId, botVersion))
+      // Nach einem Fehler (z. B. WLAN kurz weg) erneut versuchen, sonst bliebe das Spiel beim Bot stehen.
+      if (current) action.mutate(() => gameApi.botThrow(gameId, botVersion), { onError: () => setBotAttempt((n) => n + 1) })
     }
     void run()
     return () => {
       current = false
       timers.forEach((t) => window.clearTimeout(t))
     }
-  }, [botVersion, gameId])
+  }, [botVersion, gameId, botAttempt])
   // Am Board während des Spiels nicht in den Standby gehen.
   useWakeLock(!!deviceId)
 

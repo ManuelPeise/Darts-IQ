@@ -38,7 +38,9 @@ namespace Tests.Unit.Devices
         public DetectionLogicTests()
         {
             var notifier = Substitute.For<IGameNotifier>();
-            _games = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), Substitute.For<IBotPlayer>(), Substitute.For<IBotBrain>(), new SystemBotCatalog(),
+            var bot = Substitute.For<IBotPlayer>();
+            bot.Throw(Arg.Any<Dart>(), Arg.Any<int>()).Returns(Dart.Miss);
+            _games = new GameLogic(_uow.UnitOfWork, new ThrowEngine(), bot, Substitute.For<IBotBrain>(), new SystemBotCatalog(),
                 Substitute.For<IBotLearning>(), new X01StatsCalculator(), notifier, Substitute.For<IPresenceTracker>(), _time);
             _sut = new DetectionLogic(_uow.UnitOfWork, _games, notifier, _time);
 
@@ -470,6 +472,34 @@ namespace Tests.Unit.Devices
 
             Assert.Equal(DetectionOutcomeEnum.Held, await See("T20"));
             Assert.Equal(0, game.Darts.Count);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task BotFinished_CountsDartsThrownMeanwhile(bool pulled)
+        {
+            var game = GivenGame(ParticipantTypeEnum.Bot);
+            game.StartingParticipantIndex = 1;
+            await See("T20");
+            await See("T20");
+            await See("T20");
+            if (pulled)
+            {
+                await Pull();
+            }
+
+            // Der Bot wirft seine Aufnahme zu Ende.
+            for (var i = 0; i < 3; i++)
+            {
+                var response = await _games.BotThrowAsync(GameActor.Device(DeviceId), GameId, new VersionRequest { ExpectedVersion = game.Version });
+                Assert.Equal(ThrowStatusEnum.Accepted, response.Status);
+            }
+
+            await _sut.ResumeAsync(DeviceId);
+
+            Assert.Equal(121, await Rest(Tom));
+            Assert.Equal(pulled, await Visit() == null); // ungezogen bleibt die Aufnahme korrigierbar
         }
 
         [Fact]

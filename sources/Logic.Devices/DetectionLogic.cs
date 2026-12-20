@@ -5,6 +5,7 @@ using Shared.Interfaces.Logic.Game;
 using Shared.Interfaces.Services;
 using Shared.Models.Entities.Device;
 using Shared.Models.External.Device;
+using Shared.Models.Internal;
 using Shared.Models.Internal.Device;
 using Shared.Models.Internal.Game;
 
@@ -102,6 +103,23 @@ namespace Logic.Devices
 
             await PullAllAsync(device.Id, ct);
             await ProcessAsync(device, ct);
+        }
+
+        public async Task ResumeAsync(long deviceId, CancellationToken ct = default)
+        {
+            if ((await _unitOfWork.BoardVisits.GetUnfinishedAsync(deviceId, ct)).Count == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                await ProcessAsync(await LoadDeviceAsync(deviceId, ct), ct);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                // Gleichzeitig kam etwas von der Kamera; deren Anfrage gleicht das Spiel selbst an. Der Wurf des Bots steht.
+            }
         }
 
         // ------------------------------------------------------------------ Board
@@ -250,7 +268,7 @@ namespace Logic.Devices
                     }
 
                     var start = device.ActiveGameId is { } activeId ? await _games.GetTurnStartAsync(actor, activeId, ct) : null;
-                    if (start == null || (start.IsBotTurn && isPulled))
+                    if (start == null)
                     {
                         Discard(visit);
                         return;
@@ -258,7 +276,7 @@ namespace Logic.Devices
 
                     if (start.IsBotTurn)
                     {
-                        return; // zu früh geworfen: zählt, sobald der Bot fertig ist und der nächste Dart oder das Ziehen kommt
+                        return; // zu früh geworfen, auch wenn schon gezogen: zählt, sobald der Bot fertig ist (ResumeAsync)
                     }
 
                     visit.GameId = device.ActiveGameId;

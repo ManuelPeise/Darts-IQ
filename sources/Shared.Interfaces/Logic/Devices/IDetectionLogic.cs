@@ -14,6 +14,9 @@ namespace Shared.Interfaces.Logic.Devices
         /// <summary>Scheibe ist leer.</summary>
         Task EndRoundAsync(long sensorId, Guid roundId, CancellationToken ct = default);
 
+        /// <summary>Darts zählen, die während eines Bot-Zugs geworfen wurden. Nach dem letzten Dart des Bots aufrufen.</summary>
+        Task ResumeAsync(long deviceId, CancellationToken ct = default);
+
         // ---- Board
         /// <summary>Spiel, für das die Kamera zählt. Ein Wechsel verwirft eine noch offene Aufnahme.</summary>
         Task<CurrentVisitDto> SetActiveGameAsync(long deviceId, long? gameId, CancellationToken ct = default);

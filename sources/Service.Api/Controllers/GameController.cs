@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Shared.Enums;
+using Shared.Interfaces.Logic.Devices;
 using Shared.Interfaces.Logic.Game;
 using Shared.Models.External;
 using Shared.Models.External.Game;
@@ -17,10 +18,12 @@ namespace Service.Api.Controllers
     public class GameController : ApiControllerBase
     {
         private readonly IGameLogic _gameLogic;
+        private readonly IDetectionLogic _detections;
 
-        public GameController(IGameLogic gameLogic)
+        public GameController(IGameLogic gameLogic, IDetectionLogic detections)
         {
             _gameLogic = gameLogic;
+            _detections = detections;
         }
 
         /// <summary>Legt ein lokales Spiel an (Benutzer per Benutzername, Gäste, Bots).</summary>
@@ -87,7 +90,16 @@ namespace Service.Api.Controllers
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status409Conflict)]
         [ProducesResponseType<ThrowResponseDto>(StatusCodes.Status422UnprocessableEntity)]
         public Task<IActionResult> BotThrow(long gameId, VersionRequest request, CancellationToken ct)
-            => WithActor(async actor => ToActionResult(await _gameLogic.BotThrowAsync(actor, gameId, request, ct)));
+            => WithActor(async actor =>
+            {
+                var response = await _gameLogic.BotThrowAsync(actor, gameId, request, ct);
+                if (actor.DeviceId is { } deviceId && response is { Status: ThrowStatusEnum.Accepted, State.IsBotTurn: false })
+                {
+                    await _detections.ResumeAsync(deviceId, ct);
+                }
+
+                return ToActionResult(response);
+            });
 
         /// <summary>Online: Spiel aufgeben – der Gegner gewinnt.</summary>
         [HttpPost("{gameId:long}")]
