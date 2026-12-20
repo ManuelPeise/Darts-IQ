@@ -112,6 +112,52 @@ namespace Data.Database.Migrations
                     b.ToTable("bot_history", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.Device.BoardSensorEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("DeviceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("LastSeenAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId")
+                        .IsUnique();
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("board_sensors", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.Device.DevicePairingCodeEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -244,6 +290,49 @@ namespace Data.Database.Migrations
                     b.HasIndex("UserId", "EndedAt");
 
                     b.ToTable("input_device_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Device.SensorPairingCodeEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("DeviceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique();
+
+                    b.HasIndex("DeviceId");
+
+                    b.ToTable("sensor_pairing_codes", (string)null);
                 });
 
             modelBuilder.Entity("Shared.Models.Entities.Game.GameDartEntity", b =>
@@ -974,6 +1063,17 @@ namespace Data.Database.Migrations
                     b.Navigation("Bot");
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.Device.BoardSensorEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.Device.InputDeviceEntity", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Device");
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.Device.DevicePairingCodeEntity", b =>
                 {
                     b.HasOne("Shared.Models.Entities.Device.InputDeviceEntity", "Device")
@@ -1013,6 +1113,17 @@ namespace Data.Database.Migrations
                     b.Navigation("Device");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Device.SensorPairingCodeEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.Device.InputDeviceEntity", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Device");
                 });
 
             modelBuilder.Entity("Shared.Models.Entities.Game.GameDartEntity", b =>
