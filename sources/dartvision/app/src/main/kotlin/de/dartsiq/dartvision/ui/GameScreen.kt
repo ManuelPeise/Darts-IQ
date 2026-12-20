@@ -88,8 +88,10 @@ data class ScoreboardState(
 ) {
     companion object {
         /** Lokale Grundlage: Würfe der aktuellen Runde (seit dem letzten Leerbild), keine eigene X01-Logik. */
-        fun fromRound(state: ThrowUiState): ScoreboardState {
-            val darts = state.round.mapNotNull { it.toDartView() }
+        fun fromRound(state: ThrowUiState): ScoreboardState = fromRound(state.round)
+
+        fun fromRound(round: List<ThrowEntry>): ScoreboardState {
+            val darts = round.mapNotNull { it.toDartView() }
             return ScoreboardState("Freies Spiel", darts, darts.sumOf { it.score })
         }
 
@@ -135,8 +137,8 @@ private val DartBlue = Color(0xFF2A7FFF)
 private val Muted = Color(0xFF9AA4AE)
 
 /**
- * Spielscreen: Punkte des ausgewählten (standardmäßig letzten) Darts groß, Feld und Status, Scheibe mit den Darts
- * der Runde, Rundensumme. Ein Dart lässt sich bestätigen oder korrigieren: Markierung auf der Scheibe verschieben
+ * Spielscreen: oben die Darts der Aufnahme mit Punkten und Summe, darunter Feld und Status des ausgewählten
+ * (standardmäßig letzten) Darts und die Scheibe. Ein Dart lässt sich bestätigen oder korrigieren: Markierung auf der Scheibe verschieben
  * (Feld ergibt sich aus der Lage über BoardField.at mit dem kalibrierten Profil) oder „Kein Dart“.
  */
 @Composable
@@ -188,6 +190,8 @@ fun GameScreen(
             HeaderButton(if (paused) "Fortsetzen" else "Pause", onClick = if (paused) onResume else onPause)
             HeaderButton(setupLabel, onClick = onSetup)
         }
+        Spacer(Modifier.height(12.dp))
+        RoundRow(board, selected?.image) { if (!editing) selectedImage = it }
         if (notice != null && !paused) {
             Spacer(Modifier.height(8.dp))
             Text(
@@ -201,12 +205,13 @@ fun GameScreen(
         }
         Spacer(Modifier.height(8.dp))
 
-        // Punkte im Mittelpunkt (bei Korrektur: Vorschau des neuen Felds)
-        val showScore = editField?.score ?: selected?.score
-        val showLabel = editField?.label ?: selected?.label
-        Text(showScore?.toString() ?: "–", color = Color.White, fontSize = 110.sp, fontWeight = FontWeight.Bold, lineHeight = 110.sp)
+        // Ausgewählter Dart (bei Korrektur: Vorschau des neuen Felds mit Punkten)
+        val title = when {
+            editField != null -> "${editField.label} · ${editField.score}"
+            else -> selected?.label ?: "Warte auf Wurf"
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(showLabel ?: "Warte auf Wurf", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
             if (!editing && selected != null) {
                 Spacer(Modifier.width(12.dp))
                 StatusChip(selected)
@@ -254,9 +259,6 @@ fun GameScreen(
                 modifier = Modifier.aspectRatio(1f),
             )
         }
-
-        Spacer(Modifier.height(8.dp))
-        RoundRow(board, selected?.image) { if (!editing) selectedImage = it }
     }
 }
 
@@ -305,19 +307,43 @@ private fun RoundRow(board: ScoreboardState, selectedImage: String?, onSelect: (
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                DartIcon(
+                    filled = d != null,
+                    color = if (d == null) Color.Gray else if (d.confirmed) Accent else Warning,
+                    modifier = Modifier.padding(vertical = 4.dp).size(width = 44.dp, height = 20.dp),
+                )
                 Text(
                     d?.label ?: "–",
                     color = if (d == null) Color.Gray else if (d.confirmed) Color.White else Warning,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(d?.score?.toString() ?: "", color = Muted, fontSize = 14.sp)
+                Text(d?.score?.toString() ?: "", color = Muted, fontSize = 18.sp)
             }
         }
         Column(Modifier.weight(1.2f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(board.roundTotal.toString(), color = Accent, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             Text(board.remaining?.let { "Rest $it" } ?: "Runde", color = Muted, fontSize = 14.sp)
         }
+    }
+}
+
+/** Umriss eines Darts, Spitze links; x und y als Anteil der Breite bzw. Höhe. */
+private val DART_OUTLINE = floatArrayOf(
+    0.02f, 0.50f, 0.26f, 0.44f, 0.30f, 0.34f, 0.56f, 0.34f, 0.59f, 0.44f, 0.71f, 0.44f, 0.80f, 0.08f, 0.98f, 0.08f, 0.91f, 0.50f,
+    0.98f, 0.92f, 0.80f, 0.92f, 0.71f, 0.56f, 0.59f, 0.56f, 0.56f, 0.66f, 0.30f, 0.66f, 0.26f, 0.56f,
+)
+
+/** Dart der Aufnahme: geworfen gefüllt, noch nicht geworfen nur als Umriss. */
+@Composable
+private fun DartIcon(filled: Boolean, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(DART_OUTLINE[0] * size.width, DART_OUTLINE[1] * size.height)
+            for (i in 2 until DART_OUTLINE.size step 2) lineTo(DART_OUTLINE[i] * size.width, DART_OUTLINE[i + 1] * size.height)
+            close()
+        }
+        if (filled) drawPath(path, color) else drawPath(path, color, style = Stroke(1.2.dp.toPx()))
     }
 }
 

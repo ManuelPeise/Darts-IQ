@@ -5,6 +5,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import de.dartsiq.dartvision.audio.ScoreCaller
 import de.dartsiq.dartvision.calibration.CalibrationController
 import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.camera.CameraController
@@ -16,6 +17,7 @@ import de.dartsiq.dartvision.flow.AppCoordinator
 import de.dartsiq.dartvision.ui.CameraPermissionGate
 import de.dartsiq.dartvision.ui.CameraScreen
 import de.dartsiq.dartvision.ui.DartVisionTheme
+import de.dartsiq.dartvision.ui.ScoreboardState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -28,11 +30,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var calibration: CalibrationController
     private lateinit var throws: ThrowController
     private lateinit var coordinator: AppCoordinator
+    private lateinit var caller: ScoreCaller
     private val config = AppConfig.forBuild(BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME)
 
     /** null, wenn dieser Build nicht misst. */
     private var perf: PerfMonitor? = null
-    private val perfScope: CoroutineScope = MainScope()
+    private val uiScope: CoroutineScope = MainScope()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +55,13 @@ class MainActivity : ComponentActivity() {
         calibration = CalibrationController(applicationContext, controller, config) { timing, result -> perf?.calibration(timing, result) }
         throws = ThrowController(applicationContext, controller, calibration)
         coordinator = AppCoordinator(controller, calibration, autoStart = config.autoStartGame)
+        caller = ScoreCaller(applicationContext)
+        uiScope.launch {
+            throws.finishedRounds.collect { round ->
+                val board = ScoreboardState.fromRound(round)
+                if (board.roundDarts.isNotEmpty()) caller.call(board.roundTotal)
+            }
+        }
         perf?.startMark("modell_geladen")
         perf?.let { startPerfMonitor(it) }
 
@@ -84,15 +94,15 @@ class MainActivity : ComponentActivity() {
             throws.state.value.modelName,
             config.buildName,
         )
-        perfScope.launch {
+        uiScope.launch {
             controller.state.first { it.isReady }
             perf.startMark("kamera_bereit")
         }
-        perfScope.launch {
+        uiScope.launch {
             controller.state.first { it.brightness > 0f }
             perf.startMark("erster_kamera_frame")
         }
-        perfScope.launch {
+        uiScope.launch {
             calibration.status.first { it is CalibrationStatus.Valid }
             perf.startMark("erste_kalibrierung_gueltig")
         }
@@ -105,14 +115,16 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        caller.stop()
         calibration.onEnterBackground()
         perf?.setForeground(false)
         super.onStop()
     }
 
     override fun onDestroy() {
-        perfScope.cancel()
+        uiScope.cancel()
         perf?.stop(window)
+        caller.release()
         coordinator.release()
         throws.release()
         calibration.release()

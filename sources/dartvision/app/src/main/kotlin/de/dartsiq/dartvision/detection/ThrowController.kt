@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -105,6 +107,16 @@ class ThrowController(
     private val _state = MutableStateFlow(ThrowUiState(modelName = model?.name))
     val state: StateFlow<ThrowUiState> = _state.asStateFlow()
 
+    private val _finishedRounds = MutableSharedFlow<List<ThrowEntry>>(extraBufferCapacity = 4)
+
+    /** Würfe einer Aufnahme, sobald die Darts gezogen sind (für den Caller). */
+    val finishedRounds: SharedFlow<List<ThrowEntry>> = _finishedRounds
+
+    private fun finishRound() {
+        val round = _state.value.round
+        if (round.isNotEmpty()) _finishedRounds.tryEmit(round)
+    }
+
     private class Shot(
         val name: String,
         val jpeg: ByteArray,
@@ -166,6 +178,7 @@ class ThrowController(
     fun newRound() {
         scope.launch {
             mutex.withLock {
+                finishRound()
                 _state.update { it.copy(round = emptyList(), info = "Leere Scheibe wird fotografiert – bitte noch nicht werfen") }
                 camera.requestEmptyBoard()
                 android.util.Log.i("DartVision", "Neue Runde von Hand (letztes Foto ${previous?.name})")
@@ -329,6 +342,8 @@ class ThrowController(
         empty = s
         previous = s
         frames.keys.retainAll(setOf(s.name))
+        // Kalibrierfoto (Start, Fortsetzen, nach dem Hintergrund): abgebrochene Runde, nichts ansagen
+        if (shot != null) finishRound()
         _state.update { it.copy(round = emptyList(), hasEmpty = true, info = info) }
         prepareEmpty(s)
         if (shot != null) calibration.refreshFrom(shot)
