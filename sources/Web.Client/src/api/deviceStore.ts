@@ -105,6 +105,13 @@ export const deviceStore = {
     update({ device: state.left, left: null, rejected: false })
   },
 
+  /** Wie resume(), aber direkt auf einer Seite des Board-Modus. Neu laden, weil der Wechsel sonst auf /board umleitet. */
+  resumeAt(path: string) {
+    if (!state.left) return
+    writeLeft(false)
+    window.location.assign(path)
+  },
+
   /** Board-Modus auf diesem Gerät beenden (Token vergessen). */
   clear() {
     accessToken = null

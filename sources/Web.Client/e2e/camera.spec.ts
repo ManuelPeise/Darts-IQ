@@ -163,3 +163,33 @@ test('Handeingabe: nur der Browser sagt an, jede Ansage genau einmal', async ({ 
   await board.waitForTimeout(1_000)
   expect(await spoken(board)).toEqual([])
 })
+
+test('Kamera-Spiel mit dem eigenen Konto aus der Web-App starten', async ({ page, request }) => {
+  const owner = await createActivatedUser(request, 'cweb')
+  await signIn(page, owner)
+  await page.goto('/board/setup')
+  await page.getByLabel('Name des Geräts').fill('Web-Board')
+  await page.getByRole('button', { name: 'Als Eingabegerät einrichten' }).click()
+  await page.getByRole('button', { name: 'Kamera koppeln' }).click()
+  const camera = await FakeCamera.claim(request, await sensorCode(page))
+  await camera.heartbeat()
+  await expect(page.getByText('Testkamera')).toBeVisible()
+
+  // Zurück in die Web-App und mit dem Konto anmelden
+  await page.getByRole('button', { name: 'Zur Web-App' }).click()
+  await page.goto('/login')
+  await page.getByLabel('Benutzername oder E-Mail').fill(owner.username)
+  await page.getByLabel('Passwort').fill(owner.password)
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Benutzermenü' })).toBeVisible()
+  await page.goto('/training')
+  await page.getByRole('radiogroup', { name: 'Darts zählen' }).getByRole('radio', { name: 'Kamera' }).click()
+  const active = page.waitForResponse((r) => r.url().includes('/api/Detection/ActiveGame') && r.ok())
+  await page.getByRole('button', { name: 'X01 starten' }).click()
+
+  // Das Board übernimmt, die Kamera zählt für das eigene Konto
+  await expect(page).toHaveURL(/\/game\/\d+$/)
+  await active
+  expect(await camera.dart(20, 3)).toBe('Counted')
+  await expect(page.getByText('441', { exact: true }).first()).toBeVisible()
+})

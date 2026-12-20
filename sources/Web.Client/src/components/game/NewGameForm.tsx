@@ -5,6 +5,7 @@ import { Bot, Plus, UserRound, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { DEFAULT_BOT_KEY, botApi, botKeys } from '@/api/bots'
 import { gameApi } from '@/api/game'
+import { leftBoardCamera, leftBoardKeys, startGameOnLeftBoard } from '@/api/leftBoard'
 import type { BotDto, CreateGameRequest, CreateParticipantRequest, DeviceSessionDto, GameInputMode, GameKind, GameMode, X01OutMode } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
 import { useDevice } from '@/auth/useDevice'
@@ -76,7 +77,15 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
   )
   const [starter, setStarter] = useState(0)
   // Vorgabe: Kamera, wenn sie gerade verbunden ist; eine eigene Wahl bleibt.
-  const camera = useCameraStatus(board)
+  // In der Web-App zählt die Kamera des Boards, das auf diesem Gerät eingerichtet (aber gerade verlassen) ist.
+  const boardCamera = useCameraStatus(board)
+  const leftCamera = useQuery({
+    queryKey: leftBoardKeys.camera(left?.deviceId ?? 0),
+    queryFn: () => leftBoardCamera(left!),
+    enabled: !board && !!left,
+    refetchInterval: 10_000,
+  })
+  const camera = board ? boardCamera : leftCamera.data
   const [chosenInput, setChosenInput] = useState<GameInputMode | null>(null)
   const inputMode: GameInputMode = !camera?.isPaired ? 'Manual' : chosenInput ?? (camera.isOnline ? 'Automatic' : 'Manual')
 
@@ -123,7 +132,7 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
   }
 
   const create = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const participants: CreateParticipantRequest[] = entries.map((e) => {
         switch (e.type) {
           case 'Me':
@@ -140,9 +149,14 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
       if (mode === 'X01') request.x01 = { startScore, outMode, legsToWin }
       if (mode === 'Cricket') request.cricket = { legsToWin }
       if (mode === 'SegmentTraining') request.segmentTraining = { targetSegment, targetMultiplier: targetSegment === 25 ? Math.min(targetMultiplier, 2) : targetMultiplier, dartCount }
+      // Kamera-Spiel aus der Web-App: Das Board übernimmt, die Seite wird dabei neu geladen.
+      if (!board && inputMode === 'Automatic') {
+        await startGameOnLeftBoard(left!, request)
+        return null
+      }
       return gameApi.create(request)
     },
-    onSuccess: (state) => navigate(`/game/${state.gameId}`),
+    onSuccess: (state) => state && navigate(`/game/${state.gameId}`),
   })
 
   const entryName = (e: Entry, i: number) =>
@@ -230,20 +244,20 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
           <Segmented label="Darts zählen" value={inputMode} onChange={setChosenInput} className="bg-surface-2"
             options={[{ value: 'Automatic', label: 'Kamera' }, { value: 'Manual', label: 'Von Hand' }]} />
           <p className={cn('text-sm', inputMode === 'Automatic' && !camera.isOnline ? 'text-warning' : 'text-muted-foreground')}>
-            {inputMode === 'Manual' ? 'Dieses Board sagt an, die Kamera zählt nicht mit.'
-              : camera.isOnline ? 'Die Kamera-App zählt und sagt an.' : 'Die Kamera ist gerade nicht verbunden.'}
+            {inputMode === 'Manual' ? (board ? 'Dieses Board sagt an, die Kamera zählt nicht mit.' : 'Du gibst die Darts auf diesem Gerät ein.')
+              : camera.isOnline ? `Die Kamera-App zählt und sagt an.${board ? '' : ` Das Spiel läuft am Board „${left?.name}“ auf diesem Bildschirm.`}` : 'Die Kamera ist gerade nicht verbunden.'}
           </p>
         </Field>
       )}
       {/* Ohne Kamera-Auswahl sagen, warum – sonst sieht es aus, als gäbe es die Erkennung nicht. */}
-      {camera && !camera.isPaired && (
+      {board && camera && !camera.isPaired && (
         <p className="text-sm text-muted-foreground">
           Darts werden von Hand gezählt. Für die automatische Erkennung zuerst unter „Kamera“ das Handy koppeln.
         </p>
       )}
-      {!board && (
+      {!board && !camera?.isPaired && !leftCamera.isLoading && (
         <p className="text-sm text-muted-foreground">
-          Automatisch zählen mit der Kamera geht nur am Board.{' '}
+          {left ? 'Mit diesem Board ist gerade keine Kamera gekoppelt.' : 'Automatisch zählen mit der Kamera geht nur am Board.'}{' '}
           <Link to={left ? '/board' : '/board/setup'} className="font-semibold text-primary hover:underline">
             {left ? `Zum Board „${left.name}“` : 'Dieses Gerät als Board einrichten'}
           </Link>
