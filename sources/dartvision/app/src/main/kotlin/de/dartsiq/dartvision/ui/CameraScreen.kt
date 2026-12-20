@@ -39,9 +39,11 @@ import de.dartsiq.dartvision.calibration.CalibrationController
 import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.CameraState
+import de.dartsiq.dartvision.camera.FrameInfo
 import de.dartsiq.dartvision.detection.ThrowController
 import de.dartsiq.dartvision.flow.AppCoordinator
 import de.dartsiq.dartvision.flow.AppState
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 @Composable
@@ -83,7 +85,8 @@ fun CameraScreen(
                 PreviewView(ctx).apply {
                     // Ganzes Sensorbild zeigen, damit sichtbar ist, was gespeichert wird
                     scaleType = PreviewView.ScaleType.FIT_CENTER
-                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    // Eigene Ebene (SurfaceView): Im Spiel verdeckt, muss die Oberfläche nicht jedes Kamerabild mitzeichnen
+                    implementationMode = PreviewView.ImplementationMode.PERFORMANCE
                 }.also { controller.bind(lifecycleOwner, it) }
             },
         )
@@ -134,7 +137,7 @@ fun CameraScreen(
         ) { Text("Spiel") }
 
         Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
-            StatusPanel(state, calibrationStatus, storesSession = controller.storesSession)
+            StatusPanel(state, controller.frame, calibrationStatus, storesSession = controller.storesSession)
             Spacer(Modifier.height(8.dp))
             ThrowPanel(
                 throwState,
@@ -181,7 +184,15 @@ private fun calibrationNotice(status: CalibrationStatus): String? = when (status
 private const val REALIGN_NOTICE = "Kamera wird neu ausgerichtet – bitte kurz nicht werfen"
 
 @Composable
-private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, storesSession: Boolean, modifier: Modifier = Modifier) {
+private fun StatusPanel(
+    state: CameraState,
+    frames: StateFlow<FrameInfo>,
+    calibration: CalibrationStatus,
+    storesSession: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // Erst hier sammeln: Die Werte wechseln je Kamerabild, der übrige Bildschirm soll davon nichts merken
+    val frame by frames.collectAsState()
     Column(
         modifier
             .fillMaxWidth()
@@ -192,8 +203,8 @@ private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, stor
         Row(verticalAlignment = Alignment.CenterVertically) {
             val (color, text) = when {
                 !state.isReady -> Color.Gray to "Kamera startet …"
-                state.isSettled -> Accent to "Bild ruhig"
-                state.isStill -> Warning to "Fast ruhig"
+                frame.isSettled -> Accent to "Bild ruhig"
+                frame.isStill -> Warning to "Fast ruhig"
                 else -> Warning to "Bewegung"
             }
             Box(Modifier.size(10.dp).clip(CircleShape).background(color))
@@ -210,11 +221,11 @@ private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, stor
         Text(
             "Bewegung %.2f · Helligkeit %.0f · %s · ISO %s · Fokus %s".format(
                 Locale.ROOT,
-                state.motionAverage,
-                state.brightness,
-                formatExposure(state.exposureTimeNs),
-                state.iso?.toString() ?: "–",
-                state.focusDistanceDiopter?.let { "%.2f dpt".format(Locale.ROOT, it) } ?: "–",
+                frame.motionAverage,
+                frame.brightness,
+                formatExposure(frame.exposureTimeNs),
+                frame.iso?.toString() ?: "–",
+                frame.focusDistanceDiopter?.let { "%.2f dpt".format(Locale.ROOT, it) } ?: "–",
             ),
             color = Color.LightGray,
             style = MaterialTheme.typography.bodySmall,

@@ -9,14 +9,6 @@ data class CameraState(
     val minZoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
     val isLocked: Boolean = false,
-    val brightness: Float = 0f,
-    val motion: Float = 0f,
-    /** Gleitender Mittelwert der Bewegung über etwa 1 s, für die Anzeige (Einzelwerte schwanken durch Rauschen). */
-    val motionAverage: Float = 0f,
-    val exposureTimeNs: Long? = null,
-    val iso: Int? = null,
-    /** Fokusdistanz in Dioptrien (1 / Meter), 0 = unendlich. */
-    val focusDistanceDiopter: Float? = null,
     val isCapturing: Boolean = false,
     val isSeriesRunning: Boolean = false,
     /** Automatisches Foto nach jeder Bewegung, sobald das Bild wieder ruhig ist. */
@@ -30,6 +22,18 @@ data class CameraState(
     val problem: Problem? = null,
     /** Technischer Fehlertext, nur für den Einrichten-Bildschirm. */
     val error: String? = null,
+)
+
+/** Messwerte des letzten Vorschau-Frames. Getrennt vom [CameraState], weil sie sich rund 30-mal je Sekunde ändern. */
+data class FrameInfo(
+    val brightness: Float = 0f,
+    val motion: Float = 0f,
+    /** Gleitender Mittelwert der Bewegung über etwa 1 s, für die Anzeige (Einzelwerte schwanken durch Rauschen). */
+    val motionAverage: Float = 0f,
+    val exposureTimeNs: Long? = null,
+    val iso: Int? = null,
+    /** Fokusdistanz in Dioptrien (1 / Meter), 0 = unendlich. */
+    val focusDistanceDiopter: Float? = null,
 ) {
     /** Wirklich ruhig (wie vor der Kalibrierung verlangt). */
     val isSettled: Boolean get() = isStill && motionAverage <= de.dartsiq.dartvision.vision.monitor.SettleDetector.MAX_MEAN_MOTION

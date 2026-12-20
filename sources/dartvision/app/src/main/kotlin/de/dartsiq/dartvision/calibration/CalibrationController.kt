@@ -316,6 +316,7 @@ class CalibrationController(
 
         while (scope.isActive) {
             delay(TICK_MS)
+            camera.awaitForeground()
             if (paused || camera.state.value.problem?.blocksCamera == true) continue
             val resumeAt = resumeAtFrames
             if (resumeAt != null) {
@@ -332,8 +333,9 @@ class CalibrationController(
                 continue
             }
             val cam = camera.state.value
+            val frame = camera.frame.value
             if (!cam.isReady || _state.value is CalibrationUiState.Running || cam.isSeriesRunning) continue
-            stillMs = if (cam.isStill) stillMs + TICK_MS else 0L
+            stillMs = if (frame.isStill) stillMs + TICK_MS else 0L
 
             when (phase) {
                 Phase.NEED_CALIBRATION -> {
@@ -342,7 +344,7 @@ class CalibrationController(
                         camera.setLocked(false)
                     }
                     val preview = camera.latestThumbnail()
-                    if (!withContext(Dispatchers.Default) { settle.update(cam.motion, preview, TICK_MS) }) {
+                    if (!withContext(Dispatchers.Default) { settle.update(frame.motion, preview, TICK_MS) }) {
                         _status.value = CalibrationStatus.Waiting(waitMessage, forPlayer = waitMessage == renewMessage)
                         continue
                     }
@@ -420,7 +422,7 @@ class CalibrationController(
                         continue
                     }
                     sinceCheckMs += TICK_MS
-                    if (sinceCheckMs < config.timing.shiftCheckMs || !cam.isStill) continue
+                    if (sinceCheckMs < config.timing.shiftCheckMs || !frame.isStill) continue
                     sinceCheckMs = 0
 
                     val reference = stored.reference

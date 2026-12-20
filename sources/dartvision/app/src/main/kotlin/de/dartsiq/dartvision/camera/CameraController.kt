@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -80,6 +81,24 @@ class CameraController(
         CameraState(zoomRatio = settings.zoomRatio, sessionName = store.sessionName),
     )
     val state: StateFlow<CameraState> = _state.asStateFlow()
+
+    private val _frame = MutableStateFlow(FrameInfo())
+
+    /** Messwerte je Vorschau-Frame; nur dort sammeln, wo sie laufend gebraucht werden. */
+    val frame: StateFlow<FrameInfo> = _frame.asStateFlow()
+
+    private val foreground = MutableStateFlow(true)
+
+    /** App sichtbar oder nicht. Im Hintergrund ruhen Lagesensor, Auto-Foto, Überwachung und Kalibrierablauf. */
+    fun setForeground(on: Boolean) {
+        foreground.value = on
+        if (on) gravitySensor.start() else gravitySensor.stop()
+    }
+
+    /** Kehrt sofort zurück, solange die App sichtbar ist, sonst nach der Rückkehr. */
+    suspend fun awaitForeground() {
+        foreground.first { it }
+    }
 
     private val _shots = MutableSharedFlow<CapturedShot>(extraBufferCapacity = 8)
 
@@ -242,7 +261,6 @@ class CameraController(
 
     fun bind(owner: LifecycleOwner, previewView: PreviewView) {
         connectAgain = { connect(owner, previewView) }
-        gravitySensor.start()
         reconnect()
         startWatch { owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
     }
@@ -354,7 +372,7 @@ class CameraController(
                 )
             }
             val capture = lastResult
-            _state.update {
+            _frame.update {
                 it.copy(
                     brightness = result.brightness,
                     motion = result.motion,
@@ -478,8 +496,12 @@ class CameraController(
             var previous: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
             var stableMs = 0L
             var handPreviews = 0
+            // Letztes Paar aus Vergleichsbild und Vorschau ohne Veränderung: nicht noch einmal rechnen
+            var unchangedReference: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
+            var unchangedPreview: de.dartsiq.dartvision.vision.monitor.LumaThumbnail? = null
             while (true) {
                 delay(AUTO_TICK_MS)
+                awaitForeground()
                 val s = _state.value
                 val current = thumbnail ?: continue
                 if (!s.isReady || s.isSeriesRunning || s.isCapturing) continue
@@ -508,7 +530,7 @@ class CameraController(
                     val moving = prev == null || withContext(Dispatchers.Default) {
                         de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(prev, current)
                     } > AUTO_STABLE_MAX_CHANGED
-                    stableMs = if (moving || !s.isStill) 0L else stableMs + AUTO_TICK_MS
+                    stableMs = if (moving || !_frame.value.isStill) 0L else stableMs + AUTO_TICK_MS
                     // Hand an der Scheibe: viel größere Veränderung als durch einen Dart, in zwei Vorschauen nacheinander
                     val before = lastCaptured
                     val hand = moving && prev != null && before != null && !s.isPulling && withContext(Dispatchers.Default) {
@@ -528,6 +550,7 @@ class CameraController(
                 }
 
                 val reference = lastCaptured ?: continue
+                if (reference === unchangedReference && current === unchangedPreview) continue
                 val changedSinceLast = withContext(Dispatchers.Default) {
                     de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck.changedPixels(reference, current)
                 }
@@ -535,6 +558,8 @@ class CameraController(
                 if (changedSinceLast <= de.dartsiq.dartvision.vision.monitor.PhotoCheck.UNCHANGED_MAX) {
                     // Hand an der schon leeren Scheibe: nichts zu ziehen, es geht normal weiter
                     if (reference === emptyReference) setPulling(false)
+                    unchangedReference = reference
+                    unchangedPreview = current
                     continue
                 }
 
@@ -620,7 +645,9 @@ class CameraController(
         watchJob = scope.launch {
             while (true) {
                 delay(WATCH_TICK_MS)
-                val reconnect = watch.update(System.nanoTime() / 1_000_000, frameCounter, _state.value.brightness, isForeground())
+                val visible = isForeground()
+                val reconnect = watch.update(System.nanoTime() / 1_000_000, frameCounter, _frame.value.brightness, visible)
+                if (!visible) awaitForeground()
                 updateCameraProblem(
                     when (watch.failure) {
                         CameraWatch.Failure.NO_FRAMES -> if (usedByOtherApp) Problem.CAMERA_IN_USE else Problem.CAMERA_LOST
@@ -804,8 +831,8 @@ class CameraController(
             put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
             put("zoomRatio", s.zoomRatio.toDouble())
             put("locked", s.isLocked)
-            put("brightness", s.brightness.toDouble())
-            put("motion", s.motion.toDouble())
+            put("brightness", _frame.value.brightness.toDouble())
+            put("motion", _frame.value.motion.toDouble())
             // Werte aus dem Vorschau-Stream unmittelbar vor bzw. nach der Aufnahme (nicht aus dem Foto selbst)
             put("streamBefore", before.toJson())
             put("streamAfter", after.toJson())

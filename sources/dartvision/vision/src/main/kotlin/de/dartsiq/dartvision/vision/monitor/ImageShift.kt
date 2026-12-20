@@ -12,6 +12,9 @@ class LumaThumbnail(val width: Int, val height: Int, val data: ByteArray) {
         require(data.size == width * height) { "Größe passt nicht" }
     }
 
+    /** Relativer Kontrast für [EmptyBoardCheck]; einmal berechnet, weil jede Vorschau mehrfach verglichen wird. */
+    internal val contrast: IntArray by lazy(LazyThreadSafetyMode.PUBLICATION) { EmptyBoardCheck.relativeContrast(this) }
+
     companion object {
         const val WIDTH = 320
         const val HEIGHT = 240
@@ -69,11 +72,13 @@ object EmptyBoardCheck {
         val w = reference.width
         val h = reference.height
         // Relativer Kontrast statt Helligkeit: Tageslicht bei gesperrter Belichtung ändert das ganze Bild, nicht den Kontrast
-        val ref = relativeContrast(reference)
-        val cur = relativeContrast(current)
+        val ref = reference.contrast
+        val cur = current.contrast
         var n = 0
         for (y in 1 until h - 1) for (x in 1 until w - 1) {
             val c = cur[y * w + x]
+            // Fast immer passt schon der Pixel an derselben Stelle, dann entfällt die Nachbarschaft
+            if (abs(c - ref[y * w + x]) <= threshold) continue
             var minDiff = Int.MAX_VALUE
             for (dy in -1..1) for (dx in -1..1) {
                 val r = ref[(y + dy) * w + x + dx]
@@ -94,20 +99,35 @@ object EmptyBoardCheck {
         val h = t.height
         val r = WINDOW / 2
         fun reflect(i: Int, n: Int): Int = if (i < 0) -i else if (i >= n) 2 * n - 2 - i else i
-        // Box-Mittel, getrennt nach Zeilen und Spalten (Rand gespiegelt wie OpenCV)
-        val rows = DoubleArray(w * h)
-        for (y in 0 until h) for (x in 0 until w) {
+        // Box-Summe, getrennt nach Zeilen und Spalten (Rand gespiegelt wie OpenCV), als gleitende Summe
+        val rows = IntArray(w * h)
+        for (y in 0 until h) {
+            val row = y * w
+            fun v(x: Int) = t.data[row + reflect(x, w)].toInt() and 0xFF
             var s = 0
-            for (k in -r..r) s += t.data[y * w + reflect(x + k, w)].toInt() and 0xFF
-            rows[y * w + x] = s.toDouble()
+            for (k in -r..r) s += v(k)
+            for (x in 0 until w) {
+                rows[row + x] = s
+                if (x < w - 1) s += v(x + r + 1) - v(x - r)
+            }
         }
         val out = IntArray(w * h)
         val area = (WINDOW * WINDOW).toDouble()
-        for (y in 0 until h) for (x in 0 until w) {
-            var s = 0.0
-            for (k in -r..r) s += rows[reflect(y + k, h) * w + x]
-            val v = t.data[y * w + x].toInt() and 0xFF
-            out[y * w + x] = Math.round(128.0 * v / (s / area + 8.0)).toInt()
+        val sums = IntArray(w)
+        for (k in -r..r) {
+            val row = reflect(k, h) * w
+            for (x in 0 until w) sums[x] += rows[row + x]
+        }
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val v = t.data[y * w + x].toInt() and 0xFF
+                out[y * w + x] = Math.round(128.0 * v / (sums[x] / area + 8.0)).toInt()
+            }
+            if (y < h - 1) {
+                val add = reflect(y + r + 1, h) * w
+                val sub = reflect(y - r, h) * w
+                for (x in 0 until w) sums[x] += rows[add + x] - rows[sub + x]
+            }
         }
         return out
     }

@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
             perf.startMark("kamera_bereit")
         }
         uiScope.launch {
-            controller.state.first { it.brightness > 0f }
+            controller.frame.first { it.brightness > 0f }
             perf.startMark("erster_kamera_frame")
         }
         uiScope.launch {
@@ -144,12 +144,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         perf?.setForeground(true)
+        controller.setForeground(true)
         calibration.onReturn()
     }
 
     override fun onStop() {
         caller.stop()
         calibration.onEnterBackground()
+        controller.setForeground(false)
         perf?.setForeground(false)
         super.onStop()
     }
