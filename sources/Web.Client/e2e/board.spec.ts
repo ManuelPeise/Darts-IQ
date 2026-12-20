@@ -53,6 +53,9 @@ test('Board einrichten, Spieler per Code verbinden, am Board spielen, abmelden u
   // Das Board sieht ihn live (DeviceChanged) in der Liste.
   await expect(board.getByRole('button', { name: `${player.username} abmelden` })).toBeVisible({ timeout: 15_000 })
 
+  // Ohne gekoppelte Kamera sagt das Formular, wie es zur automatischen Erkennung geht.
+  await expect(board.getByText('Für die automatische Erkennung', { exact: false })).toBeVisible()
+
   // Wer sich verbindet, steht sofort in der Aufstellung. Nur gegen sich selbst kann ein Bot nicht spielen.
   const start = board.getByRole('button', { name: 'X01 starten' })
   const removePlayer = board.getByRole('button', { name: `${player.username} entfernen` })

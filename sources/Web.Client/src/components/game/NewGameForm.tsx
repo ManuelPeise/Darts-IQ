@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Bot, Plus, UserRound, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
@@ -7,6 +7,7 @@ import { DEFAULT_BOT_KEY, botApi, botKeys } from '@/api/bots'
 import { gameApi } from '@/api/game'
 import type { BotDto, CreateGameRequest, CreateParticipantRequest, DeviceSessionDto, GameInputMode, GameKind, GameMode, X01OutMode } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { useDevice } from '@/auth/useDevice'
 import { useCameraStatus } from '@/components/camera/useCamera'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -55,6 +56,7 @@ const memberEntry = (p: DeviceSessionDto): Omit<Extract<Entry, { type: 'Member' 
 export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlayers?: DeviceSessionDto[] }) {
   const board = boardPlayers !== undefined
   const { user } = useAuth()
+  const { left } = useDevice()
   const navigate = useNavigate()
   const modes = AREAS[area].modes
 
@@ -232,6 +234,20 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
               : camera.isOnline ? 'Die Kamera-App zählt und sagt an.' : 'Die Kamera ist gerade nicht verbunden.'}
           </p>
         </Field>
+      )}
+      {/* Ohne Kamera-Auswahl sagen, warum – sonst sieht es aus, als gäbe es die Erkennung nicht. */}
+      {camera && !camera.isPaired && (
+        <p className="text-sm text-muted-foreground">
+          Darts werden von Hand gezählt. Für die automatische Erkennung zuerst unter „Kamera“ das Handy koppeln.
+        </p>
+      )}
+      {!board && (
+        <p className="text-sm text-muted-foreground">
+          Automatisch zählen mit der Kamera geht nur am Board.{' '}
+          <Link to={left ? '/board' : '/board/setup'} className="font-semibold text-primary hover:underline">
+            {left ? `Zum Board „${left.name}“` : 'Dieses Gerät als Board einrichten'}
+          </Link>
+        </p>
       )}
       <Field label={area === 'Training' ? `Teilnehmer (${entries.length}/${MAX_PARTICIPANTS}) – allein oder mit Gästen` : `Spieler (${entries.length}/${MAX_PARTICIPANTS}) – in Wurfreihenfolge`}>
         <ul className="flex flex-col gap-2">
