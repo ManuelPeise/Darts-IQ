@@ -158,7 +158,12 @@ namespace Logic.Devices
             var dart = ToDart(request.Segment, request.Multiplier);
             var detection = await LoadCorrectableAsync(deviceId, detectionId, ct);
 
-            if (new Dart(detection.Segment, detection.Multiplier) != dart)
+            if (request is { PositionXMm: not null, PositionYMm: not null })
+            {
+                detection.PositionXMm = request.PositionXMm;
+                detection.PositionYMm = request.PositionYMm;
+            }
+            else if (new Dart(detection.Segment, detection.Multiplier) != dart)
             {
                 // Die Lage gehörte zum falsch erkannten Feld.
                 detection.PositionXMm = null;
@@ -204,6 +209,8 @@ namespace Logic.Devices
                 Order = order,
                 Segment = dart.Segment,
                 Multiplier = dart.Multiplier,
+                PositionXMm = request.PositionXMm,
+                PositionYMm = request.PositionYMm,
                 CorrectedAt = Now
             });
             return await SaveAndProcessAsync(device, visit, ct);
@@ -402,7 +409,9 @@ namespace Logic.Devices
                 Label = new Dart(d.Segment, d.Multiplier).ToString(),
                 IsEstimated = d.IsEstimated && d.CorrectedAt == null,
                 IsManual = d.DetectedSegment == null,
-                Outcome = d.Outcome
+                Outcome = d.Outcome,
+                PositionXMm = d.PositionXMm,
+                PositionYMm = d.PositionYMm
             }).ToList()
         };
 

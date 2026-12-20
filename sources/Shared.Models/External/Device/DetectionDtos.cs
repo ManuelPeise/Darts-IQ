@@ -26,7 +26,7 @@ namespace Shared.Models.External.Device
         /// <summary>Kamera ist sich nicht sicher („Geschätzt“).</summary>
         public bool IsEstimated { get; set; }
 
-        /// <summary>Lage auf der Scheibe in mm, Ursprung Bullseye. Nur senden, wenn verlässlich.</summary>
+        /// <summary>Lage auf der Scheibe in mm (Normmaße), Ursprung Bullseye, y nach oben. Auch bei „Geschätzt“.</summary>
         [Range(-300, 300)]
         public double? PositionXMm { get; set; }
 
@@ -64,6 +64,13 @@ namespace Shared.Models.External.Device
 
         [Required, Range(1, 3)]
         public int? Multiplier { get; set; }
+
+        /// <summary>Auf der Scheibe verschoben oder gesetzt: Lage in mm. Ohne Angabe verfällt die Lage, wenn sich das Feld ändert.</summary>
+        [Range(-300, 300)]
+        public double? PositionXMm { get; set; }
+
+        [Range(-300, 300)]
+        public double? PositionYMm { get; set; }
     }
 
     public class AddVisitDartRequest : VisitDartRequest
@@ -116,5 +123,9 @@ namespace Shared.Models.External.Device
         public bool IsManual { get; set; }
 
         public DetectionOutcomeEnum Outcome { get; set; }
+
+        /// <summary>Lage in mm (Normmaße), Ursprung Bullseye, y nach oben; leer, wenn nicht bekannt.</summary>
+        public double? PositionXMm { get; set; }
+        public double? PositionYMm { get; set; }
     }
 }

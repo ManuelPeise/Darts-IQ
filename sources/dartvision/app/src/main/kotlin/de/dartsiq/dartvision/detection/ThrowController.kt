@@ -11,6 +11,8 @@ import de.dartsiq.dartvision.camera.CapturedShot
 import de.dartsiq.dartvision.diagnostics.AppLog
 import de.dartsiq.dartvision.diagnostics.Problem
 import de.dartsiq.dartvision.geometry.BoardField
+import de.dartsiq.dartvision.geometry.BoardProfile
+import de.dartsiq.dartvision.geometry.BoardRing
 import de.dartsiq.dartvision.vision.detection.CameraPose
 import de.dartsiq.dartvision.vision.detection.DartDetection
 import de.dartsiq.dartvision.vision.detection.HitStatus
@@ -69,18 +71,11 @@ data class ThrowEntry(
     companion object {
         /** Darts gezogen: kein Wurf, kein Score, Spielstand bleibt. */
         const val EVENT_REMOVAL = "NO_THROW_REMOVAL"
-
-        /** Hinweise aus ThrowClassifier, ThrowEvaluator und [ThrowController], bei denen die Spitze nur vermutet ist. */
-        private val UNRELIABLE_NOTES = listOf("Spitze ", "Verfahren uneinig", "nur ein Verfahren", "ohne Modell")
     }
 
     /** Feld, das zählt: Korrektur des Spielers, sonst erkanntes Feld. */
     val finalLabel: String? get() = confirmed ?: result?.field?.label
 
-    /** Lage taugt für Heatmap und Streuung: Spitze sichtbar, Modell und Geometrie einig. */
-    val hasReliablePosition: Boolean
-        get() = detection != null && detection.modelProblems.isEmpty() &&
-            result != null && result.notes.none { note -> UNRELIABLE_NOTES.any { note.startsWith(it) } }
     val needsChoice: Boolean get() = confirmed == null && result?.status == HitStatus.ESTIMATED
 }
 
@@ -157,7 +152,7 @@ class ThrowController(
                 roundId = roundId,
                 field = result.field,
                 estimated = result.status == HitStatus.ESTIMATED,
-                boardMm = result.boardMm.takeIf { entry.hasReliablePosition },
+                boardMm = (currentCalibration()?.profile ?: BoardProfile.NOMINAL).toNominal(result.boardMm),
                 photoAtNs = photoAtNs,
             ),
         )
@@ -269,8 +264,12 @@ class ThrowController(
         scope.launch {
             mutex.withLock {
                 val i = all.indexOfFirst { it.throwId == correction.throwId }
-                if (i < 0 || all[i].confirmed == label) return@withLock
-                all[i] = all[i].copy(confirmed = label, correctedMm = null)
+                if (i < 0) return@withLock
+                // Nur eine verschobene Lage ist neu; die gemeldete kommt unverändert zurück
+                val mm = correction.boardMm?.let { (currentCalibration()?.profile ?: BoardProfile.NOMINAL).fromNominal(it) }
+                    ?.takeIf { moved -> all[i].result?.let { it.boardMm.distanceTo(moved) > MOVED_MM } ?: true }
+                if (all[i].confirmed == label && all[i].correctedMm == mm) return@withLock
+                all[i] = all[i].copy(confirmed = label, correctedMm = mm)
                 AppLog.i("${all[i].image}: am Board geprüft, $label")
                 publish()
                 writeLog()
@@ -382,9 +381,14 @@ class ThrowController(
                 "hand"
             }
             content == PhotoContent.UNCHANGED -> "unveraendert"
+            evaluate(s) -> "wurf"
             else -> {
-                evaluate(s)
-                "wurf"
+                // Das Bild ist nur gewandert. War die Scheibe leer, gilt ab jetzt dieses Foto als Leerbild
+                if (_state.value.round.isEmpty()) {
+                    camera.setEmptyReference(shot.preview ?: camera.latestThumbnail(), confirmed = true)
+                    startRound(s, "Scheibe unverändert – bereit", shot)
+                }
+                "versatz"
             }
         }
         if (!camera.storesSession) return
@@ -417,22 +421,24 @@ class ThrowController(
         if (shot != null) calibration.refreshFrom(shot)
     }
 
-    private suspend fun evaluate(current: Shot) {
+    /** false: kein Wurf, nur das Bild ist gewandert ([BoardChange]). */
+    private suspend fun evaluate(current: Shot): Boolean {
         val before = previous
         previous = current
         val dartSet = _state.value.dartSet
         if (before == null) {
             add(ThrowEntry(current.name, "", null, dartSet, null, null, message = "Kein Leerbild – ist die Scheibe leer? Dann „Scheibe ist leer“ tippen"))
-            return
+            return true
         }
         // Auch bei „Möglicher Versatz“ auswerten (Kalibrierung gilt bis zur Prüfung weiter)
         val stored = currentCalibration()
         if (stored == null) {
             add(ThrowEntry(current.name, before.name, empty?.name, dartSet, null, null, message = "Keine gültige Kalibrierung"))
-            return
+            return true
         }
         _state.update { it.copy(busy = true) }
         val start = System.currentTimeMillis()
+        var onlyShifted = false
         val entry = try {
             withContext(Dispatchers.Default) {
                 val ev = evaluatorFor(stored, current.jpeg)
@@ -451,6 +457,13 @@ class ThrowController(
                 val removal = outcome as? de.dartsiq.dartvision.vision.detection.ThrowOutcome.Removal
                 if (removal != null) {
                     AppLog.i("${current.name}: Entnahme erkannt (Verhältnis %.2f) – kein Wurf".format(java.util.Locale.ROOT, removal.ratio))
+                }
+                // Nur unsichere Ergebnisse und „Miss“ nachprüfen: Alle bisherigen Phantom-Würfe waren darunter
+                val hit = result?.result
+                if (hit != null && (hit.status == HitStatus.ESTIMATED || hit.field.ring == BoardRing.MISS)) {
+                    val pixels = de.dartsiq.dartvision.vision.detection.BoardChange.largest(fBefore, fCurrent)
+                    onlyShifted = pixels < de.dartsiq.dartvision.vision.detection.BoardChange.MIN_DART_PIXELS
+                    if (onlyShifted) AppLog.i("${current.name}: ${hit.field.label} verworfen, nichts Neues auf der Scheibe ($pixels px)")
                 }
                 current.timing?.apply {
                     mark(ThrowTiming.T_EVALUATED)
@@ -493,6 +506,7 @@ class ThrowController(
             )
         }
         _state.update { it.copy(busy = false) }
+        if (onlyShifted) return false
         add(entry)
         report(entry, current.atNs)
         current.timing?.let {
@@ -502,6 +516,7 @@ class ThrowController(
                 writeTiming()
             }
         }
+        return true
     }
 
     /** Ohne Modell ist die Spitze deutlich ungenauer (Median 3,3 statt 0,4 mm): nie als bestätigt ausgeben. */
@@ -614,6 +629,9 @@ class ThrowController(
 }
 
 private const val PREPARE_TIMEOUT_MS = 10_000L
+
+/** Ab hier hat der Spieler den Punkt am Board verschoben (sonst nur Rundung). */
+private const val MOVED_MM = 0.5
 
 /** Protokoll der Würfe einer Sitzung (CSV mit Semikolon, UTF-8). */
 object ThrowLog {

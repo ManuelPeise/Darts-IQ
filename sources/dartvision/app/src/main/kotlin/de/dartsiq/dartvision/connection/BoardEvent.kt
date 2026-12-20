@@ -15,7 +15,7 @@ sealed interface BoardEvent {
         override val roundId: UUID,
         val field: BoardField,
         val estimated: Boolean,
-        /** Lage in Scheiben-mm; null, wenn nicht verlässlich. */
+        /** Lage in mm, umgerechnet auf Normmaße (BoardProfile.toNominal); bei „geschätzt“ die beste Vermutung. */
         val boardMm: Point2?,
         /** Zeitpunkt des Fotos, System.nanoTime(). */
         val photoAtNs: Long,
@@ -25,5 +25,5 @@ sealed interface BoardEvent {
     data class RoundEnd(override val roundId: UUID) : BoardEvent
 }
 
-/** Korrektur am Board zu einem Dart dieser App. [field] null = „kein Dart“. */
-data class BoardCorrection(val throwId: UUID, val field: BoardField?)
+/** Korrektur am Board zu einem Dart dieser App. [field] null = „kein Dart“, [boardMm] = Lage in Normmaßen, falls bekannt. */
+data class BoardCorrection(val throwId: UUID, val field: BoardField?, val boardMm: Point2? = null)

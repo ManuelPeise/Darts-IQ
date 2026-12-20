@@ -29,6 +29,7 @@ namespace Tests.Unit.Statistics
             _sut = new StatisticsLogic(_uow.UnitOfWork, new GameStateProvider(new ThrowEngine()), _access);
             _access.CanSeeFieldAsync(Arg.Any<long>(), Arg.Any<long?>(), ProfileFieldEnum.Statistics, Arg.Any<CancellationToken>()).Returns(true);
             _uow.Statistics.GetGamesAsync(UserId, Arg.Any<StatisticsFilter>(), Arg.Any<CancellationToken>()).Returns(_ => _games.ToList());
+            _uow.Statistics.GetDartPositionsAsync(UserId, Arg.Any<CancellationToken>()).Returns([]);
         }
 
         /// <summary>Speichert das mit dem GameDriver gespielte Spiel als Entity. Alice (Id 1) = Benutzer, übrige = Gäste.</summary>
@@ -209,6 +210,21 @@ namespace Tests.Unit.Statistics
             var t20 = heatmap.Cells[0];
             Assert.Equal(("T20", 4, 50m), (t20.Label, t20.Count, t20.Percent));
             Assert.DoesNotContain(heatmap.Cells, c => c.Label == "S5");
+        }
+
+        [Fact]
+        public async Task Heatmap_ReturnsPositionsOfCountedDartsOnly()
+        {
+            var entity = Store(PlayX01CheckoutGame());
+            var t20 = entity.Darts.First(d => d is { Segment: 20, Multiplier: 3 });
+            _uow.Statistics.GetDartPositionsAsync(UserId, Arg.Any<CancellationToken>())
+                .Returns([new DartPosition(t20.ThrowId, 1.26, 103.04), new DartPosition(Guid.NewGuid(), 5, 5)]);
+
+            var heatmap = await _sut.GetHeatmapAsync(UserId, UserId, new StatisticsQuery());
+
+            var point = Assert.Single(heatmap.Points); // der andere gehört zu keinem gezählten Dart
+            Assert.Equal((1.3, 103.0), (point.X, point.Y));
+            Assert.Equal((4, 3), (heatmap.Cells[0].Count, heatmap.Cells[0].WithoutPosition));
         }
 
         // ---------------- Training & Cricket

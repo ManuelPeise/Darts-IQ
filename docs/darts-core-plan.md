@@ -98,7 +98,7 @@ PlayerLegStats  je registriertem Spieler und Leg: Darts, Punkte, First-9, Checko
                 180 / 140+ / 100+, höchstes Finish – beim Leg-Ende geschrieben (schnelle Auswertungen)
 ```
 
-Später optional: Trefferkoordinaten pro Dart für eine echte Streuungs-Heatmap.
+Trefferkoordinaten: Darts der Kamera haben ihre Lage in `dart_detections` (mm in Normmaßen, Bullseye = 0/0, y nach oben), verknüpft über `BookedThrowId`. Die Heatmap zeigt sie als Dichte; Darts ohne Lage verteilt sie über ihr Feld.
 
 ## Throw-Engine (Erfassung der Würfe)
 
@@ -212,7 +212,7 @@ Ein Modus pro Klasse: `X01Mode`, `CricketMode`, `AroundTheClockMode`, `Bobs27Mod
 | `X01` – Übersicht (Averages, Checkout-Quote, Highscores, Legs/Matches) | `player_leg_stats` |
 | `X01Trend` – Verlauf je Tag/Woche/Monat | `player_leg_stats` |
 | `Doubles` – Quote je Double (nur Double-Out) | Darts → Spielstand |
-| `Heatmap` – Treffer je Feld | Darts |
+| `Heatmap` – Treffer je Feld und genaue Lagen | Darts, `dart_detections` |
 | `Training` – Bob's 27, Around the Clock, Segment-Training, Cricket (MPR) | Darts → Spielstand |
 
 Filter: `from`, `to` (Spielbeginn, UTC), `excludeBotGames`; Heatmap zusätzlich `mode`.

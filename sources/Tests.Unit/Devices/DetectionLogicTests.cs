@@ -503,6 +503,22 @@ namespace Tests.Unit.Devices
         }
 
         [Fact]
+        public async Task MovedDart_KeepsNewPosition_FieldChangeWithoutPositionDropsIt()
+        {
+            await See("S1", estimated: true);
+            var id = (await Visit())!.Darts[0].DetectionId;
+            Assert.Equal(1d, (await Visit())!.Darts[0].PositionXMm);
+
+            await _sut.CorrectAsync(DeviceId, id, new VisitDartRequest { Segment = 20, Multiplier = 3, PositionXMm = 2, PositionYMm = 103 });
+            var moved = (await Visit())!.Darts[0];
+            await _sut.CorrectAsync(DeviceId, id, Field("S5"));
+            var chosen = (await Visit())!.Darts[0];
+
+            Assert.Equal(("T20", false, 2d, 103d), (moved.Label, moved.IsEstimated, moved.PositionXMm!.Value, moved.PositionYMm!.Value));
+            Assert.Null(chosen.PositionXMm);
+        }
+
+        [Fact]
         public async Task SwitchingGame_DiscardsOpenVisit()
         {
             await See("S1");

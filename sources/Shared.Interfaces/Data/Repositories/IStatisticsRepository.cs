@@ -11,5 +11,8 @@ namespace Shared.Interfaces.Data.Repositories
 
         /// <summary>Spiele, an denen der Benutzer als registrierter Spieler teilgenommen hat – mit Teilnehmern und Darts.</summary>
         Task<IReadOnlyList<GameEntity>> GetGamesAsync(long userId, StatisticsFilter filter, CancellationToken ct = default);
+
+        /// <summary>Bekannte Lagen aller mit der Kamera gezählten Darts des Benutzers.</summary>
+        Task<IReadOnlyList<DartPosition>> GetDartPositionsAsync(long userId, CancellationToken ct = default);
     }
 }

@@ -181,18 +181,27 @@ namespace Logic.Statistics
                     var participantIds = UserParticipantIds(g, userId);
                     return g.Darts.Where(d => d.RevokedAtVersion == null && participantIds.Contains(d.ParticipantId));
                 })
-                .Select(d => new Dart(d.Segment, d.Multiplier))
+                .Select(d => (d.ThrowId, Dart: new Dart(d.Segment, d.Multiplier)))
                 .ToList();
 
             var total = darts.Count;
+            var positions = new Dictionary<Guid, DartPosition>();
+            foreach (var position in await _unitOfWork.Statistics.GetDartPositionsAsync(userId, ct))
+            {
+                positions[position.ThrowId] = position;
+            }
 
             return new HeatmapDto
             {
                 TotalDarts = total,
-                Misses = darts.Count(d => d.IsMiss),
+                Misses = darts.Count(d => d.Dart.IsMiss),
+                Points = darts
+                    .Where(d => positions.ContainsKey(d.ThrowId))
+                    .Select(d => new HeatmapPointDto { X = Math.Round(positions[d.ThrowId].XMm, 1), Y = Math.Round(positions[d.ThrowId].YMm, 1) })
+                    .ToList(),
                 Cells = darts
-                    .Where(d => !d.IsMiss)
-                    .GroupBy(d => d)
+                    .Where(d => !d.Dart.IsMiss)
+                    .GroupBy(d => d.Dart)
                     .OrderByDescending(g => g.Count())
                     .ThenByDescending(g => g.Key.Score)
                     .Select(g => new HeatmapCellDto
@@ -201,6 +210,7 @@ namespace Logic.Statistics
                         Multiplier = g.Key.Multiplier,
                         Label = g.Key.ToString(),
                         Count = g.Count(),
+                        WithoutPosition = g.Count(d => !positions.ContainsKey(d.ThrowId)),
                         Percent = Rate(g.Count(), total)
                     })
                     .ToList()

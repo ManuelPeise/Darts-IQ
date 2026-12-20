@@ -1,5 +1,6 @@
 package de.dartsiq.dartvision.connection
 
+import de.dartsiq.dartvision.geometry.Point2
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONException
@@ -31,6 +32,7 @@ class HttpBackendApi : BackendApi {
             BoardCorrection(
                 UUID.fromString(c.getString("throwId")),
                 if (c.optBoolean("isRemoved")) null else fieldFromBackend(c.getInt("segment"), c.getInt("multiplier")),
+                if (c.isNull("positionXMm") || c.isNull("positionYMm")) null else Point2(c.getDouble("positionXMm"), c.getDouble("positionYMm")),
             )
         }
         val cursor = if (r.has("correctionsCursor")) r.getString("correctionsCursor") else null

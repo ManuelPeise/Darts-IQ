@@ -272,7 +272,11 @@ namespace Logic.Devices
             var corrections = await _unitOfWork.BoardVisits.GetCorrectionsAsync(deviceId, after, SensorRules.MaxCorrections, ct);
             response.CorrectionsCursor = corrections.Count == 0 ? after : corrections[^1].CorrectedAt;
             response.Corrections = corrections
-                .Select(d => new SensorCorrectionDto { ThrowId = d.ThrowId, Segment = d.Segment, Multiplier = d.Multiplier, IsRemoved = d.IsRemoved })
+                .Select(d => new SensorCorrectionDto
+                {
+                    ThrowId = d.ThrowId, Segment = d.Segment, Multiplier = d.Multiplier, IsRemoved = d.IsRemoved,
+                    PositionXMm = d.PositionXMm, PositionYMm = d.PositionYMm
+                })
                 .ToList();
         }
 

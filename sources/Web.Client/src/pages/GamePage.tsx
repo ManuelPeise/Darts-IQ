@@ -26,6 +26,7 @@ import { useDevice } from '@/auth/useDevice'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import { useGamePresence } from '@/live/useGamePresence'
 import { useLiveStatus } from '@/live/useLiveStatus'
+import type { BoardPoint } from '@/lib/dartboard'
 import { cn, newId } from '@/lib/utils'
 import { callerSupported, useCaller } from '@/components/game/useCaller'
 
@@ -251,11 +252,8 @@ export function GamePage() {
   const undo = () => action.mutate(() => gameApi.undo(gameId, state.version))
   const redo = () => action.mutate(() => gameApi.redo(gameId, state.version))
 
-  // Für Korrekturen dieselbe Eingabe wie sonst, nur ohne Undo/Redo.
-  const renderVisitInput = (onDart: (segment: number, m: Multiplier) => void) =>
-    inputMode === 'board'
-      ? <BoardInput onDart={onDart} disabled={visitAction.isPending} />
-      : <Keypad multiplier={multiplier} onMultiplierChange={setMultiplier} onDart={onDart} disabled={visitAction.isPending} />
+  const withPosition = (f: { segment: number; multiplier: Multiplier }, at?: BoardPoint) =>
+    ({ segment: f.segment, multiplier: f.multiplier, ...(at && { positionXMm: at.x, positionYMm: at.y }) })
   const visitPlayer = state.participants.find((p) => p.id === visit?.participantId)
   const cameraInfo = camera?.isPaired ? cameraStatus(camera) : null
 
@@ -327,10 +325,12 @@ export function GamePage() {
                 {caller.enabled ? <Volume2 /> : <VolumeX />}
               </Button>
             )}
-            <Button variant="outline" size="icon" onClick={toggleInput}
-              aria-label={inputMode === 'board' ? 'Zur Tastatur wechseln' : 'Zur Dartscheibe wechseln'}>
-              {inputMode === 'board' ? <Keyboard /> : <Target />}
-            </Button>
+            {!automatic && (
+              <Button variant="outline" size="icon" onClick={toggleInput}
+                aria-label={inputMode === 'board' ? 'Zur Tastatur wechseln' : 'Zur Dartscheibe wechseln'}>
+                {inputMode === 'board' ? <Keyboard /> : <Target />}
+              </Button>
+            )}
           </div>
         )}
       </header>
@@ -367,9 +367,10 @@ export function GamePage() {
       )}
 
       {/* Mobil eine Spalte (Spielstand oben, Eingabe unten); ab lg zwei Spalten nebeneinander. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className={cn('flex min-h-0 flex-1 flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8',
+        automatic && !finished ? 'xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')}>
         <div className="flex shrink-0 flex-col gap-3.5 lg:min-h-0 lg:overflow-y-auto">
-          <div className="max-h-[40dvh] shrink-0 overflow-y-auto lg:max-h-none">
+          <div className={cn('shrink-0 overflow-y-auto lg:max-h-none', automatic ? 'max-h-[26dvh]' : 'max-h-[40dvh]')}>
             <Scoreboard state={state} />
           </div>
           {!finished && (
@@ -387,19 +388,25 @@ export function GamePage() {
         <div className="flex min-h-0 flex-1 flex-col">
           {finished ? (
             <ResultView state={state} />
-          ) : visit && currentVisit && (visitOpen || edit) ? (
+          ) : automatic && deviceId ? (
             <VisitPanel
               current={currentVisit}
               visit={visit}
               playerName={visitPlayer && participantName(visitPlayer)}
+              botTurn={state.participants.find((p) => p.id === (turn ?? last)?.participantId)?.type === 'Bot' ? turn ?? last : undefined}
+              waitingFor={current && participantName(current)}
               edit={edit}
               onEdit={setEdit}
-              busy={visitAction.isPending}
-              onCorrect={(id, f) => visitAction.mutate(() => cameraApi.correct(id, { segment: f.segment, multiplier: f.multiplier }))}
+              busy={visitAction.isPending || busy}
+              onCorrect={(id, f, at) => visitAction.mutate(() => cameraApi.correct(id, withPosition(f, at)))}
               onRemove={(id) => visitAction.mutate(() => cameraApi.removeDart(id))}
-              onAdd={(f, index) => visitAction.mutate(() => cameraApi.add(visit.visitId, f, index))}
-              onClose={() => visitAction.mutate(() => cameraApi.close(visit.visitId))}
-              renderInput={renderVisitInput}
+              onAdd={(f, index, at) => visit && visitAction.mutate(() => cameraApi.add(visit.visitId, withPosition(f, at), index))}
+              onClose={() => visit && visitAction.mutate(() => cameraApi.close(visit.visitId))}
+              onManual={inputDisabled ? undefined : (f) => { setEdit(null); throwDart(f.segment, f.multiplier) }}
+              onUndo={undo}
+              onRedo={redo}
+              canUndo={state.canUndo}
+              canRedo={state.canRedo}
             />
           ) : state.isBotTurn ? (
             <div className="flex flex-1 items-center justify-center text-muted-foreground">Bot wirft …</div>

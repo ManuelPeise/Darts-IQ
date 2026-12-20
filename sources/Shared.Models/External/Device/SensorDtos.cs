@@ -96,5 +96,9 @@ namespace Shared.Models.External.Device
 
         /// <summary>„Kein Dart“.</summary>
         public bool IsRemoved { get; set; }
+
+        /// <summary>Lage in mm (Normmaße), falls bekannt.</summary>
+        public double? PositionXMm { get; set; }
+        public double? PositionYMm { get; set; }
     }
 }

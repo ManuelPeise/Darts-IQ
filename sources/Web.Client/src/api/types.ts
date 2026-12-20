@@ -309,6 +309,8 @@ export interface HeatmapCellDto {
   multiplier: number
   label: string
   count: number
+  /** Davon ohne genaue Lage (von Hand eingegeben). */
+  withoutPosition: number
   percent: number
 }
 
@@ -316,6 +318,8 @@ export interface HeatmapDto {
   totalDarts: number
   misses: number
   cells: HeatmapCellDto[]
+  /** Genaue Lagen in mm (Normmaße), y nach oben. */
+  points: { x: number; y: number }[]
 }
 
 export interface TrainingStatsDto {
@@ -461,6 +465,9 @@ export interface VisitDartDto {
   isEstimated: boolean
   isManual: boolean
   outcome: DetectionOutcome
+  /** Lage in mm (Normmaße), Ursprung Bullseye, y nach oben; fehlt, wenn nicht bekannt. */
+  positionXMm?: number | null
+  positionYMm?: number | null
 }
 
 /** Alle Darts zwischen zwei leeren Scheiben. */

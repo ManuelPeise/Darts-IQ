@@ -59,6 +59,13 @@ namespace Data.Database.Repositories
             return await query.OrderBy(g => g.CreatedAt).AsSplitQuery().ToListAsync(ct);
         }
 
+        public async Task<IReadOnlyList<DartPosition>> GetDartPositionsAsync(long userId, CancellationToken ct = default)
+            => await _context.DartDetections.AsNoTracking()
+                .Where(d => d.BookedThrowId != null && d.PositionXMm != null && d.PositionYMm != null
+                            && _context.GameParticipants.Any(p => p.Id == d.Visit.ParticipantId && p.UserId == userId))
+                .Select(d => new DartPosition(d.BookedThrowId!.Value, d.PositionXMm!.Value, d.PositionYMm!.Value))
+                .ToListAsync(ct);
+
         private static IQueryable<PlayerLegStatsEntity> ApplyGameFilter(IQueryable<PlayerLegStatsEntity> query, StatisticsFilter filter)
         {
             if (filter.Kind is { } kind)

@@ -8,7 +8,7 @@ export const cameraKeys = {
   pairingCode: ['camera-pairing-code'] as const,
 }
 
-type Field = { segment: number; multiplier: number }
+type Field = { segment: number; multiplier: number; positionXMm?: number; positionYMm?: number }
 
 export const cameraApi = {
   status: () => api<SensorStatusDto>('GET', '/api/Sensor/Status'),

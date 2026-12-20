@@ -42,8 +42,8 @@ class FakeCamera {
     return body.items.map((i: { text: string }) => i.text)
   }
 
-  async dart(segment: number, multiplier: number, isEstimated = false) {
-    const res = await this.post('Detection/Dart', { throwId: randomUUID(), roundId: this.round, segment, multiplier, isEstimated, ageMs: 900 })
+  async dart(segment: number, multiplier: number, isEstimated = false, position?: { positionXMm: number; positionYMm: number }) {
+    const res = await this.post('Detection/Dart', { throwId: randomUUID(), roundId: this.round, segment, multiplier, isEstimated, ageMs: 900, ...position })
     return (await res.json()).outcome as string
   }
 
@@ -51,6 +51,12 @@ class FakeCamera {
     await this.post('Detection/RoundEnd', { roundId: this.round })
     this.round = randomUUID()
   }
+}
+
+/** Punkt auf der Scheibe im Spiel als Bildschirmkoordinate (mm, y nach oben). */
+async function boardPoint(page: Page, x: number, y: number) {
+  const box = (await page.getByRole('group', { name: 'Dartscheibe mit den Darts der Aufnahme' }).boundingBox())!
+  return { x: box.x + box.width * ((x + 200) / 400), y: box.y + box.height * ((200 - y) / 400) }
 }
 
 async function sensorCode(board: Page) {
@@ -105,16 +111,22 @@ test('Kamera koppeln, Darts zählen, vor dem Ziehen korrigieren und fehlenden Da
 
   // 3. Drei Darts, einer geschätzt; der überzählige vierte zählt nicht für Ben
   expect(await camera.dart(20, 3)).toBe('Counted')
-  expect(await camera.dart(1, 1, true)).toBe('Counted')
+  expect(await camera.dart(1, 1, true, { positionXMm: 41, positionYMm: 128 })).toBe('Counted')
   expect(await camera.dart(20, 1)).toBe('Counted')
   expect(await camera.dart(20, 3)).toBe('Extra')
   await expect(slots.getByRole('button')).toHaveCount(4)
   await expect(board.getByText('220', { exact: true }).first()).toBeVisible()
 
-  // 4. Geschätzten Dart korrigieren: S1 → T20 (301 − 60 − 60 − 20)
-  await slots.getByRole('button', { name: /geschätzt/ }).click()
-  await board.getByRole('radio', { name: 'Triple' }).click()
-  await board.getByRole('button', { name: '20', exact: true }).click()
+  // 4. Geschätzten Dart (gelb) auf der Scheibe verschieben: S1 → T20 (301 − 60 − 60 − 20)
+  await expect(board.getByRole('button', { name: 'Dart 2: S1, unsicher' })).toBeVisible()
+  const from = await boardPoint(board, 41, 128)
+  const to = await boardPoint(board, 0, 103)
+  await board.mouse.move(from.x, from.y)
+  await board.mouse.down()
+  await board.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2)
+  await board.mouse.move(to.x, to.y)
+  await board.mouse.up()
+  await expect(board.getByRole('button', { name: 'Dart 2: T20, sicher' })).toBeVisible()
   await expect(board.getByText('161', { exact: true }).first()).toBeVisible()
 
   // 5. Ziehen bestätigt: normale Eingabe ist zurück, Undo gesperrt

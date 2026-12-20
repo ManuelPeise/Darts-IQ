@@ -1,105 +1,139 @@
-import { useState, type ReactNode } from 'react'
-import { Check, Plus, Trash2 } from 'lucide-react'
-import type { CurrentVisitDto, VisitDartDto, VisitDto } from '@/api/types'
-import type { Multiplier } from '@/components/game/Keypad'
+import { useState } from 'react'
+import { Check, Plus, Redo2, Trash2, Undo2 } from 'lucide-react'
+import type { CurrentVisitDto, TurnDto, VisitDartDto, VisitDto } from '@/api/types'
+import { DartMap, type MapDart } from '@/components/board/DartMap'
 import { segmentLabel } from '@/components/game/modes'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
+import { fieldAt, fieldCenter, type BoardPoint } from '@/lib/dartboard'
 import { alternatives, visibleDarts, type Field, type VisitEdit } from './visit'
 
 interface VisitPanelProps {
-  current: CurrentVisitDto
-  visit: VisitDto
+  current: CurrentVisitDto | undefined
+  /** Laufende Aufnahme der Kamera; ohne sie zeigt die Scheibe die Würfe des Bots oder ist leer. */
+  visit: VisitDto | undefined
   /** Wem die Aufnahme gehört. */
   playerName: string | undefined
+  /** Laufende Aufnahme des Bots (stecken nicht wirklich, stehen in der Feldmitte). */
+  botTurn: TurnDto | undefined
+  /** Wer gerade werfen soll. */
+  waitingFor: string | undefined
   edit: VisitEdit
   onEdit: (edit: VisitEdit) => void
   busy: boolean
-  onCorrect: (detectionId: number, field: Field) => void
+  onCorrect: (detectionId: number, field: Field, at?: BoardPoint) => void
   onRemove: (detectionId: number) => void
-  onAdd: (field: Field, index: number | null) => void
+  onAdd: (field: Field, index: number | null, at?: BoardPoint) => void
   onClose: () => void
-  /** Tastatur oder Dartscheibe, je nach Einstellung. */
-  renderInput: (onDart: (segment: number, multiplier: Multiplier) => void) => ReactNode
+  /** Dart von Hand eintragen, wenn die Kamera gar nichts erkannt hat. */
+  onManual: ((field: Field) => void) | undefined
+  onUndo: () => void
+  onRedo: () => void
+  canUndo: boolean
+  canRedo: boolean
 }
 
 const label = ({ segment, multiplier }: Field) => (multiplier === 1 && segment !== 25 ? `S${segment}` : segmentLabel(segment, multiplier))
+const isSure = (d: VisitDartDto) => !d.isEstimated && d.outcome !== 'Late'
 
-/** Ersetzt die Eingabe, solange eine Kamera-Aufnahme läuft: korrigieren, nachtragen, abschließen. */
+const toMapDart = (d: VisitDartDto): MapDart => ({
+  id: d.detectionId,
+  label: d.label,
+  at: d.positionXMm != null && d.positionYMm != null ? { x: d.positionXMm, y: d.positionYMm } : fieldCenter(d.segment, d.multiplier),
+  sure: isSure(d),
+  faded: d.outcome === 'Extra' || d.outcome === 'Ignored',
+})
+
+/** Kamera-Spiel: Scheibe mit den erkannten Darts. Punkte verschieben korrigiert, solange die Darts stecken. */
 export function VisitPanel(props: VisitPanelProps) {
-  const { visit, edit, playerName, current } = props
-  const selected = edit?.kind === 'dart' ? visit.darts.find((d) => d.detectionId === edit.detectionId) : undefined
+  const { current, visit, playerName, botTurn, waitingFor, edit, onEdit, busy, onCorrect, onRemove, onAdd, onClose, onManual } = props
+  const darts = visit ? visibleDarts(visit.darts) : []
+  const awaiting = visit?.status === 'AwaitingDarts'
+  const selected = edit?.kind === 'dart' && visit?.canCorrect ? darts.find((d) => d.detectionId === edit.detectionId) : undefined
+  const adding = awaiting || edit?.kind === 'add'
+  const win = darts.some((d) => d.outcome === 'WinPending')
 
-  if (visit.status === 'AwaitingDarts') return <AddDart key={visit.darts.length} {...props} />
-  if (selected && visit.canCorrect) return <CorrectDart key={selected.detectionId} dart={selected} {...props} />
-  if (edit?.kind === 'add') return <AddDart key={visit.darts.length} {...props} />
+  // Stelle eines nachgetragenen Darts; neue Darts setzen die Wahl zurück.
+  const [choice, setChoice] = useState({ count: 0, position: 0 })
+  const position = choice.count === darts.length ? choice.position : darts.length
+  const add = (field: Field, at?: BoardPoint) =>
+    visit ? onAdd(field, position < darts.length ? position : null, at) : onManual?.(field)
 
-  const win = visit.darts.some((d) => d.outcome === 'WinPending')
-  const estimated = visibleDarts(visit.darts).some((d) => d.isEstimated)
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
-      <div className="flex max-w-md flex-col gap-2">
-        <h2 className="heading text-2xl">{win ? `Game shot, ${playerName}!` : visit.missingDarts > 0 ? `${playerName} wirft` : `${playerName}: Darts ziehen`}</h2>
-        <p className="text-muted-foreground">
-          {win ? 'Darts ziehen bestätigt den Sieg. ' : 'Ziehen bestätigt die Aufnahme. '}
-          {estimated ? 'Gelb markierte Darts sind geschätzt – zum Prüfen antippen.' : 'Stimmt ein Dart nicht, tippe ihn an.'}
-        </p>
-        {current.waitingDarts > 0 && <p className="text-sm text-warning">Weitere Darts warten auf den Abschluss.</p>}
-      </div>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button variant="outline" disabled={props.busy} onClick={() => props.onEdit({ kind: 'add' })}><Plus aria-hidden="true" />Dart nachtragen</Button>
-        <Button variant="ghost" disabled={props.busy} onClick={props.onClose}>Aufnahme abschließen</Button>
-      </div>
-    </div>
-  )
-}
+  const place = (at: BoardPoint) => {
+    if (busy) return
+    if (adding) add(fieldAt(at), at)
+    else if (selected) onCorrect(selected.detectionId, fieldAt(at), at)
+  }
 
-function CorrectDart({ dart, busy, onCorrect, onRemove, onEdit, renderInput }: VisitPanelProps & { dart: VisitDartDto }) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-      <div className="flex items-center gap-2">
-        <h2 className="flex-1 font-semibold">{dart.label} ändern</h2>
-        <Button variant="ghost" className="px-3" disabled={busy} onClick={() => onRemove(dart.detectionId)}><Trash2 aria-hidden="true" />Kein Dart</Button>
-        <Button variant="outline" disabled={busy} onClick={() => onEdit(null)}>Abbrechen</Button>
-      </div>
-      <div className="flex gap-1.5 sm:gap-2" role="group" aria-label="Vorschläge">
-        {(dart.isEstimated || dart.outcome === 'Late') && (
-          <Button className="px-4 max-sm:gap-1" disabled={busy} onClick={() => onCorrect(dart.detectionId, dart)}><Check aria-hidden="true" />{dart.label} stimmt</Button>
-        )}
-        {alternatives(dart).map((f) => (
-          <Button key={label(f)} variant="secondary" className="min-w-0 px-3.5" disabled={busy} onClick={() => onCorrect(dart.detectionId, f)}>{label(f)}</Button>
-        ))}
-      </div>
-      {renderInput((segment, multiplier) => onCorrect(dart.detectionId, { segment, multiplier }))}
-    </div>
-  )
-}
+  const mapDarts = darts.length > 0 ? darts.map(toMapDart)
+    : (botTurn?.darts ?? []).map((d, i) => ({ id: -1 - i, label: d.label, at: fieldCenter(d.segment, d.multiplier), sure: true }))
 
-function AddDart({ visit, playerName, busy, onAdd, onEdit, renderInput }: VisitPanelProps) {
-  const count = visibleDarts(visit.darts).length
-  const [position, setPosition] = useState(count)
-  const awaiting = visit.status === 'AwaitingDarts'
-  const add = (field: Field) => onAdd(field, position < count ? position : null)
+  const headline = awaiting ? (visit.missingDarts === 1 ? 'Ein Dart fehlt' : `${visit.missingDarts} Darts fehlen`)
+    : adding ? 'Dart nachtragen'
+    : selected ? `${selected.label} ändern`
+    : win ? `Game shot, ${playerName}!`
+    : visit && playerName ? (visit.missingDarts > 0 ? `${playerName} wirft` : `${playerName}: Darts ziehen`)
+    : visit ? 'Darts warten, bis der Bot fertig ist'
+    : waitingFor ? `${waitingFor} wirft` : ''
+  const hint = awaiting ? `Wohin ging ${visit.missingDarts === 1 ? 'er' : 'der nächste'}? Tippe auf die Scheibe.`
+    : adding ? 'Tippe auf die Scheibe.'
+    : selected ? 'Punkt verschieben, auf die Scheibe tippen oder unten wählen.'
+    : darts.some((d) => !isSure(d)) ? 'Gelbe Punkte sind unsicher. Zum Korrigieren verschieben.'
+    : darts.length > 0 && visit?.canCorrect ? 'Stimmt ein Dart nicht, verschiebe den Punkt. Ziehen bestätigt.'
+    : null
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-      <div className="flex items-center gap-2">
-        <div className="flex-1">
-          <h2 className="font-semibold">{awaiting ? (visit.missingDarts === 1 ? 'Ein Dart fehlt' : `${visit.missingDarts} Darts fehlen`) : 'Dart nachtragen'}</h2>
-          {awaiting && <p className="text-sm text-muted-foreground">Die Kamera hat nicht alle Darts von {playerName} erkannt. Wohin ging {visit.missingDarts === 1 ? 'er' : 'der nächste'}?</p>}
-        </div>
-        {awaiting
-          ? <Button disabled={busy} onClick={() => add({ segment: 0, multiplier: 1 })}>Daneben</Button>
-          : <Button variant="outline" disabled={busy} onClick={() => onEdit(null)}>Abbrechen</Button>}
+      <div className="min-h-11 text-center" aria-live="polite">
+        <h2 className="font-semibold">{headline}</h2>
+        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+        {current && current.waitingDarts > 0 && <p className="text-sm text-warning">Weitere Darts warten auf den Abschluss.</p>}
       </div>
-      {count > 0 && (
+
+      <div className="flex min-h-56 flex-1 items-center justify-center lg:min-h-0">
+        <DartMap darts={mapDarts} selectedId={selected?.detectionId} editable={!!visit?.canCorrect && !busy && !adding} placing={!busy && (adding || !!selected)}
+          onSelect={(id) => onEdit(selected?.detectionId === id ? null : { kind: 'dart', detectionId: id })}
+          onMove={(id, at) => onCorrect(id, fieldAt(at), at)} onPlace={place} />
+      </div>
+
+      {adding && darts.length > 0 && (
         <div className="flex items-center gap-3">
           <span className="text-sm whitespace-nowrap text-muted-foreground">Geworfen als</span>
-          <Segmented label="Stelle in der Aufnahme" value={position} onChange={setPosition} className="flex-1"
-            options={Array.from({ length: count + 1 }, (_, i) => ({ value: i, label: `${i + 1}.` }))} />
+          <Segmented label="Stelle in der Aufnahme" value={position} onChange={(p) => setChoice({ count: darts.length, position: p })} className="flex-1"
+            options={Array.from({ length: darts.length + 1 }, (_, i) => ({ value: i, label: `${i + 1}.` }))} />
         </div>
       )}
-      {renderInput((segment, multiplier) => add({ segment, multiplier }))}
+
+      <div className="flex min-h-11 flex-wrap items-center justify-center gap-2">
+        {adding ? (
+          <>
+            <Button variant={awaiting ? 'primary' : 'outline'} disabled={busy} onClick={() => add({ segment: 0, multiplier: 1 })}>Daneben</Button>
+            {!awaiting && <Button variant="ghost" disabled={busy} onClick={() => onEdit(null)}>Abbrechen</Button>}
+          </>
+        ) : selected ? (
+          <>
+            {!isSure(selected) && (
+              <Button className="px-4" disabled={busy} onClick={() => onCorrect(selected.detectionId, selected)}><Check aria-hidden="true" />{selected.label} stimmt</Button>
+            )}
+            {alternatives(selected).map((f) => (
+              <Button key={label(f)} variant="secondary" className="px-3.5" disabled={busy} onClick={() => onCorrect(selected.detectionId, f)}>{label(f)}</Button>
+            ))}
+            <Button variant="ghost" className="px-3" disabled={busy} onClick={() => onRemove(selected.detectionId)}><Trash2 aria-hidden="true" />Kein Dart</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => onEdit(null)}>Abbrechen</Button>
+          </>
+        ) : visit ? (
+          <>
+            {visit.canCorrect && <Button variant="outline" disabled={busy} onClick={() => onEdit({ kind: 'add' })}><Plus aria-hidden="true" />Dart nachtragen</Button>}
+            {visit.gameId != null && <Button variant="ghost" disabled={busy} onClick={onClose}>Aufnahme abschließen</Button>}
+          </>
+        ) : (
+          <>
+            {onManual && <Button variant="outline" disabled={busy} onClick={() => onEdit({ kind: 'add' })}><Plus aria-hidden="true" />Dart von Hand</Button>}
+            <Button variant="ghost" size="icon" aria-label="Rückgängig" disabled={busy || !props.canUndo} onClick={props.onUndo}><Undo2 /></Button>
+            <Button variant="ghost" size="icon" aria-label="Wiederherstellen" disabled={busy || !props.canRedo} onClick={props.onRedo}><Redo2 /></Button>
+          </>
+        )}
+      </div>
     </div>
   )
 }
