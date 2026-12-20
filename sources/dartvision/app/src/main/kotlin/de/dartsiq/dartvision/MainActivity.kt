@@ -1,7 +1,9 @@
 package de.dartsiq.dartvision
 
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,6 +14,8 @@ import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.SettingsStore
 import de.dartsiq.dartvision.config.AppConfig
 import de.dartsiq.dartvision.detection.ThrowController
+import de.dartsiq.dartvision.diagnostics.AppLog
+import de.dartsiq.dartvision.diagnostics.DiagnosticsExport
 import de.dartsiq.dartvision.diagnostics.PerfMonitor
 import de.dartsiq.dartvision.flow.AppCoordinator
 import de.dartsiq.dartvision.ui.CameraPermissionGate
@@ -19,10 +23,12 @@ import de.dartsiq.dartvision.ui.CameraScreen
 import de.dartsiq.dartvision.ui.DartVisionTheme
 import de.dartsiq.dartvision.ui.ScoreboardState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -39,6 +45,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLog.install(applicationContext)
+        AppLog.i("App-Start: Version ${config.versionName}, Build ${config.buildName}, ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
         if (config.measurePerformance) perf = PerfMonitor(applicationContext)
         perf?.startMark("activity_erzeugt")
         enableEdgeToEdge()
@@ -46,16 +54,21 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         if (!org.opencv.android.OpenCVLoader.initLocal()) {
-            android.util.Log.e("DartVision", "OpenCV konnte nicht geladen werden")
+            AppLog.e("OpenCV konnte nicht geladen werden")
         }
 
         perf?.startMark("opencv_geladen")
 
         controller = CameraController(applicationContext, SettingsStore(applicationContext), config)
-        calibration = CalibrationController(applicationContext, controller, config) { timing, result -> perf?.calibration(timing, result) }
+        calibration = CalibrationController(applicationContext, controller, config) { timing, result ->
+            AppLog.i("Kalibrierung: $result (${timing.totalMs.toInt()} ms)")
+            perf?.calibration(timing, result)
+        }
         throws = ThrowController(applicationContext, controller, calibration)
         coordinator = AppCoordinator(controller, calibration, autoStart = config.autoStartGame)
         caller = ScoreCaller(applicationContext)
+        AppLog.i("Modell: ${throws.state.value.modelName ?: "fehlt"}")
+        uiScope.launch { coordinator.state.collect { AppLog.i("Zustand: $it") } }
         uiScope.launch {
             throws.finishedRounds.collect { round ->
                 val board = ScoreboardState.fromRound(round)
@@ -75,9 +88,29 @@ class MainActivity : ComponentActivity() {
                         coordinator = coordinator,
                         developerTools = config.developerTools,
                         versionLabel = config.versionLabel,
+                        onShareDiagnostics = ::shareDiagnostics,
                         lifecycleOwner = this@MainActivity,
                     )
                 }
+            }
+        }
+    }
+
+    /** Protokoll und Geräteangaben als ZIP ablegen und das Teilen-Menü öffnen. */
+    private fun shareDiagnostics() {
+        val info = listOf(
+            "App: DartMetrics-Vision ${config.versionName} (${config.buildName})",
+            "Modell: ${throws.state.value.modelName ?: "fehlt"}",
+            "Zustand: ${coordinator.state.value}",
+            "Störung Kamera: ${controller.state.value.problem ?: "keine"}",
+            "Störung Erkennung: ${throws.state.value.problem ?: "keine"}",
+        )
+        uiScope.launch {
+            val uri = withContext(Dispatchers.IO) { AppLog.guard("Diagnose-Export") { DiagnosticsExport.create(applicationContext, info) } }
+            val shared = uri != null && AppLog.guard("Teilen der Diagnose") { startActivity(DiagnosticsExport.shareIntent(uri)) } != null
+            if (!shared) {
+                val text = if (uri == null) "Diagnose konnte nicht gespeichert werden" else "Diagnose liegt unter Download/DartMetrics-Vision"
+                Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
             }
         }
     }

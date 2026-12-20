@@ -21,8 +21,11 @@ class OnnxTipModel private constructor(
 
     private val shape = longArrayOf(1, 3, TipModel.CROP_H.toLong(), TipModel.CROP_W.toLong())
 
+    private var closed = false
+
     @Synchronized
     override fun predict(input: FloatArray): TipPrediction {
+        check(!closed) { "Modell ist geschlossen" }
         OnnxTensor.createTensor(env, FloatBuffer.wrap(input), shape).use { tensor ->
             session.run(mapOf(INPUT to tensor)).use { result ->
                 @Suppress("UNCHECKED_CAST")
@@ -33,7 +36,11 @@ class OnnxTipModel private constructor(
         }
     }
 
+    /** Wartet auf eine laufende Berechnung: Schließen mittendrin könnte die App nativ abstürzen lassen. */
+    @Synchronized
     override fun close() {
+        if (closed) return
+        closed = true
         session.close()
     }
 

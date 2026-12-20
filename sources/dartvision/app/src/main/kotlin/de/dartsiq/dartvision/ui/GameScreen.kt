@@ -24,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,6 +150,8 @@ fun GameScreen(
     statusOk: Boolean,
     /** Auffälliger Hinweis, solange nicht gezählt wird (Kalibrierung), sonst null. */
     notice: String?,
+    /** Störung, bei der das Spiel weiterläuft (z. B. ein Dart nicht auswertbar), sonst null. */
+    warning: String?,
     paused: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -156,6 +159,8 @@ fun GameScreen(
     onSetup: () -> Unit,
     /** „Scheibe leer“: neue Runde von Hand nach dem Ziehen (Rückfallebene, wenn es nicht erkannt wurde). */
     onNewRound: () -> Unit,
+    /** Nur in der Pause angeboten. */
+    onShareDiagnostics: () -> Unit,
     /** Bestätigen bzw. korrigieren: Bild, Feld, korrigierte Lage (null = Lage der Erkennung). */
     onConfirm: (image: String, label: String, boardMm: Point2?) -> Unit,
     modifier: Modifier = Modifier,
@@ -203,6 +208,10 @@ fun GameScreen(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Warning).padding(12.dp),
             )
         }
+        if (warning != null) {
+            Text(warning, color = Warning, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        }
+        if (paused) TextButton(onClick = onShareDiagnostics) { Text("Diagnose teilen") }
         Spacer(Modifier.height(8.dp))
 
         // Ausgewählter Dart (bei Korrektur: Vorschau des neuen Felds mit Punkten)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +31,13 @@ import de.dartsiq.dartvision.flow.ErrorKind
  * Danach geht es von selbst ins Spiel.
  */
 @Composable
-fun StartScreen(state: AppState, calibration: CalibrationStatus, versionText: String, onRetry: () -> Unit) {
+fun StartScreen(
+    state: AppState,
+    calibration: CalibrationStatus,
+    versionText: String,
+    onRetry: () -> Unit,
+    onShareDiagnostics: () -> Unit,
+) {
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
         Column(
             Modifier
@@ -64,6 +71,7 @@ fun StartScreen(state: AppState, calibration: CalibrationStatus, versionText: St
             }
             Spacer(Modifier.height(12.dp))
             Text(versionText, color = Color.Gray, fontSize = 11.sp, textAlign = TextAlign.Center)
+            TextButton(onClick = onShareDiagnostics) { Text("Diagnose teilen", fontSize = 13.sp) }
         }
     }
 }

@@ -75,6 +75,14 @@ python tools\reference\perf_report.py DartVision\<Sitzung>
 Zum Messen den Build `internal` verwenden: Release misst nicht, Debug-Builds rechnen deutlich langsamer.
 Für einen Kaltstart die App vorher ganz schließen; die Abfrage der Kameraberechtigung verfälscht die Startzeit.
 
+## Störungen und Diagnose
+
+- Meldungen für Spieler stehen mit festem Text in `diagnostics/Problem.kt`, technische Einzelheiten nur im Protokoll.
+- Liefert die Kamera 5 s kein Bild, verbindet die App sie neu (Abstände 5, 10, 20, dann 30 s). Danach wird neu kalibriert.
+- Protokoll in jedem Build: `log/app.log` und `log/app.1.log` im App-Speicher, zusammen rund 1 MB, ohne Bilder, auch Abstürze.
+- **Diagnose teilen** (Startbildschirm, Einrichten, Pause) legt eine ZIP-Datei unter `Download/DartMetrics-Vision` ab.
+- Tokens und Verbindungscodes dürfen nie ins Protokoll.
+
 ## Voraussetzungen
 
 - Android Studio (aktuelle Version mit Unterstützung für AGP 9.3), JDK 17 oder neuer (in Android Studio enthalten)

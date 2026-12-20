@@ -1,5 +1,6 @@
 package de.dartsiq.dartvision.calibration
 
+import de.dartsiq.dartvision.diagnostics.AppLog
 import de.dartsiq.dartvision.vision.calibration.AutoZoom
 import android.content.Context
 import android.graphics.Bitmap
@@ -117,6 +118,9 @@ class CalibrationController(
         paused = false
         renew(RESUME_MESSAGE)
     }
+
+    /** Kamera ausgefallen: Sobald sie wieder Bilder liefert, wie nach einer Unterbrechung neu kalibrieren. */
+    fun onCameraLost() = renew(CAMERA_MESSAGE)
 
     /**
      * Auto-Foto ein/aus. Beim Einschalten wird erst neu kalibriert und das Leerbild erneuert: Seit der letzten
@@ -277,7 +281,8 @@ class CalibrationController(
             )
             if (!stillWanted()) return Result.Ok(outcome, shotName, saved = false)
             val saveStart = System.nanoTime()
-            withContext(Dispatchers.IO) { store.save(stored, outcome.preview) }
+            // Nur für den nächsten Start nötig; ein voller Speicher darf das Spiel nicht verhindern
+            withContext(Dispatchers.IO) { AppLog.guard("Kalibrierung speichern") { store.save(stored, outcome.preview) } }
             timing.saveMs = msSince(saveStart)
             if (!stillWanted()) return Result.Ok(outcome, shotName, saved = false)
             setActive(stored, boardEmpty)
@@ -285,10 +290,16 @@ class CalibrationController(
             Result.Ok(outcome, shotName, saved = true)
         } catch (e: CalibrationException) {
             Result.Error("Kalibrierung fehlgeschlagen: ${e.message}", PLAYER_NOT_FOUND)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
         } catch (e: Exception) {
+            AppLog.e("Kalibrierung fehlgeschlagen", e)
             Result.Error("Kalibrierung fehlgeschlagen: ${e.message}")
         } catch (e: OutOfMemoryError) {
-            Result.Error("Zu wenig Speicher für die Kalibrierung.")
+            Result.Error("Zu wenig Speicher für die Kalibrierung.", "Zu wenig Arbeitsspeicher. Bitte andere Apps schließen.")
+        } catch (e: LinkageError) {
+            AppLog.e("OpenCV fehlt", e)
+            Result.Error("OpenCV fehlt: ${e.message}", "Die App ist unvollständig installiert. Bitte neu installieren.")
         }
     }
 
@@ -305,7 +316,7 @@ class CalibrationController(
 
         while (scope.isActive) {
             delay(TICK_MS)
-            if (paused) continue
+            if (paused || camera.state.value.problem?.blocksCamera == true) continue
             val resumeAt = resumeAtFrames
             if (resumeAt != null) {
                 // Erst wenn die Kamera wieder Bilder liefert, greift das Entsperren sicher
@@ -497,6 +508,7 @@ class CalibrationController(
         const val PLAYER_FAILED = "Die Kalibrierung hat nicht geklappt."
         const val PLAYER_NOT_FOUND = "Die Scheibe wurde nicht gefunden. Ist sie ganz im Bild, frei und gut beleuchtet?"
         const val PLAYER_INACCURATE = "Die Scheibe wurde nicht genau genug erkannt. Hilft Warten nicht, das Handy leicht versetzen."
+        const val CAMERA_MESSAGE = "Kamera war gestört – bitte Scheibe leeren, es wird neu kalibriert"
         const val RESUME_MESSAGE = "App war unterbrochen – bitte Scheibe leeren, es wird neu kalibriert"
 
         /** ca. 1 mm auf der Scheibe bei ~3,4 px/mm; vorläufige Grenze. */

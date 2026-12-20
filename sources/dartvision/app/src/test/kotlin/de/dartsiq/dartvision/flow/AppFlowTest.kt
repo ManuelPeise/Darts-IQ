@@ -1,5 +1,6 @@
 package de.dartsiq.dartvision.flow
 
+import de.dartsiq.dartvision.diagnostics.Problem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,7 +11,7 @@ class AppFlowTest {
     private val error = AppState.Error(ErrorKind.CALIBRATION, "Grund")
 
     private fun flow(auto: Boolean, vararg results: CalibrationResult) = AppFlow(auto).apply {
-        onCamera(ready = true, failed = false)
+        onCamera(ready = true, problem = null)
         results.forEach { onCalibration(it) }
     }
 
@@ -20,7 +21,7 @@ class AppFlowTest {
         assertEquals(AppState.Initializing, f.state.value)
         f.onCalibration(CalibrationResult.Busy)
         assertEquals(AppState.Initializing, f.state.value)
-        f.onCamera(ready = true, failed = false)
+        f.onCamera(ready = true, problem = null)
         assertEquals(AppState.Calibrating, f.state.value)
         f.onCalibration(CalibrationResult.Valid)
         assertEquals(AppState.Playing, f.state.value)
@@ -80,10 +81,24 @@ class AppFlowTest {
     @Test
     fun `Kamerafehler beim Start und Erholung`() {
         val f = AppFlow(autoStart = true)
-        f.onCamera(ready = false, failed = true)
+        f.onCamera(ready = false, problem = Problem.CAMERA_LOST)
         assertEquals(ErrorKind.CAMERA, (f.state.value as AppState.Error).kind)
         assertFalse(f.recalibrate())
-        f.onCamera(ready = true, failed = false)
+        f.onCamera(ready = true, problem = null)
         assertEquals(AppState.Calibrating, f.state.value)
+    }
+
+    @Test
+    fun `Kameraausfall vor dem Spiel ist ein Fehler im Spiel nur ein Hinweis`() {
+        val f = flow(auto = false, CalibrationResult.Valid)
+        f.onCamera(ready = true, problem = Problem.CAMERA_DARK)
+        assertEquals(AppState.Error(ErrorKind.CAMERA, Problem.CAMERA_DARK.playerText), f.state.value)
+        f.onCalibration(CalibrationResult.Busy)
+        assertFalse(f.start())
+        f.onCamera(ready = true, problem = null)
+        f.onCalibration(CalibrationResult.Valid)
+        assertTrue(f.start())
+        f.onCamera(ready = true, problem = Problem.CAMERA_LOST)
+        assertEquals(AppState.Playing, f.state.value)
     }
 }

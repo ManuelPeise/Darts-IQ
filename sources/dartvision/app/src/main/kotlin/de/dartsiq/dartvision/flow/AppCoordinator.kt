@@ -24,8 +24,12 @@ class AppCoordinator(
 
     init {
         scope.launch {
-            camera.state.map { it.isReady to (!it.isReady && it.error != null) }.distinctUntilChanged()
-                .collect { (ready, failed) -> changing { flow.onCamera(ready, failed) } }
+            camera.state.map { it.isReady to it.problem?.takeIf { p -> p.blocksCamera } }.distinctUntilChanged()
+                .collect { (ready, problem) ->
+                    // Belichtung, Ausschnitt und Leerbild gelten nach einem Ausfall nicht mehr
+                    if (problem != null) calibration.onCameraLost()
+                    changing { flow.onCamera(ready, problem) }
+                }
         }
         scope.launch {
             calibration.status.collect { changing { flow.onCalibration(it.toResult()) } }

@@ -3,6 +3,7 @@ package de.dartsiq.dartvision.audio
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import de.dartsiq.dartvision.diagnostics.AppLog
 import java.util.Locale
 
 /**
@@ -15,7 +16,7 @@ class ScoreCaller(context: Context) {
 
     private fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
-            android.util.Log.w("DartVision", "Sprachausgabe nicht verfügbar ($status)")
+            AppLog.w("Sprachausgabe nicht verfügbar ($status)")
             return
         }
         ready = try {
@@ -23,7 +24,7 @@ class ScoreCaller(context: Context) {
             if (voice != null) tts.setVoice(voice) == TextToSpeech.SUCCESS
             else tts.setLanguage(Locale.UK) >= TextToSpeech.LANG_AVAILABLE || tts.setLanguage(Locale.US) >= TextToSpeech.LANG_AVAILABLE
         } catch (e: Exception) {
-            android.util.Log.w("DartVision", "Keine englische Stimme", e)
+            AppLog.w("Keine englische Stimme", e)
             false
         }
         tts.setSpeechRate(0.95f)

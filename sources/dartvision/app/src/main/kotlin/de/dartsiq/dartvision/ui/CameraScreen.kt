@@ -53,11 +53,13 @@ fun CameraScreen(
     /** Einrichten-Bildschirm statt des schlichten Startbildschirms. */
     developerTools: Boolean,
     versionLabel: String,
+    onShareDiagnostics: () -> Unit,
     lifecycleOwner: LifecycleOwner,
 ) {
     val state by controller.state.collectAsState()
     val calibrationState by calibration.state.collectAsState()
     val calibrationStatus by calibration.status.collectAsState()
+    val cameraProblem = state.problem?.takeIf { it.blocksCamera }
     val throwState by throws.state.collectAsState()
     val appState by coordinator.state.collectAsState()
     val playing = appState is AppState.Playing || appState is AppState.Paused
@@ -96,13 +98,15 @@ fun CameraScreen(
                 state = throwState,
                 profile = stored?.profile,
                 statusText = when {
+                    cameraProblem != null -> "Kamera gestört"
                     state.isPulling -> "Darts werden gezogen – geht es nicht weiter, „Scheibe leer“ tippen"
                     calibrationStatus is CalibrationStatus.Uncertain -> "Kamera evtl. verschoben – wird geprüft"
                     calibrationStatus is CalibrationStatus.Valid -> "Bereit"
                     else -> "Einen Moment …"
                 },
-                statusOk = calibrationStatus is CalibrationStatus.Valid && !state.isPulling,
-                notice = calibrationNotice(calibrationStatus),
+                statusOk = calibrationStatus is CalibrationStatus.Valid && !state.isPulling && cameraProblem == null,
+                notice = cameraProblem?.playerText ?: calibrationNotice(calibrationStatus),
+                warning = if (cameraProblem != null) null else (state.problem ?: throwState.problem)?.playerText,
                 paused = appState is AppState.Paused,
                 onPause = coordinator::pause,
                 onResume = coordinator::resume,
@@ -110,12 +114,13 @@ fun CameraScreen(
                 onSetup = { if (developerTools) setup = true else coordinator.recalibrate() },
                 onConfirm = throws::confirm,
                 onNewRound = throws::newRound,
+                onShareDiagnostics = onShareDiagnostics,
             )
             return@Box
         }
 
         if (!developerTools) {
-            StartScreen(appState, calibrationStatus, versionText, onRetry = coordinator::recalibrate)
+            StartScreen(appState, calibrationStatus, versionText, onRetry = coordinator::recalibrate, onShareDiagnostics = onShareDiagnostics)
             return@Box
         }
 
@@ -157,6 +162,7 @@ fun CameraScreen(
             onDismissError = controller::clearError,
             storesSession = controller.storesSession,
             versionText = versionText,
+            onShareDiagnostics = onShareDiagnostics,
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
         )
 
@@ -213,6 +219,7 @@ private fun StatusPanel(state: CameraState, calibration: CalibrationStatus, stor
             color = Color.LightGray,
             style = MaterialTheme.typography.bodySmall,
         )
+        state.problem?.let { Text(it.playerText, color = Danger, style = MaterialTheme.typography.bodySmall) }
         val (calColor, calText) = when (calibration) {
             CalibrationStatus.None -> Warning to "Keine Kalibrierung"
             is CalibrationStatus.Waiting -> Color.LightGray to calibration.message
@@ -255,6 +262,7 @@ private fun ControlPanel(
     /** Ohne Speicherung sind Einzelfoto und Serie sinnlos und entfallen. */
     storesSession: Boolean,
     versionText: String,
+    onShareDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -329,7 +337,10 @@ private fun ControlPanel(
             enabled = state.isReady && !state.isCapturing && !state.isSeriesRunning,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Jetzt neu kalibrieren") }
-        Text(versionText, color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(versionText, color = Color.Gray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onShareDiagnostics) { Text("Diagnose teilen") }
+        }
     }
 }
 

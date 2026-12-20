@@ -6,6 +6,8 @@ import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.calibration.StoredCalibration
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.CapturedShot
+import de.dartsiq.dartvision.diagnostics.AppLog
+import de.dartsiq.dartvision.diagnostics.Problem
 import de.dartsiq.dartvision.geometry.BoardField
 import de.dartsiq.dartvision.vision.detection.CameraPose
 import de.dartsiq.dartvision.vision.detection.DartDetection
@@ -54,6 +56,8 @@ data class ThrowEntry(
     val event: String? = null,
     /** Vom Spieler auf der Scheibe korrigierte Lage (Scheiben-mm), null = Lage der Erkennung. */
     val correctedMm: de.dartsiq.dartvision.geometry.Point2? = null,
+    /** Auswertung gescheitert (technischer Grund in [message]); der Dart zählt nicht. */
+    val failed: Problem? = null,
 ) {
     val isRemoval: Boolean get() = event == EVENT_REMOVAL
 
@@ -78,6 +82,8 @@ data class ThrowUiState(
     val total: Int = 0,
     /** In dieser Sitzung liegt ein Leerbild vor (Kalibrierfoto oder als leer erkanntes Foto). */
     val hasEmpty: Boolean = false,
+    /** Störung der Erkennung für den Spieler; null = alles in Ordnung. */
+    val problem: Problem? = null,
 ) {
     companion object {
         /** Wie die Eigenschaft dart_set in CVAT (docs/annotation-guide.md). */
@@ -98,13 +104,16 @@ class ThrowController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mutex = Mutex()
     private val model: OnnxTipModel? = try {
-        OnnxTipModel.load(context)
-    } catch (e: Exception) {
-        android.util.Log.e("DartVision", "Spitzen-Modell konnte nicht geladen werden", e)
+        AppLog.guard("Laden des Modells") { OnnxTipModel.load(context) }
+    } catch (e: LinkageError) {
+        AppLog.e("ONNX Runtime fehlt", e)
         null
     }
 
-    private val _state = MutableStateFlow(ThrowUiState(modelName = model?.name))
+    /** Dauerhafte Störung, solange kein Wurf gescheitert ist. */
+    private val baseProblem: Problem? = if (model == null) Problem.MODEL_MISSING else null
+
+    private val _state = MutableStateFlow(ThrowUiState(modelName = model?.name, problem = baseProblem))
     val state: StateFlow<ThrowUiState> = _state.asStateFlow()
 
     private val _finishedRounds = MutableSharedFlow<List<ThrowEntry>>(extraBufferCapacity = 4)
@@ -179,9 +188,9 @@ class ThrowController(
         scope.launch {
             mutex.withLock {
                 finishRound()
-                _state.update { it.copy(round = emptyList(), info = "Leere Scheibe wird fotografiert – bitte noch nicht werfen") }
+                _state.update { it.copy(round = emptyList(), problem = baseProblem, info = "Leere Scheibe wird fotografiert – bitte noch nicht werfen") }
                 camera.requestEmptyBoard()
-                android.util.Log.i("DartVision", "Neue Runde von Hand (letztes Foto ${previous?.name})")
+                AppLog.i("Neue Runde von Hand (letztes Foto ${previous?.name})")
             }
         }
     }
@@ -204,12 +213,7 @@ class ThrowController(
             // Beides braucht jedes Wurffoto: gleichzeitig lesen
             val region = if (shot.isCalibration) null else async(Dispatchers.Default) { decodeRegion(shot.jpeg) }
             val thumbnail = withContext(Dispatchers.Default) {
-                try {
-                    FrameDecoder.thumbnail(shot.jpeg)
-                } catch (e: Exception) {
-                    android.util.Log.e("DartVision", "Vorschau von ${shot.name} nicht lesbar", e)
-                    null
-                }
+                AppLog.guard("Lesen der Vorschau von ${shot.name}") { FrameDecoder.thumbnail(shot.jpeg) }
             }
             val decoded = region?.await()
             mutex.withLock {
@@ -238,12 +242,7 @@ class ThrowController(
     /** Bildbereich der Scheibe samt Kennung der Kalibrierung, zu der er gehört; null, wenn (noch) nicht möglich. */
     private fun decodeRegion(jpeg: ByteArray): Pair<String, RgbFrame>? {
         val stored = currentCalibration() ?: return null
-        return try {
-            keyOf(stored) to FrameDecoder.decode(jpeg, regionOf(stored))
-        } catch (e: Exception) {
-            android.util.Log.e("DartVision", "Bildbereich nicht lesbar", e)
-            null
-        }
+        return AppLog.guard("Lesen des Bildbereichs") { keyOf(stored) to FrameDecoder.decode(jpeg, regionOf(stored)) }
     }
 
     /** Liest das Leerbild vorab, damit der erste Dart der Runde nicht darauf wartet. */
@@ -254,11 +253,9 @@ class ThrowController(
                 val stored = currentCalibration() ?: return@withLock
                 if (empty !== s || s.name in frames) return@withLock
                 withContext(Dispatchers.Default) {
-                    try {
+                    AppLog.guard("Vorbereiten des Leerbilds") {
                         evaluatorFor(stored, s.jpeg)
                         frames[s.name] = FrameDecoder.decode(s.jpeg, regionOf(stored))
-                    } catch (e: Exception) {
-                        android.util.Log.e("DartVision", "Leerbild konnte nicht vorbereitet werden", e)
                     }
                 }
             }
@@ -328,7 +325,7 @@ class ThrowController(
             try {
                 camera.writeSessionText("photo_check.csv", "text/csv", text)
             } catch (e: Exception) {
-                android.util.Log.e("DartVision", "photo_check.csv konnte nicht geschrieben werden", e)
+                AppLog.e("photo_check.csv konnte nicht geschrieben werden", e)
             }
         }
     }
@@ -344,7 +341,7 @@ class ThrowController(
         frames.keys.retainAll(setOf(s.name))
         // Kalibrierfoto (Start, Fortsetzen, nach dem Hintergrund): abgebrochene Runde, nichts ansagen
         if (shot != null) finishRound()
-        _state.update { it.copy(round = emptyList(), hasEmpty = true, info = info) }
+        _state.update { it.copy(round = emptyList(), hasEmpty = true, info = info, problem = baseProblem) }
         prepareEmpty(s)
         if (shot != null) calibration.refreshFrom(shot)
     }
@@ -382,7 +379,7 @@ class ThrowController(
                 val result = (outcome as? de.dartsiq.dartvision.vision.detection.ThrowOutcome.Hit)?.evaluation
                 val removal = outcome as? de.dartsiq.dartvision.vision.detection.ThrowOutcome.Removal
                 if (removal != null) {
-                    android.util.Log.i("DartVision", "${current.name}: Entnahme erkannt (Verhältnis %.2f) – kein Wurf".format(java.util.Locale.ROOT, removal.ratio))
+                    AppLog.i("${current.name}: Entnahme erkannt (Verhältnis %.2f) – kein Wurf".format(java.util.Locale.ROOT, removal.ratio))
                 }
                 current.timing?.apply {
                     mark(ThrowTiming.T_EVALUATED)
@@ -397,7 +394,7 @@ class ThrowController(
                 val keep = setOfNotNull(emptyShot?.name, current.name)
                 frames.keys.retainAll(keep)
                 ThrowEntry(
-                    current.name, before.name, emptyShot?.name, dartSet, result?.result, result?.detection,
+                    current.name, before.name, emptyShot?.name, dartSet, result?.result?.withoutModelEstimated(), result?.detection,
                     durationMs = System.currentTimeMillis() - start,
                     message = when {
                         removal != null -> "Darts gezogen – kein Wurf"
@@ -407,9 +404,22 @@ class ThrowController(
                     event = if (removal != null) ThrowEntry.EVENT_REMOVAL else null,
                 )
             }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            android.util.Log.e("DartVision", "Auswertung fehlgeschlagen", e)
-            ThrowEntry(current.name, before.name, empty?.name, dartSet, null, null, message = "Auswertung fehlgeschlagen: ${e.message}")
+            AppLog.e("Auswertung von ${current.name} fehlgeschlagen", e)
+            ThrowEntry(
+                current.name, before.name, empty?.name, dartSet, null, null,
+                message = "Auswertung fehlgeschlagen: ${e.message}", failed = Problem.THROW_FAILED,
+            )
+        } catch (e: OutOfMemoryError) {
+            // Bilder freigeben, der nächste Wurf liest sie neu
+            frames.clear()
+            AppLog.e("Auswertung von ${current.name}: zu wenig Speicher", e)
+            ThrowEntry(
+                current.name, before.name, empty?.name, dartSet, null, null,
+                message = "Zu wenig Speicher für die Auswertung", failed = Problem.OUT_OF_MEMORY,
+            )
         }
         _state.update { it.copy(busy = false) }
         add(entry)
@@ -421,6 +431,11 @@ class ThrowController(
             }
         }
     }
+
+    /** Ohne Modell ist die Spitze deutlich ungenauer (Median 3,3 statt 0,4 mm): nie als bestätigt ausgeben. */
+    private fun ThrowResult.withoutModelEstimated(): ThrowResult =
+        if (model != null || status != HitStatus.CONFIRMED) this
+        else copy(status = HitStatus.ESTIMATED, notes = notes + "ohne Modell")
 
     /**
      * Ergebnis eines Wurfs ist auf dem Bildschirm sichtbar (erster Frame nach der Aktualisierung).
@@ -447,7 +462,7 @@ class ThrowController(
             try {
                 camera.writeSessionText(ThrowTiming.FILE_NAME, "text/csv", text)
             } catch (e: Exception) {
-                android.util.Log.e("DartVision", "timing.csv konnte nicht geschrieben werden", e)
+                AppLog.e("timing.csv konnte nicht geschrieben werden", e)
             }
         }
     }
@@ -484,6 +499,7 @@ class ThrowController(
 
     private suspend fun add(entry: ThrowEntry) {
         all += entry
+        AppLog.i("${entry.image}: ${entry.result?.let { "${it.field.label} ${it.status}" } ?: entry.message} (${entry.durationMs} ms)")
         if (entry.isRemoval) {
             camera.setPulling(true)
             // Kein Wurf: Runde und Spielstand bleiben, nur Hinweis und Protokoll
@@ -495,7 +511,8 @@ class ThrowController(
             it.copy(
                 round = it.round + entry,
                 total = all.size,
-                info = entry.message ?: "Wurf ${it.round.size + 1}: %.1f s (%s)".format(java.util.Locale.ROOT, entry.durationMs / 1000.0, timing ?: ""),
+                problem = entry.failed ?: baseProblem,
+                info = entry.failed?.playerText ?: entry.message ?: "Wurf ${it.round.size + 1}: %.1f s (%s)".format(java.util.Locale.ROOT, entry.durationMs / 1000.0, timing ?: ""),
             )
         }
         writeLog()
@@ -513,7 +530,7 @@ class ThrowController(
             try {
                 camera.writeSessionText(ThrowLog.FILE_NAME, "text/csv", text)
             } catch (e: Exception) {
-                android.util.Log.e("DartVision", "throws.csv konnte nicht geschrieben werden", e)
+                AppLog.e("throws.csv konnte nicht geschrieben werden", e)
             }
         }
     }

@@ -24,8 +24,11 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import de.dartsiq.dartvision.config.AppConfig
+import de.dartsiq.dartvision.diagnostics.AppLog
+import de.dartsiq.dartvision.diagnostics.Problem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,10 +45,13 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -223,7 +229,33 @@ class CameraController(
         }
     }
 
+    /** Stellt die Verbindung wieder her (nach einem Ausfall), sobald [bind] einmal aufgerufen wurde. */
+    private var connectAgain: (() -> Unit)? = null
+
+    /** Laut CameraX belegt eine andere App die Kamera. */
+    @Volatile
+    private var usedByOtherApp = false
+
+    private fun reconnect() {
+        connectAgain?.invoke()
+    }
+
     fun bind(owner: LifecycleOwner, previewView: PreviewView) {
+        connectAgain = { connect(owner, previewView) }
+        gravitySensor.start()
+        reconnect()
+        startWatch { owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+    }
+
+    private fun onCameraState(state: androidx.camera.core.CameraState) {
+        val code = state.error?.code
+        usedByOtherApp = code == androidx.camera.core.CameraState.ERROR_CAMERA_IN_USE ||
+            code == androidx.camera.core.CameraState.ERROR_MAX_CAMERAS_IN_USE
+        if (code == null) AppLog.i("Kamera: ${state.type}")
+        else AppLog.w("Kamera: ${state.type}, CameraX-Fehler $code", state.error?.cause)
+    }
+
+    private fun connect(owner: LifecycleOwner, previewView: PreviewView) {
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             try {
@@ -277,7 +309,8 @@ class CameraController(
                 camera = cam
                 imageCapture = capture
                 sensorRotationDegrees = cam.cameraInfo.sensorRotationDegrees
-                gravitySensor.start()
+                cam.cameraInfo.cameraState.removeObservers(owner)
+                cam.cameraInfo.cameraState.observe(owner) { onCameraState(it) }
 
                 val zoom = cam.cameraInfo.zoomState.value
                 // Nur Hauptkamera: nicht unter 1× (Ultraweitwinkel), höchstens leichter Zoom
@@ -297,6 +330,8 @@ class CameraController(
                     )
                 }
             } catch (e: Exception) {
+                // Ohne Frames meldet die Überwachung den Ausfall und versucht es erneut
+                AppLog.e("Kamera konnte nicht gestartet werden", e)
                 _state.update { it.copy(error = "Kamera konnte nicht gestartet werden: ${e.message}") }
             }
         }, context.mainExecutor)
@@ -407,19 +442,19 @@ class CameraController(
         val before = snapshot()
         _state.update { it.copy(isCapturing = true) }
         try {
-            val bytes = takeJpeg(capture)
+            val bytes = photo(capture)
             val up = gravitySensor.gravity?.let { GravitySensor.upInImage(it, sensorRotationDegrees) }
-            withContext(Dispatchers.IO) {
-                store.saveImage("$name.jpg", bytes)
-                store.writeText("$name.json", "application/json", metadata(name, index, MODE_CALIBRATION, before, snapshot()).toString(2))
-            }
+            if (storesSession) saveShot(name, bytes, metadata(name, index, MODE_CALIBRATION, before, snapshot()))
             _state.update { it.copy(isCapturing = false, savedCount = index, lastSaved = "${store.sessionName}/$name.jpg") }
             val empty = looksEmpty(thumbnail)
             if (empty) sessionHasEmpty = true
             _shots.tryEmit(CapturedShot(name, bytes, boardEmpty = empty, isCalibration = true))
             CalibrationShot(bytes, up, name, empty)
+        } catch (e: CancellationException) {
+            _state.update { it.copy(isCapturing = false) }
+            throw e
         } catch (e: Exception) {
-            _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
+            captureFailed(name, e)
             null
         }
     }
@@ -571,9 +606,59 @@ class CameraController(
             try {
                 store.replaceText("stability.csv", "text/csv", text)
             } catch (e: Exception) {
-                android.util.Log.e("DartVision", "stability.csv konnte nicht geschrieben werden", e)
+                AppLog.e("stability.csv konnte nicht geschrieben werden", e)
             }
         }
+    }
+
+    private val watch = CameraWatch()
+    private var watchJob: kotlinx.coroutines.Job? = null
+
+    /** Überwacht, ob die Kamera Bilder liefert, und verbindet sie bei einem Ausfall neu. */
+    private fun startWatch(isForeground: () -> Boolean) {
+        if (watchJob != null) return
+        watchJob = scope.launch {
+            while (true) {
+                delay(WATCH_TICK_MS)
+                val reconnect = watch.update(System.nanoTime() / 1_000_000, frameCounter, _state.value.brightness, isForeground())
+                updateCameraProblem(
+                    when (watch.failure) {
+                        CameraWatch.Failure.NO_FRAMES -> if (usedByOtherApp) Problem.CAMERA_IN_USE else Problem.CAMERA_LOST
+                        CameraWatch.Failure.DARK -> Problem.CAMERA_DARK
+                        null -> null
+                    },
+                )
+                if (reconnect) {
+                    AppLog.w("Kamera wird neu verbunden")
+                    reconnect()
+                }
+            }
+        }
+    }
+
+    private fun updateCameraProblem(problem: Problem?) {
+        val old = _state.value.problem
+        if (problem == old || (problem == null && old?.blocksCamera != true)) return
+        if (problem != null) AppLog.w("Kamera gestört: $problem") else AppLog.i("Kamera liefert wieder Bilder")
+        _state.update { it.copy(problem = problem) }
+    }
+
+    /** Meldet eine Störung; ein Kameraausfall geht vor. */
+    private fun raise(problem: Problem) = _state.update { if (it.problem?.blocksCamera == true) it else it.copy(problem = problem) }
+
+    private fun clear(problem: Problem) = _state.update { if (it.problem == problem) it.copy(problem = null) else it }
+
+    private fun captureFailed(name: String, e: Exception) {
+        AppLog.e("Aufnahme $name fehlgeschlagen", e)
+        raise(Problem.CAPTURE_FAILED)
+        _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
+    }
+
+    /** Foto mit Zeitgrenze: Antwortet die Kamera nicht, darf das die Aufnahme nicht für immer blockieren. */
+    private suspend fun photo(capture: ImageCapture): ByteArray {
+        val bytes = withTimeoutOrNull(CAPTURE_TIMEOUT_MS) { takeJpeg(capture) } ?: throw IOException("Kamera antwortet nicht")
+        clear(Problem.CAPTURE_FAILED)
+        return bytes
     }
 
     fun clearError() {
@@ -594,7 +679,7 @@ class CameraController(
         val before = snapshot()
         _state.update { it.copy(isCapturing = true) }
         try {
-            val bytes = takeJpeg(capture)
+            val bytes = photo(capture)
             val jpegAt = System.nanoTime()
             if (storesSession) {
                 val meta = metadata(name, index, mode, before, snapshot()).apply { extra.forEach { (k, v) -> put(k, v) } }
@@ -623,8 +708,12 @@ class CameraController(
                 )
             }
             true
+        } catch (e: CancellationException) {
+            // Auto-Foto während der Aufnahme beendet (z. B. Pause): kein Fehler
+            _state.update { it.copy(isCapturing = false) }
+            throw e
         } catch (e: Exception) {
-            _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
+            captureFailed(name, e)
             false
         }
     }
@@ -633,8 +722,10 @@ class CameraController(
         try {
             store.saveImage("$name.jpg", jpeg)
             store.writeText("$name.json", "application/json", meta.toString(2))
+            clear(Problem.STORAGE_FAILED)
         } catch (e: Exception) {
-            android.util.Log.e("DartVision", "$name konnte nicht gespeichert werden", e)
+            AppLog.e("$name konnte nicht gespeichert werden", e)
+            raise(Problem.STORAGE_FAILED)
             _state.update { it.copy(error = "Foto konnte nicht gespeichert werden: ${e.message}") }
         }
     }
@@ -652,6 +743,8 @@ class CameraController(
                         cont.resume(data)
                     } catch (e: Exception) {
                         cont.resumeWithException(e)
+                    } catch (e: OutOfMemoryError) {
+                        cont.resumeWithException(IOException("Zu wenig Speicher für das Foto", e))
                     } finally {
                         image.close()
                     }
@@ -725,6 +818,7 @@ class CameraController(
     }
 
     fun release() {
+        connectAgain = null
         autoJob?.cancel()
         beeper.release()
         seriesActive = false
@@ -740,6 +834,10 @@ class CameraController(
         const val MODE_CALIBRATION = "calibration"
         const val MODE_AUTO = "auto"
         const val AUTO_TICK_MS = 100L
+        const val WATCH_TICK_MS = 500L
+
+        /** Ein Foto dauert 0,5 bis 1,7 s. */
+        const val CAPTURE_TIMEOUT_MS = 10_000L
 
         /** Gewicht eines Frames im gleitenden Mittel der Bewegung (bei 30 Bildern/s rund 1 s). */
         const val MOTION_AVERAGE_WEIGHT = 0.03f

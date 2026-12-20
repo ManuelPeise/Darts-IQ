@@ -201,7 +201,7 @@ class PerfMonitor(context: Context) {
         try {
             task()
         } catch (e: Exception) {
-            android.util.Log.w("DartVision", "Leistungsmessung fehlgeschlagen", e)
+            AppLog.w("Leistungsmessung fehlgeschlagen", e)
         }
     }
 

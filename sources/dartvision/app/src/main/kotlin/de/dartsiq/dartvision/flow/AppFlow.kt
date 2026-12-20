@@ -1,5 +1,6 @@
 package de.dartsiq.dartvision.flow
 
+import de.dartsiq.dartvision.diagnostics.Problem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +31,8 @@ sealed interface CalibrationResult {
  * Ablauf der App als reine Zustandsmaschine, ohne Android und ohne UI. Wirkungen (Auto-Foto, Kalibrierung) löst
  * [AppCoordinator] aus. Mit [autoStart] folgt auf die erste gültige Kalibrierung direkt das Spiel.
  *
- * Ein laufendes oder pausiertes Spiel bleibt bestehen, wenn unterwegs neu kalibriert wird oder das fehlschlägt.
+ * Ein laufendes oder pausiertes Spiel bleibt bestehen, wenn unterwegs die Kamera ausfällt, neu kalibriert wird oder
+ * das fehlschlägt; der Spielbildschirm zeigt dann einen Hinweis.
  */
 class AppFlow(private val autoStart: Boolean) {
     private val _state = MutableStateFlow<AppState>(AppState.Initializing)
@@ -38,15 +40,15 @@ class AppFlow(private val autoStart: Boolean) {
 
     private var calibration: CalibrationResult = CalibrationResult.Busy
 
-    fun onCamera(ready: Boolean, failed: Boolean) {
+    /** [problem]: Die Kamera liefert kein brauchbares Bild. */
+    fun onCamera(ready: Boolean, problem: Problem?) {
         val s = _state.value
-        val waiting = s is AppState.Initializing || (s is AppState.Error && s.kind == ErrorKind.CAMERA)
-        if (!waiting) return
-        if (ready) {
+        if (s is AppState.Playing || s is AppState.Paused) return
+        if (problem != null) {
+            _state.value = AppState.Error(ErrorKind.CAMERA, problem.playerText)
+        } else if (ready && (s is AppState.Initializing || (s is AppState.Error && s.kind == ErrorKind.CAMERA))) {
             _state.value = AppState.Calibrating
             onCalibration(calibration)
-        } else if (failed) {
-            _state.value = AppState.Error(ErrorKind.CAMERA, "Die Kamera konnte nicht gestartet werden. Bitte die App schließen und neu öffnen.")
         }
     }
 

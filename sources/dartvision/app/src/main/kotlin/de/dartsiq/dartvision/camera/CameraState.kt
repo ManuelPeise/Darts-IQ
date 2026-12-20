@@ -1,5 +1,7 @@
 package de.dartsiq.dartvision.camera
 
+import de.dartsiq.dartvision.diagnostics.Problem
+
 /** Zustand der Kamera für die Oberfläche. */
 data class CameraState(
     val isReady: Boolean = false,
@@ -24,6 +26,9 @@ data class CameraState(
     val sessionName: String = "",
     val savedCount: Int = 0,
     val lastSaved: String? = null,
+    /** Störung mit Text für Spieler; null = alles in Ordnung. */
+    val problem: Problem? = null,
+    /** Technischer Fehlertext, nur für den Einrichten-Bildschirm. */
     val error: String? = null,
 ) {
     /** Wirklich ruhig (wie vor der Kalibrierung verlangt). */

@@ -2,6 +2,7 @@ package de.dartsiq.dartvision.calibration
 
 import android.content.Context
 import android.graphics.Bitmap
+import de.dartsiq.dartvision.diagnostics.AppLog
 import org.json.JSONObject
 import java.io.File
 
@@ -17,7 +18,7 @@ class CalibrationStore(context: Context, private val storePreview: Boolean) {
     fun load(): StoredCalibration? = try {
         if (jsonFile.exists()) StoredCalibration.fromJson(JSONObject(jsonFile.readText())) else null
     } catch (e: Exception) {
-        android.util.Log.w("DartVision", "Kalibrierung konnte nicht geladen werden", e)
+        AppLog.w("Kalibrierung konnte nicht geladen werden", e)
         null
     }
 
