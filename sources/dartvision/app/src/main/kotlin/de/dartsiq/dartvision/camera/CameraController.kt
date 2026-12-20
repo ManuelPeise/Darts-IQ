@@ -649,6 +649,12 @@ class CameraController(
     private fun clear(problem: Problem) = _state.update { if (it.problem == problem) it.copy(problem = null) else it }
 
     private fun captureFailed(name: String, e: Exception) {
+        if (awaitingFreshBoard) {
+            // App ging in den Hintergrund oder es wird neu kalibriert: Das Foto wird nicht mehr gebraucht
+            AppLog.w("Aufnahme $name abgebrochen: ${e.message}")
+            _state.update { it.copy(isCapturing = false) }
+            return
+        }
         AppLog.e("Aufnahme $name fehlgeschlagen", e)
         raise(Problem.CAPTURE_FAILED)
         _state.update { it.copy(isCapturing = false, error = "Aufnahme fehlgeschlagen: ${e.message}") }
