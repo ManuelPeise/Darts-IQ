@@ -19,6 +19,7 @@ data class AppConfig(
     val backend: BackendConfig = BackendConfig(),
     val capture: CaptureConfig = CaptureConfig(),
     val timing: TimingConfig = TimingConfig(),
+    val display: DisplayConfig = DisplayConfig(),
 ) {
     init {
         require(!measurePerformance || storeSessions) { "Messwerte brauchen eine gespeicherte Sitzung" }
@@ -78,4 +79,12 @@ data class TimingConfig(
     val calibrationRetryMs: Long = 10_000,
     /** Abstand der Prüfungen, ob sich die Kamera bewegt hat. */
     val shiftCheckMs: Long = 2000,
+)
+
+/** Abdunkeln des Displays im laufenden Spiel. */
+data class DisplayConfig(
+    /** Helligkeit 0–1; 0,2 bleibt in Innenräumen lesbar. */
+    val dimmedBrightness: Float = 0.2f,
+    /** Zeit ohne Berührung bis zum Abdunkeln. */
+    val dimAfterMs: Long = 10_000,
 )

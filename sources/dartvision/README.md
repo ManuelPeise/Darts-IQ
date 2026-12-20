@@ -83,6 +83,8 @@ Für einen Kaltstart die App vorher ganz schließen; die Abfrage der Kameraberec
 - **Diagnose teilen** (Startbildschirm, Einrichten, Pause) legt eine ZIP-Datei unter `Download/DartMetrics-Vision` ab.
 - Tokens und Verbindungscodes dürfen nie ins Protokoll.
 
+Im laufenden Spiel dunkelt das Display nach 10 s ohne Berührung ab, Antippen macht es wieder hell (`DisplayConfig`).
+
 ## Voraussetzungen
 
 - Android Studio (aktuelle Version mit Unterstützung für AGP 9.3), JDK 17 oder neuer (in Android Studio enthalten)

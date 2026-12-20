@@ -18,10 +18,12 @@ import de.dartsiq.dartvision.diagnostics.AppLog
 import de.dartsiq.dartvision.diagnostics.DiagnosticsExport
 import de.dartsiq.dartvision.diagnostics.PerfMonitor
 import de.dartsiq.dartvision.flow.AppCoordinator
+import de.dartsiq.dartvision.flow.AppState
 import de.dartsiq.dartvision.ui.CameraPermissionGate
 import de.dartsiq.dartvision.ui.CameraScreen
 import de.dartsiq.dartvision.ui.DartVisionTheme
 import de.dartsiq.dartvision.ui.ScoreboardState
+import de.dartsiq.dartvision.ui.ScreenDimmer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var throws: ThrowController
     private lateinit var coordinator: AppCoordinator
     private lateinit var caller: ScoreCaller
+    private lateinit var dimmer: ScreenDimmer
     private val config = AppConfig.forBuild(BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME)
 
     /** null, wenn dieser Build nicht misst. */
@@ -68,7 +71,13 @@ class MainActivity : ComponentActivity() {
         coordinator = AppCoordinator(controller, calibration, autoStart = config.autoStartGame)
         caller = ScoreCaller(applicationContext)
         AppLog.i("Modell: ${throws.state.value.modelName ?: "fehlt"}")
-        uiScope.launch { coordinator.state.collect { AppLog.i("Zustand: $it") } }
+        dimmer = ScreenDimmer(window, config.display, uiScope)
+        uiScope.launch {
+            coordinator.state.collect {
+                AppLog.i("Zustand: $it")
+                dimmer.setPlaying(it is AppState.Playing)
+            }
+        }
         uiScope.launch {
             throws.finishedRounds.collect { round ->
                 val board = ScoreboardState.fromRound(round)
@@ -146,6 +155,11 @@ class MainActivity : ComponentActivity() {
         perf?.setForeground(true)
         controller.setForeground(true)
         calibration.onReturn()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (::dimmer.isInitialized) dimmer.onTouch()
     }
 
     override fun onStop() {
