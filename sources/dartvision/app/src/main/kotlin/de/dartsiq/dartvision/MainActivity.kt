@@ -2,6 +2,7 @@ package de.dartsiq.dartvision
 
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -157,9 +158,10 @@ class MainActivity : ComponentActivity() {
         calibration.onReturn()
     }
 
-    override fun onUserInteraction() {
-        super.onUserInteraction()
-        if (::dimmer.isInitialized) dimmer.onTouch()
+    /** Nur echtes Antippen zählt; onUserInteraction käme auch bei einer Mausbewegung in der Spiegelung. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && ::dimmer.isInitialized) dimmer.onTouch()
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onStop() {

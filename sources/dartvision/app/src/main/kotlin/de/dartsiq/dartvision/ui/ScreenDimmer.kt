@@ -4,10 +4,12 @@ import android.provider.Settings
 import android.view.Window
 import android.view.WindowManager
 import de.dartsiq.dartvision.config.DisplayConfig
+import de.dartsiq.dartvision.diagnostics.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * Dunkelt das Display im laufenden Spiel nach kurzer Zeit ohne Berührung ab (weniger Wärme und Akkuverbrauch).
@@ -30,8 +32,11 @@ class ScreenDimmer(private val window: Window, private val config: DisplayConfig
         if (!playing) return
         job = scope.launch {
             delay(config.dimAfterMs)
-            // Nur abdunkeln: Ist das Gerät schon dunkler eingestellt, bleibt es dabei
-            if (systemBrightness() > config.dimmedBrightness) setBrightness(config.dimmedBrightness)
+            // Relativ zur Geräteeinstellung: Die Werte sind linear, ein Regler in der Mitte kann schon unter 0,2 liegen
+            val normal = systemBrightness()
+            val dimmed = minOf(normal, maxOf(normal * config.dimFactor, config.minBrightness))
+            AppLog.i("Display gedimmt: %.3f → %.3f".format(Locale.ROOT, normal, dimmed))
+            setBrightness(dimmed)
         }
     }
 

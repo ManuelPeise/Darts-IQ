@@ -83,8 +83,10 @@ data class TimingConfig(
 
 /** Abdunkeln des Displays im laufenden Spiel. */
 data class DisplayConfig(
-    /** Helligkeit 0–1; 0,2 bleibt in Innenräumen lesbar. */
-    val dimmedBrightness: Float = 0.2f,
+    /** Anteil der am Gerät eingestellten Helligkeit. */
+    val dimFactor: Float = 0.3f,
+    /** Untergrenze (0–1), damit die Anzeige lesbar bleibt. */
+    val minBrightness: Float = 0.01f,
     /** Zeit ohne Berührung bis zum Abdunkeln. */
     val dimAfterMs: Long = 10_000,
 )
