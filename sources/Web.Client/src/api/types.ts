@@ -503,6 +503,9 @@ export interface StyleAnalysisDto {
   message: string | null
   gamesAnalysed: number
   darts: number
+  /** Voraussetzung für die Vorlage „Wie ich“ */
+  minGames: number
+  minDarts: number
   scoringAverage: number | null
   trebleRate: number | null
   doubleRate: number | null

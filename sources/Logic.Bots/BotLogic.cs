@@ -126,6 +126,8 @@ namespace Logic.Bots
                 Message = style.Enough ? null : $"Für „Wie ich“ braucht es mindestens {StyleProfiler.MinGames} beendete X01-Spiele mit zusammen {StyleProfiler.MinDarts} Darts.",
                 GamesAnalysed = style.Games,
                 Darts = style.Darts,
+                MinGames = StyleProfiler.MinGames,
+                MinDarts = StyleProfiler.MinDarts,
                 ScoringAverage = style.ScoringAverage is { } avg ? Math.Round(avg, 1) : null,
                 TrebleRate = Percent(style.TrebleHits, style.TrebleAttempts),
                 DoubleRate = Percent(style.DoubleHits, style.DoubleAttempts),

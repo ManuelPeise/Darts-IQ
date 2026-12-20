@@ -43,13 +43,14 @@ export function BotsPage() {
           )}
         />
         <p className="mt-1 text-muted-foreground">
-          Eigene Gegner mit Persönlichkeit. Die Fähigkeiten kommen von einer Vorlage – wie nervenstark, riskant oder konstant dein Bot ist, bestimmst du.
+          Eigene Gegner mit Persönlichkeit. Die Fähigkeiten kommen von einer Vorlage – auch von dir selbst („Wie ich“) –, und wie nervenstark, riskant oder konstant dein Bot ist, bestimmst du.
         </p>
       </div>
 
       {creating && system.data && (
         <Card>
           <h2 className="heading mb-4 text-xl">Neuer Bot</h2>
+          {style.error && <p role="alert" className="mb-4 text-sm text-destructive">Dein Spielstil ließ sich nicht laden: {errorMessage(style.error)}</p>}
           <BotEditor templates={system.data} style={style.data} submitLabel="Bot erstellen" pending={create.isPending}
             error={create.error ? errorMessage(create.error) : undefined}
             onSubmit={(v) => create.mutate(v)} onCancel={() => setCreating(false)} />

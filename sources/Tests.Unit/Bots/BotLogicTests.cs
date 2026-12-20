@@ -112,6 +112,7 @@ namespace Tests.Unit.Bots
 
             Assert.False(analysis.Enough);
             Assert.NotNull(analysis.Message);
+            Assert.Equal((BotRules.StyleMinGames, BotRules.StyleMinDarts), (analysis.MinGames, analysis.MinDarts));
             Assert.Equal(BotErrorTypeEnum.InvalidSetup, ex.ErrorType);
         }
 

@@ -12,6 +12,10 @@
         public int GamesAnalysed { get; set; }
         public int Darts { get; set; }
 
+        /// <summary>So viele beendete X01-Spiele und Darts braucht die Vorlage „Wie ich“.</summary>
+        public int MinGames { get; set; }
+        public int MinDarts { get; set; }
+
         /// <summary>Punkte je Aufnahme weit vor dem Finish (Rest über 170).</summary>
         public double? ScoringAverage { get; set; }
 

@@ -13,10 +13,6 @@ export interface BotEditorValue {
   personality: BotPersonality
 }
 
-/**
- * Formular für eigene Bots: Name, Vorlage (bestimmt die technischen Fähigkeiten) und Persönlichkeit per Regler.
- * Das Budget zwingt zu Abwägungen – wer überall 100 will, muss woanders Abstriche machen.
- */
 /** Vorlage „Wie ich“ als Eintrag der Auswahl. */
 function styleTemplate(style: StyleAnalysisDto): BotDto {
   return {
@@ -35,6 +31,36 @@ function styleTemplate(style: StyleAnalysisDto): BotDto {
   }
 }
 
+/** Vorlage „Wie ich“ ist noch gesperrt: was sie kann und wie viel dafür fehlt. */
+function StyleProgress({ style }: { style: StyleAnalysisDto }) {
+  const goals = [
+    { label: 'Beendete X01-Spiele', value: style.gamesAnalysed, min: style.minGames },
+    { label: 'Darts', value: style.darts, min: style.minDarts },
+  ]
+  return (
+    <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3 text-sm" role="status">
+      <p className="font-semibold">„Wie ich“ – ein Bot, der spielt wie du</p>
+      <p className="text-muted-foreground">
+        Übernimmt Scoring, Doubles und Konstanz aus deinen Spielen. Dafür musst du noch etwas spielen – auch allein unter Training (X01) oder am Board, wenn du dort verbunden bist.
+      </p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {goals.map((g) => (
+          <div key={g.label} className="flex flex-col gap-1">
+            <span className="flex justify-between text-xs text-muted-foreground"><span>{g.label}</span><span className="tabular">{Math.min(g.value, g.min)} / {g.min}</span></span>
+            <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (100 * g.value) / g.min)}%` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Formular für eigene Bots: Name, Vorlage (bestimmt die technischen Fähigkeiten) und Persönlichkeit per Regler.
+ * Das Budget zwingt zu Abwägungen – wer überall 100 will, muss woanders Abstriche machen.
+ */
 export function BotEditor({
   templates: systemTemplates,
   style,
@@ -93,6 +119,7 @@ export function BotEditor({
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="bot-template">Vorlage (Fähigkeiten)</Label>
           <Select id="bot-template" value={baseBotKey} disabled={lockTemplate} onChange={(e) => chooseTemplate(e.target.value)}>
+            {style && !style.enough && !lockTemplate && <option value={STYLE_TEMPLATE_KEY} disabled>Wie ich (noch nicht genug Spiele)</option>}
             {templates.map((t) => (
               <option key={t.key} value={t.key}>{t.name} · {'●'.repeat(t.strengthLevel)}{'○'.repeat(5 - t.strengthLevel)}</option>
             ))}
@@ -112,7 +139,7 @@ export function BotEditor({
           {style.favoriteDoubles.length > 0 && <p className="text-muted-foreground">Lieblingsdoubles: {style.favoriteDoubles.join(', ')}</p>}
         </div>
       )}
-      {style && !style.enough && !lockTemplate && <p className="text-xs text-subtle-foreground">{style.message}</p>}
+      {style && !style.enough && !lockTemplate && <StyleProgress style={style} />}
       {template && (
         <p className="text-sm text-muted-foreground">
           Fähigkeiten: Overall {template.skill.overall} · Scoring {template.skill.scoring} · Doubles {template.skill.doubles} · Checkout {template.skill.checkout}
