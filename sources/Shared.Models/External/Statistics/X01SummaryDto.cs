@@ -13,6 +13,9 @@
         public decimal ThreeDartAverage { get; set; }
         public decimal First9Average { get; set; }
 
+        /// <summary>3-Dart-Average der letzten 10 Legs; leer, solange es nicht mehr Legs gibt.</summary>
+        public decimal? RecentAverage { get; set; }
+
         public int CheckoutAttempts { get; set; }
         public int CheckoutHits { get; set; }
 
@@ -29,6 +32,14 @@
         public int Count180 { get; set; }
         public int Count140Plus { get; set; }
         public int Count100Plus { get; set; }
+    }
+
+    /// <summary>Dieselben Kennzahlen für alle Spiele und getrennt nach Bereich.</summary>
+    public class X01OverviewDto
+    {
+        public X01SummaryDto Total { get; set; } = new();
+        public X01SummaryDto Training { get; set; } = new();
+        public X01SummaryDto Match { get; set; } = new();
     }
 
     public class TrendPointDto

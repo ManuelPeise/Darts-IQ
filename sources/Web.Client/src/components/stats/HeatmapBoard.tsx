@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { HeatmapDto } from '@/api/types'
 import { BoardFace } from '@/components/board/BoardFace'
 import { BOARD_MM, fieldAt } from '@/lib/dartboard'
-import { fmtInt, fmtPct } from './format'
+import { fmtPct } from './format'
 
 /** Halbe Kantenlänge des Bilds in mm und Rastergröße der Dichte. */
 const EXTENT = 200
@@ -97,8 +97,7 @@ export function HeatmapBoard({ heatmap }: { heatmap: HeatmapDto }) {
   if (heatmap.totalDarts === 0) {
     return <p className="py-10 text-center text-muted-foreground">Noch keine Darts in diesem Zeitraum.</p>
   }
-  const top = heatmap.cells.slice(0, 5)
-  const exact = heatmap.points.length
+  const top = heatmap.cells.slice(0, 4)
 
   return (
     <div className="flex flex-col gap-4">
@@ -108,9 +107,6 @@ export function HeatmapBoard({ heatmap }: { heatmap: HeatmapDto }) {
         {image && <image href={image} x={-EXTENT} y={-EXTENT} width={2 * EXTENT} height={2 * EXTENT} />}
         <BoardFace outline />
       </svg>
-      <div className="mx-auto flex w-full max-w-64 items-center gap-2 text-xs text-muted-foreground" aria-hidden="true">
-        selten<span className="h-2 flex-1 rounded-full bg-[linear-gradient(90deg,#1F9D55,#F2C93C,#D9363E)]" />häufig
-      </div>
       <div className="flex flex-wrap justify-center gap-2 text-sm">
         {top.map((c) => (
           <span key={c.label} className="rounded-full bg-surface-2 px-3 py-1">
@@ -121,11 +117,6 @@ export function HeatmapBoard({ heatmap }: { heatmap: HeatmapDto }) {
           Miss {fmtPct(heatmap.totalDarts ? (heatmap.misses / heatmap.totalDarts) * 100 : 0)}
         </span>
       </div>
-      <p className="text-center text-xs text-subtle-foreground">
-        {exact > 0
-          ? `${fmtInt(exact)} von ${fmtInt(heatmap.totalDarts)} Darts mit genauer Lage von der Kamera. Die übrigen sind über ihr Feld verteilt.`
-          : 'Noch ohne genaue Lage: Darts sind über ihr Feld verteilt. Mit der Kamera werden es einzelne Punkte.'}
-      </p>
     </div>
   )
 }

@@ -19,6 +19,17 @@ namespace Logic.Statistics
     /// </summary>
     public class StatisticsLogic : ALogicBase, IStatisticsLogic
     {
+        private const int RecentLegs = 10;
+
+        /// <summary>Höchster Rest, der mit drei Darts und Double Out möglich ist.</summary>
+        private const int MaxCheckout = 170;
+
+        /// <summary>Reste bis 170, für die es mit Double Out kein Finish gibt.</summary>
+        private static readonly HashSet<int> ImpossibleCheckouts = [159, 162, 163, 165, 166, 168, 169];
+
+        private static readonly (int From, int To)[] ScoreRanges = [(0, 39), (40, 59), (60, 99), (100, 139), (140, 179), (180, 180)];
+        private static readonly (int From, int To)[] CheckoutRanges = [(2, 40), (41, 60), (61, 100), (101, MaxCheckout)];
+
         private readonly IUnitOfWork _unitOfWork;
         private readonly IGameStateProvider _gameStateProvider;
         private readonly IProfileAccessChecker _accessChecker;
@@ -37,6 +48,19 @@ namespace Logic.Statistics
             await EnsureAccessAsync(viewerUserId, userId, ct);
             var rows = await _unitOfWork.Statistics.GetX01LegStatsAsync(userId, Filter(query, null), ct);
             return BuildSummary(userId, rows);
+        }
+
+        public async Task<X01OverviewDto> GetX01OverviewAsync(long viewerUserId, long userId, StatisticsQuery query, CancellationToken ct = default)
+        {
+            await EnsureAccessAsync(viewerUserId, userId, ct);
+            var rows = await _unitOfWork.Statistics.GetX01LegStatsAsync(userId, Filter(query, null) with { Kind = null }, ct);
+
+            return new X01OverviewDto
+            {
+                Total = BuildSummary(userId, rows),
+                Training = BuildSummary(userId, rows.Where(r => r.Game.Kind == GameKindEnum.Training).ToList()),
+                Match = BuildSummary(userId, rows.Where(r => r.Game.Kind == GameKindEnum.Match).ToList())
+            };
         }
 
         public async Task<IReadOnlyList<TrendPointDto>> GetX01TrendAsync(long viewerUserId, long userId, TrendQuery query, CancellationToken ct = default)
@@ -70,6 +94,12 @@ namespace Logic.Statistics
             var darts = rows.Sum(r => r.DartsThrown);
             var attempts = rows.Sum(r => r.CheckoutAttempts);
             var hits = rows.Sum(r => r.CheckoutHits);
+            var recent = rows
+                .OrderByDescending(r => r.Game.CreatedAt)
+                .ThenByDescending(r => r.GameId)
+                .ThenByDescending(r => r.LegNumber)
+                .Take(RecentLegs)
+                .ToList();
 
             return new X01SummaryDto
             {
@@ -81,6 +111,7 @@ namespace Logic.Statistics
                 DartsThrown = darts,
                 ThreeDartAverage = Average(points, darts),
                 First9Average = Average(rows.Sum(r => r.First9Points), rows.Sum(r => r.First9Darts)),
+                RecentAverage = rows.Count > RecentLegs ? Average(recent.Sum(r => r.PointsScored), recent.Sum(r => r.DartsThrown)) : null,
                 CheckoutAttempts = attempts,
                 CheckoutHits = hits,
                 CheckoutRate = Rate(hits, attempts),
@@ -91,6 +122,95 @@ namespace Logic.Statistics
                 Count140Plus = rows.Sum(r => r.Count140Plus),
                 Count100Plus = rows.Sum(r => r.Count100Plus)
             };
+        }
+
+        // ------------------------------------------------------------------ X01 Aufnahmen
+
+        public async Task<X01DetailsDto> GetX01DetailsAsync(long viewerUserId, long userId, StatisticsQuery query, CancellationToken ct = default)
+        {
+            await EnsureAccessAsync(viewerUserId, userId, ct);
+            var games = await _unitOfWork.Statistics.GetGamesAsync(userId, Filter(query, GameModeEnum.X01), ct);
+
+            var result = new X01DetailsDto();
+            var points = new List<int>();
+            var dartScores = new int[3];
+            var dartCounts = new int[3];
+            var chances = new int[CheckoutRanges.Length];
+            var hits = new int[CheckoutRanges.Length];
+
+            foreach (var game in games)
+            {
+                var state = _gameStateProvider.Replay(game);
+                if (state.Setup.Settings is not X01Settings settings)
+                {
+                    continue;
+                }
+
+                foreach (var participantId in UserParticipantIds(game, userId))
+                {
+                    // Wie player_leg_stats nur abgeschlossene Legs, damit die Zahlen zur Übersicht passen.
+                    foreach (var leg in state.Legs.Where(l => l.WinnerParticipantId != null))
+                    {
+                        var won = leg.WinnerParticipantId == participantId;
+                        if (state.Setup.Participants.Count > 1)
+                        {
+                            CountStarter(result, leg.StarterParticipantId == participantId, won);
+                        }
+
+                        var remaining = settings.StartScore;
+                        foreach (var turn in leg.Turns.Where(t => t.ParticipantId == participantId).OrderBy(t => t.TurnNumber))
+                        {
+                            result.Visits++;
+
+                            if (settings.OutMode == X01OutModeEnum.Double && remaining <= MaxCheckout && !ImpossibleCheckouts.Contains(remaining))
+                            {
+                                var range = Array.FindIndex(CheckoutRanges, r => remaining >= r.From && remaining <= r.To);
+                                chances[range]++;
+                                hits[range] += won && !turn.IsBust && turn.Points == remaining ? 1 : 0;
+                            }
+
+                            if (turn.IsBust)
+                            {
+                                result.Busts++;
+                                continue;
+                            }
+
+                            points.Add(turn.Points);
+                            remaining -= turn.Points;
+                            for (var i = 0; i < turn.Darts.Count; i++)
+                            {
+                                dartScores[i] += turn.Darts[i].Dart.Score;
+                                dartCounts[i]++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            result.BustRate = Rate(result.Busts, result.Visits);
+            result.Scores = ScoreRanges
+                .Select(r => (Range: r, Count: points.Count(p => p >= r.From && p <= r.To)))
+                .Select(s => new VisitScoreDto { From = s.Range.From, To = s.Range.To, Count = s.Count, Percent = Rate(s.Count, points.Count) })
+                .ToList();
+            result.DartAverages = dartScores.Select((score, i) => dartCounts[i] == 0 ? 0 : Math.Round((decimal)score / dartCounts[i], 1)).ToList();
+            result.Checkouts = CheckoutRanges
+                .Select((r, i) => new CheckoutRangeDto { From = r.From, To = r.To, Chances = chances[i], Hits = hits[i], HitRate = Rate(hits[i], chances[i]) })
+                .ToList();
+            return result;
+        }
+
+        private static void CountStarter(X01DetailsDto result, bool started, bool won)
+        {
+            if (started)
+            {
+                result.LegsStarted++;
+                result.LegsStartedWon += won ? 1 : 0;
+            }
+            else
+            {
+                result.LegsReceived++;
+                result.LegsReceivedWon += won ? 1 : 0;
+            }
         }
 
         // ------------------------------------------------------------------ Doppelquoten

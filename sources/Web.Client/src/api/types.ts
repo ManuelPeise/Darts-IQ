@@ -278,6 +278,8 @@ export interface X01SummaryDto {
   dartsThrown: number
   threeDartAverage: number
   first9Average: number
+  /** Letzte 10 Legs; fehlt, solange es nicht mehr gibt. */
+  recentAverage?: number
   checkoutAttempts: number
   checkoutHits: number
   checkoutRate: number
@@ -287,6 +289,28 @@ export interface X01SummaryDto {
   count180: number
   count140Plus: number
   count100Plus: number
+}
+
+export interface X01OverviewDto {
+  total: X01SummaryDto
+  training: X01SummaryDto
+  match: X01SummaryDto
+}
+
+/** Aufnahmen aus abgeschlossenen Legs. */
+export interface X01DetailsDto {
+  visits: number
+  busts: number
+  bustRate: number
+  scores: { from: number; to: number; count: number; percent: number }[]
+  /** Punkte je Dart für den ersten, zweiten und dritten Dart. */
+  dartAverages: number[]
+  /** Nach Restpunkten zu Beginn der Aufnahme, nur Double Out. */
+  checkouts: { from: number; to: number; chances: number; hits: number; hitRate: number }[]
+  legsStarted: number
+  legsStartedWon: number
+  legsReceived: number
+  legsReceivedWon: number
 }
 
 export interface TrendPointDto {

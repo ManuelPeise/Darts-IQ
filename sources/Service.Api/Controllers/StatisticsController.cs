@@ -28,6 +28,22 @@ namespace Service.Api.Controllers
         public Task<IActionResult> X01(long? userId, [FromQuery] StatisticsQuery query, CancellationToken ct)
             => ForUser(userId, async (viewer, target) => Ok(await _statistics.GetX01SummaryAsync(viewer, target, query, ct)));
 
+        /// <summary>X01-Übersicht für Gesamt, Training und Match nebeneinander (der Filter "kind" entfällt).</summary>
+        [HttpGet("me")]
+        [HttpGet("{userId:long}")]
+        [ProducesResponseType<X01OverviewDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public Task<IActionResult> X01Overview(long? userId, [FromQuery] StatisticsQuery query, CancellationToken ct)
+            => ForUser(userId, async (viewer, target) => Ok(await _statistics.GetX01OverviewAsync(viewer, target, query, ct)));
+
+        /// <summary>X01-Aufnahmen: Punkteverteilung, Darts 1–3, Checkouts nach Rest, Legs mit und ohne Anwurf.</summary>
+        [HttpGet("me")]
+        [HttpGet("{userId:long}")]
+        [ProducesResponseType<X01DetailsDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public Task<IActionResult> X01Details(long? userId, [FromQuery] StatisticsQuery query, CancellationToken ct)
+            => ForUser(userId, async (viewer, target) => Ok(await _statistics.GetX01DetailsAsync(viewer, target, query, ct)));
+
         /// <summary>X01-Verlauf je Tag, Woche oder Monat.</summary>
         [HttpGet("me")]
         [HttpGet("{userId:long}")]

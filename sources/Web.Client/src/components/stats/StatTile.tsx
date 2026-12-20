@@ -6,11 +6,13 @@ interface StatTileProps {
   hint?: string
   accent?: 'primary' | 'success'
   large?: boolean
+  /** Innerhalb einer Karte: eine Stufe heller. */
+  nested?: boolean
 }
 
-export function StatTile({ label, value, hint, accent, large }: StatTileProps) {
+export function StatTile({ label, value, hint, accent, large, nested }: StatTileProps) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg bg-surface p-3.5">
+    <div className={cn('flex flex-col gap-1 rounded-lg p-3.5', nested ? 'bg-surface-2' : 'bg-surface')}>
       <span className="text-xs tracking-[0.06em] text-muted-foreground uppercase">{label}</span>
       <span
         className={cn(

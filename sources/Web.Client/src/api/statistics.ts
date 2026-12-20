@@ -6,7 +6,8 @@ import type {
   StatisticsQuery,
   TrainingStatsDto,
   TrendPointDto,
-  X01SummaryDto,
+  X01DetailsDto,
+  X01OverviewDto,
 } from './types'
 
 /** "me" = eigener Benutzer, sonst die User-Id (nur bei freigegebenen Statistiken, sonst 404). */
@@ -28,7 +29,8 @@ const url = (action: string, subject: StatsSubject, q: StatisticsQuery & { perio
   `/api/Statistics/${action}/${subject}${query(q)}`
 
 export const statisticsApi = {
-  x01: (subject: StatsSubject, q: StatisticsQuery) => api<X01SummaryDto>('GET', url('X01', subject, q)),
+  overview: (subject: StatsSubject, q: StatisticsQuery) => api<X01OverviewDto>('GET', url('X01Overview', subject, q)),
+  details: (subject: StatsSubject, q: StatisticsQuery) => api<X01DetailsDto>('GET', url('X01Details', subject, q)),
   trend: (subject: StatsSubject, q: StatisticsQuery, period: StatisticsPeriod) =>
     api<TrendPointDto[]>('GET', url('X01Trend', subject, { ...q, period })),
   doubles: (subject: StatsSubject, q: StatisticsQuery) => api<DoubleStatDto[]>('GET', url('Doubles', subject, q)),

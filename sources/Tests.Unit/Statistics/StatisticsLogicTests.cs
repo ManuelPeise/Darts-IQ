@@ -159,6 +159,70 @@ namespace Tests.Unit.Statistics
             Assert.Equal(new DateTime(2026, 12, 7), trend[1].PeriodStart);
         }
 
+        [Fact]
+        public async Task Overview_SplitsTrainingAndMatch()
+        {
+            var match = new GameEntity { Id = 1, Kind = GameKindEnum.Match, Status = GameStatusEnum.Finished, WinnerParticipantId = 1 };
+            var training = new GameEntity { Id = 2, Kind = GameKindEnum.Training, Status = GameStatusEnum.Finished, WinnerParticipantId = 1 };
+            _uow.Statistics.GetX01LegStatsAsync(UserId, Arg.Is<StatisticsFilter>(f => f.Kind == null), Arg.Any<CancellationToken>()).Returns(new List<PlayerLegStatsEntity>
+            {
+                Row(match, 1, true, 15, 501, 9, 300, 2, 1),
+                Row(training, 1, true, 30, 501, 9, 180, 4, 1)
+            });
+
+            // Der Bereich im Filter darf die Aufteilung nicht einschränken
+            var overview = await _sut.GetX01OverviewAsync(UserId, UserId, new StatisticsQuery { Kind = GameKindEnum.Match });
+
+            Assert.Equal((2, 1, 1), (overview.Total.LegsPlayed, overview.Training.LegsPlayed, overview.Match.LegsPlayed));
+            Assert.Equal((66.8m, 50.1m, 100.2m), (overview.Total.ThreeDartAverage, overview.Training.ThreeDartAverage, overview.Match.ThreeDartAverage));
+            Assert.Equal((80m, 60m, 100m), (overview.Total.First9Average, overview.Training.First9Average, overview.Match.First9Average));
+            Assert.Equal((33.3m, 25m, 50m), (overview.Total.CheckoutRate, overview.Training.CheckoutRate, overview.Match.CheckoutRate));
+        }
+
+        [Fact]
+        public void Summary_RecentAverage_UsesLastTenLegs()
+        {
+            List<PlayerLegStatsEntity> Rows(int count) => Enumerable.Range(1, count)
+                .Select(i => Row(new GameEntity { Id = i, CreatedAt = new DateTime(2026, 12, 1).AddDays(i) }, 1, true, 15, i == 1 ? 150 : 300, 9, 100, 1, 1))
+                .ToList();
+
+            Assert.Null(StatisticsLogic.BuildSummary(UserId, Rows(10)).RecentAverage);
+            Assert.Equal((decimal?)60m, StatisticsLogic.BuildSummary(UserId, Rows(11)).RecentAverage); // das schwache erste Leg zählt nicht mehr
+        }
+
+        [Fact]
+        public async Task Details_EvaluateVisitsOfFinishedLegs()
+        {
+            var game = GameDriver.X01(startScore: 301);
+            game.Throws("T20 T20 T20");      // Alice 121
+            game.Throws("Miss Miss Miss");
+            game.Throws("T20 S1 S20");       // Rest 121: Chance, bleibt 40
+            game.Throws("Miss Miss Miss");
+            game.Throws("S20 S20");          // Rest 40: Chance, Bust (kein Double)
+            game.Throws("Miss Miss Miss");
+            game.Throws("D20");              // Rest 40: getroffen
+            game.Throws("T20 T20 T20");      // zweites Leg (Gast beginnt), nicht abgeschlossen: zählt nicht
+            game.Throws("T20 T20 T20");
+            Store(game);
+
+            var details = await _sut.GetX01DetailsAsync(UserId, UserId, new StatisticsQuery());
+
+            Assert.Equal((4, 1, 25m), (details.Visits, details.Busts, details.BustRate));
+            Assert.Equal(new[] { 0, 1, 1, 0, 0, 1 }, details.Scores.Select(s => s.Count));            // 40, 81, 180
+            Assert.Equal(new[] { 53.3m, 30.5m, 40m }, details.DartAverages);                           // (60+60+40)/3, (60+1)/2, (60+20)/2
+            Assert.Equal(new[] { (2, 1), (0, 0), (0, 0), (1, 0) }, details.Checkouts.Select(c => (c.Chances, c.Hits)));
+            Assert.Equal((1, 1, 0, 0), (details.LegsStarted, details.LegsStartedWon, details.LegsReceived, details.LegsReceivedWon));
+        }
+
+        [Fact]
+        public async Task Details_WithoutGames_IsEmpty()
+        {
+            var details = await _sut.GetX01DetailsAsync(UserId, UserId, new StatisticsQuery());
+
+            Assert.Equal((0, 0m), (details.Visits, details.BustRate));
+            Assert.All(details.Scores, s => Assert.Equal(0, s.Count));
+        }
+
         // ---------------- Doppelquoten & Heatmap
 
         private GameDriver PlayX01CheckoutGame()
