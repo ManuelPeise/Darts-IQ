@@ -87,6 +87,18 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 }
 
 /**
+ * Aufruf mit einem eigenen Token statt der Anmeldung dieses Browsers (z. B. ein Spieler meldet sich am Board an).
+ * Rührt weder die gespeicherte Anmeldung noch den Board-Modus an.
+ */
+export async function apiAs<T>(token: string | null, method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Bearer ${token}`
+  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  if (!res.ok) throw new ApiError(res.status, await readJson<ProblemDetails>(res).catch(() => undefined))
+  return (await readJson<T>(res)) as T
+}
+
+/**
  * Für Endpunkte, die auch bei 409/422 einen fachlichen Body liefern (Würfe, Undo, Redo, Bot).
  * Andere Fehler werden als ApiError geworfen.
  */

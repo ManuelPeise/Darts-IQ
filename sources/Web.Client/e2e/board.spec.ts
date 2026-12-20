@@ -81,9 +81,20 @@ test('Board einrichten, Spieler per Code verbinden, am Board spielen, abmelden u
   // Wieder der Spieler am Zug (Rest 121): statt „Letzte Aufnahme“ zeigt die Zeile jetzt den Checkout-Weg.
   await expect(board.getByText('Checkout', { exact: true })).toBeVisible()
 
-  // 4. Zurück zum Board, Spieler abmelden.
+  // 4. Zurück zum Board, Spieler abmelden. Ohne Handy (z. B. als Kamera am Stativ) geht es auch per Anmeldung am Board.
   await board.getByRole('link', { name: /Zurück/ }).click()
   await expect(board).toHaveURL(/\/board$/)
+  await board.getByRole('button', { name: `${player.username} abmelden` }).click()
+  await expect(board.getByText('Noch niemand verbunden.', { exact: false })).toBeVisible()
+  await board.getByRole('button', { name: 'Ohne Handy anmelden' }).click()
+  await board.getByLabel('Benutzername oder E-Mail').fill(player.username)
+  await board.getByLabel('Passwort').fill('falsches-Passwort')
+  await board.getByRole('button', { name: 'Verbinden', exact: true }).click()
+  await expect(board.getByRole('alert')).toBeVisible()
+  await board.getByLabel('Passwort').fill(player.password)
+  await board.getByRole('button', { name: 'Verbinden', exact: true }).click()
+  await expect(removePlayer).toBeVisible()
+  expect(await board.evaluate(() => localStorage.getItem('darts-iq.refreshToken'))).toBeNull() // Konto bleibt nicht am Board
   await board.getByRole('button', { name: `${player.username} abmelden` }).click()
   await expect(board.getByText('Noch niemand verbunden.', { exact: false })).toBeVisible()
 

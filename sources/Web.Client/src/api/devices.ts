@@ -1,5 +1,5 @@
-import { api } from './client'
-import type { DeviceSessionDto, InputDeviceDto, PairingCodeDto, RegisterDeviceResponse } from './types'
+import { api, apiAs } from './client'
+import type { AuthResponse, DeviceSessionDto, InputDeviceDto, LoginRequest, PairingCodeDto, RegisterDeviceResponse } from './types'
 
 export const deviceKeys = {
   all: ['devices'] as const,
@@ -25,4 +25,15 @@ export const deviceApi = {
   pairingCode: () => api<PairingCodeDto>('POST', '/api/Device/PairingCode'),
   players: () => api<DeviceSessionDto[]>('GET', '/api/Device/Players'),
   endSession: (userId: number) => api<void>('POST', `/api/Device/EndSession/${userId}`),
+}
+
+/** Spieler direkt am Board verbinden: kurz anmelden, mit dem Board koppeln, sofort wieder abmelden. */
+export async function signInPlayer(credentials: LoginRequest): Promise<DeviceSessionDto> {
+  const auth = await apiAs<AuthResponse>(null, 'POST', '/api/Auth/Login', credentials)
+  try {
+    const { code } = await deviceApi.pairingCode()
+    return await apiAs<DeviceSessionDto>(auth.accessToken, 'POST', '/api/Device/Pair', { code })
+  } finally {
+    await apiAs<void>(null, 'POST', '/api/Auth/Logout', { refreshToken: auth.refreshToken }).catch(() => undefined)
+  }
 }

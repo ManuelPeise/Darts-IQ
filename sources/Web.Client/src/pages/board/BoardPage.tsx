@@ -10,6 +10,7 @@ import { useDevice } from '@/auth/useDevice'
 import { useFullscreen } from '@/hooks/useFullscreen'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import { useInstallPrompt } from '@/lib/pwa'
+import { PlayerSignIn } from '@/components/board/PlayerSignIn'
 import { QrCode } from '@/components/board/QrCode'
 import { CameraCard } from '@/components/camera/CameraCard'
 import { NewGameForm } from '@/components/game/NewGameForm'
@@ -122,6 +123,7 @@ export function BoardPage() {
               </p>
             )}
             {code.error && <p role="alert" className="text-sm text-destructive">{errorMessage(code.error)}</p>}
+            <PlayerSignIn />
           </Card>
 
           <Card className="flex flex-col gap-3">

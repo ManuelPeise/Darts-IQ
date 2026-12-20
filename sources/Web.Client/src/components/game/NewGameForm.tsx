@@ -300,7 +300,7 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
           </div>
         )}
         {board && <p className="text-sm text-muted-foreground">
-          Alle Darts werden hier am Board eingegeben. Mitspieler mit Konto verbinden sich per QR-Code, Gäste und Bots kannst du direkt hinzufügen.
+          {inputMode === 'Automatic' ? 'Die Kamera zählt alle Darts.' : 'Alle Darts werden hier am Board eingegeben.'} Mitspieler mit Konto verbinden sich unter „Mitspielen“, Gäste und Bots kannst du direkt hinzufügen.
         </p>}
         {!board && entries.length < MAX_PARTICIPANTS && (
           <div className="grid grid-cols-2 gap-2">
@@ -328,7 +328,7 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
         <p role="status" className="text-sm text-warning">
           Es spielt noch niemand mit. {unaddedPlayers.length > 0
             ? 'Füge oben einen verbundenen Spieler oder einen Gast hinzu.'
-            : 'Scanne den QR-Code unter „Mitspielen“ mit deinem Handy oder füge einen Gast hinzu.'}
+            : 'Verbinde dich links unter „Mitspielen“ (QR-Code oder Anmeldung am Board) oder füge einen Gast hinzu.'}
         </p>
       )}
       {create.error && <p role="alert" className="text-sm text-destructive">{errorMessage(create.error)}</p>}
