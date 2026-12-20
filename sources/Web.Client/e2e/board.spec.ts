@@ -38,6 +38,13 @@ test('Board einrichten, Spieler per Code verbinden, am Board spielen, abmelden u
   await expect(board.getByText(boardName, { exact: true })).toBeVisible()
   await expect(board.getByText('Noch niemand verbunden.', { exact: false })).toBeVisible()
 
+  // Das Board lässt sich verlassen und wieder öffnen, ohne es neu einzurichten.
+  await board.getByRole('button', { name: 'Zur Web-App' }).click()
+  await expect(board.getByRole('link', { name: 'Registrieren' }).first()).toBeVisible()
+  await board.getByRole('link', { name: 'Zum Board' }).click()
+  await board.getByRole('button', { name: 'Board öffnen' }).click()
+  await expect(board.getByText(boardName, { exact: true })).toBeVisible()
+
   // 2. Spieler verbindet sich vom Handy mit dem Code aus dem QR-Code.
   const phone = await otherDevice(browser, player)
   await phone.goto(`/pair?code=${encodeURIComponent(await pairingCode(board))}`)
@@ -46,13 +53,22 @@ test('Board einrichten, Spieler per Code verbinden, am Board spielen, abmelden u
   // Das Board sieht ihn live (DeviceChanged) in der Liste.
   await expect(board.getByRole('button', { name: `${player.username} abmelden` })).toBeVisible({ timeout: 15_000 })
 
+  // Wer sich verbindet, steht sofort in der Aufstellung. Nur gegen sich selbst kann ein Bot nicht spielen.
+  const start = board.getByRole('button', { name: 'X01 starten' })
+  const removePlayer = board.getByRole('button', { name: `${player.username} entfernen` })
+  await expect(removePlayer).toBeVisible()
+  await board.getByRole('button', { name: /^Bot$/ }).click()
+  await removePlayer.click()
+  await expect(start).toBeDisabled()
+  await board.getByRole('button', { name: /^Bot .+ entfernen$/ }).click()
+
   // 3. Spiel am Board: verbundener Spieler + Gast, 301 Straight Out.
   await board.getByRole('button', { name: player.username, exact: true }).click()
   await board.getByRole('button', { name: /^Gast$/ }).click()
   await board.getByRole('textbox', { name: /Name Gast/ }).fill('Gast')
   await board.getByRole('radiogroup', { name: 'Startpunkte' }).getByRole('radio', { name: '301', exact: true }).click()
   await board.getByRole('radiogroup', { name: 'Check-out' }).getByRole('radio', { name: 'Straight Out', exact: true }).click()
-  await board.getByRole('button', { name: 'X01 starten' }).click()
+  await start.click()
   await expect(board).toHaveURL(/\/game\/\d+$/)
 
   // Das Board gibt die Darts beider Teilnehmer ein.

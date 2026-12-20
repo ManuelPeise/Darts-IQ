@@ -27,9 +27,9 @@ Daraus folgt: Lokal und Online sind dasselbe Spiel. In der UI gibt es nur noch z
 ## Eingabegerät (Board-Modus)
 
 1. **Registrieren:** Ein Mitglied öffnet auf dem Tablet `/board/setup`, meldet sich einmalig an und gibt dem Gerät einen Namen. Das Gerät erhält ein langlebiges **Geräte-Token** (nur Hash in der DB) und meldet das Mitglied wieder ab. Das Mitglied ist **Besitzer** des Geräts (umbenennen, sperren, löschen im Profil).
-2. **Board-Modus:** Das Gerät zeigt dauerhaft einen **wechselnden QR-Code** (Kopplungscode, z. B. 60 s gültig) und die Liste der verbundenen Spieler.
+2. **Board-Modus:** („Zur Web-App“ verlässt ihn vorübergehend, „Zum Board“ führt zurück – ohne neues Einrichten.) Das Gerät zeigt dauerhaft einen **wechselnden QR-Code** (Kopplungscode, z. B. 60 s gültig) und die Liste der verbundenen Spieler.
 3. **Spieler verbinden:** Scannen mit dem angemeldeten Handy → Seite „Mit *Board Vereinsheim* verbinden?“ → bestätigen. Ab jetzt darf das Gerät für diesen Spieler Spiele anlegen und Darts eingeben. Abmelden am Gerät oder am Handy jederzeit.
-4. **Spiel am Board:** Spieler aus den verbundenen Spielern auswählen, Gäste mit Namen hinzufügen, Modus wählen, los. Eingegeben wird am Gerät; die Spieler können parallel live auf ihrem Handy mitschauen.
+4. **Spiel am Board:** Verbundene Spieler stehen automatisch in der Aufstellung (entfernen möglich), Gäste mit Namen hinzufügen, Modus wählen, los. Eingegeben wird am Gerät; die Spieler können parallel live auf ihrem Handy mitschauen.
 5. Sicherheit: Ein Gerät kann nur für verbundene Spieler und eigene Gäste eingeben; ein gestohlenes Geräte-Token sperrt der Besitzer (oder ein Admin). Kopplungscodes sind kurzlebig und einmalig.
 
 ## Wer darf einen Dart eingeben?

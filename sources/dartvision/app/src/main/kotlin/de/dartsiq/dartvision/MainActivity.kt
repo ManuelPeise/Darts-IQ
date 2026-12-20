@@ -1,11 +1,13 @@
 package de.dartsiq.dartvision
 
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import de.dartsiq.dartvision.audio.ScoreCaller
@@ -67,7 +69,8 @@ class MainActivity : ComponentActivity() {
         AppLog.i("App-Start: Version ${config.versionName}, Build ${config.buildName}, ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
         if (config.measurePerformance) perf = PerfMonitor(applicationContext)
         perf?.startMark("activity_erzeugt")
-        enableEdgeToEdge()
+        // Die App ist immer dunkel: Ohne Vorgabe richten sich die Systemleisten nach dem hellen Design des Handys
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         // Display bleibt während der Nutzung an (Stativbetrieb)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 

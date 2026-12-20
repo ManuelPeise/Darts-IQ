@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { gameApi } from '@/api/game'
 import type { GameStateDto } from '@/api/types'
 import { CallerQueue } from './caller'
@@ -107,5 +107,8 @@ export function useCaller(state: GameStateDto | undefined, active: boolean) {
     write(STORAGE_KEY, next ? 'on' : 'off')
   }
 
-  return { enabled, toggle }
+  /** Erfüllt, sobald alle Ansagen zum aktuellen Stand abgeholt und gesprochen sind. */
+  const idle = useCallback(() => fetching.current.then(() => queue.idle()), [queue])
+
+  return { enabled, toggle, idle, speaks: speaks && enabled }
 }

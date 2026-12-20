@@ -49,6 +49,34 @@ class HttpBackendApi : BackendApi {
         return AnnouncementBatch(CallerCursor(r.getLong("gameId"), r.getInt("cursor")), items)
     }
 
+    override suspend fun game(baseUrl: String, accessToken: String, known: BoardGame?): BoardGame? {
+        val query = if (known == null) "" else "?gameId=${known.gameId}&version=${known.version}"
+        val g = request("GET", baseUrl, "Sensor/Game$query", accessToken, null, LONG_POLL_TIMEOUT_MS).optJSONObject("game") ?: return null
+        val players = g.getJSONArray("players")
+        return BoardGame(
+            gameId = g.getLong("gameId"),
+            version = g.getLong("version"),
+            title = g.getString("title"),
+            isManual = g.optBoolean("isManual"),
+            isFinished = g.optBoolean("isFinished"),
+            players = (0 until players.length()).map { i ->
+                val p = players.getJSONObject(i)
+                BoardPlayer(p.getString("name"), p.getInt("legsWon"), p.getString("value"), p.optBoolean("isCurrent"), p.optBoolean("isWinner"))
+            },
+            checkout = if (g.isNull("checkout")) null else g.getString("checkout"),
+            lastTurn = g.optJSONObject("lastTurn")?.let { t ->
+                val darts = t.getJSONArray("darts")
+                BoardTurn(
+                    t.getString("playerName"), t.optBoolean("isBot"), t.getInt("points"), t.optBoolean("isBust"),
+                    (0 until darts.length()).map { i ->
+                        val d = darts.getJSONObject(i)
+                        BoardDart(d.getString("label"), fieldFromBackend(d.getInt("segment"), d.getInt("multiplier")))
+                    },
+                )
+            },
+        )
+    }
+
     override suspend fun sendDart(baseUrl: String, accessToken: String, dart: BoardEvent.Dart, ageMs: Long) {
         val (segment, multiplier) = dart.field.toBackend()
         val body = JSONObject()

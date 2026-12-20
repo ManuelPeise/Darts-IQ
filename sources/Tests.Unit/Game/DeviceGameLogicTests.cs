@@ -5,6 +5,7 @@ using Logic.Game.Engine;
 using Logic.Game.Settings;
 using Logic.Game.Stats;
 using Shared.Enums;
+using Shared.Models.Entities.Bot;
 using Shared.Interfaces.Logic.Game;
 using Shared.Interfaces.Services;
 using Shared.Models.Entities.Device;
@@ -94,6 +95,35 @@ namespace Tests.Unit.Game
             Assert.Equal(DeviceId, added!.CreatedByDeviceId);
             Assert.Null(added.CreatedByUserId);
             Assert.Equal(DeviceId, dto.CreatedByDeviceId);
+        }
+
+        [Fact]
+        public async Task Create_ByDevice_AllowsOwnBotsOfConnectedPlayersOnly()
+        {
+            BotEntity OwnBot(long id, long owner) => new() { Id = id, OwnerUserId = owner, Name = "Mini-Me", BaseBotKey = "rookie", ProfileJson = "{}" };
+            var connected = OwnBot(42, PlayerId);
+            var foreign = OwnBot(43, OtherUserId);
+            _uow.Bots.GetByIdAsync(42, Arg.Any<CancellationToken>()).Returns(connected);
+            _uow.Bots.GetByIdAsync(43, Arg.Any<CancellationToken>()).Returns(foreign);
+            GivenSession(PlayerId);
+            await _uow.Games.AddAsync(Arg.Do<GameEntity>(g =>
+            {
+                g.Id = GameId;
+                foreach (var p in g.Participants) p.Id = 40 + p.Order;
+            }), Arg.Any<CancellationToken>());
+
+            Task<GameStateDto> Create(long botId) => _sut.CreateGameAsync(_device, new CreateGameRequest
+            {
+                Mode = GameModeEnum.X01,
+                X01 = new X01SettingsDto { StartScore = 501, OutMode = X01OutModeEnum.Double, LegsToWin = 3 },
+                Participants = [new CreateParticipantRequest { Type = ParticipantTypeEnum.Guest, GuestName = "Tom" }, new CreateParticipantRequest { Type = ParticipantTypeEnum.Bot, BotId = botId }]
+            });
+
+            var ex = await Assert.ThrowsAsync<GameException>(() => Create(43));
+            var dto = await Create(42);
+
+            Assert.Equal(GameErrorTypeEnum.InvalidSetup, ex.ErrorType);
+            Assert.Equal("own-42", dto.Participants[1].BotKey);
         }
 
         [Fact]

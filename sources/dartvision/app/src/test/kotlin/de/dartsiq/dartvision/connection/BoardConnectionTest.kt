@@ -48,6 +48,17 @@ class BoardConnectionTest {
             return batches.removeFirst() ?: throw IOException("weg")
         }
 
+        /** Spielstände; null = Verbindung bricht ab. Sind alle verbraucht, wartet die Anfrage. */
+        val games = ArrayDeque<(() -> BoardGame?)>()
+        val known = ArrayList<Long?>()
+
+        override suspend fun game(baseUrl: String, accessToken: String, known: BoardGame?): BoardGame? {
+            check(accessToken)
+            this.known += known?.version
+            if (games.isEmpty()) awaitCancellation()
+            return games.removeFirst()()
+        }
+
         override suspend fun claim(baseUrl: String, code: String, name: String): ClaimedBoard {
             if (code == "alt") throw BackendException(400, "Der Code ist abgelaufen.")
             if (code == "offline") throw IOException("kein Netz")
@@ -215,6 +226,29 @@ class BoardConnectionTest {
         assertEquals(CallerCursor(5, 7), api.cursors.first())
         assertEquals(listOf("Sixty"), said)
         assertEquals(CallerCursor(5, 8), store.callerCursor)
+    }
+
+    private fun game(version: Long) = BoardGame(5, version, "501", false, false, emptyList(), null, null)
+
+    @Test
+    fun `Spielstand folgt dem Board und uebersteht einen Netzfehler`() {
+        api.games += listOf({ game(1) }, { throw IOException("weg") }, { game(2) })
+        test { c ->
+            until { api.known.size == 4 }
+            assertEquals(2L, c.game.value?.version)
+            assertEquals(listOf(null, 1L, 1L, 2L), api.known)
+            c.disconnect()
+            assertNull(c.game.value)
+        }
+    }
+
+    @Test
+    fun `geschlossenes Spiel verschwindet aus der Anzeige`() {
+        api.games += listOf({ game(1) }, { null })
+        test { c ->
+            until { api.known.size == 3 }
+            assertNull(c.game.value)
+        }
     }
 
     @Test

@@ -27,6 +27,9 @@ data class ConnectionInfo(
 interface ConnectionService {
     val info: StateFlow<ConnectionInfo>
 
+    /** Am Board geöffnetes Spiel, null = keines. Ändert sich mit jedem Dart. */
+    val game: StateFlow<BoardGame?>
+
     /** [qrText]: Inhalt des QR-Codes am Board. Liefert null bei Erfolg, sonst einen Hinweis für den Benutzer. */
     suspend fun connect(qrText: String): String?
 

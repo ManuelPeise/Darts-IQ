@@ -22,11 +22,13 @@ namespace Service.Api.Controllers
         [ProducesResponseType<IReadOnlyList<BotDto>>(StatusCodes.Status200OK)]
         public IActionResult System() => Ok(_bots.GetSystemBots());
 
-        /// <summary>Auswahl für ein neues Spiel: eigene Bots (Mitglieder) und System-Bots. Auch für Eingabegeräte.</summary>
+        /// <summary>Auswahl für ein neues Spiel: eigene Bots und System-Bots. Am Eingabegerät die Bots der verbundenen Spieler.</summary>
         [HttpGet]
         [ProducesResponseType<IReadOnlyList<BotDto>>(StatusCodes.Status200OK)]
         public Task<IActionResult> Available(CancellationToken ct)
-            => Execute(async () => Ok(await _bots.GetAvailableAsync(CurrentUserId, ct)));
+            => Execute(async () => CurrentActor is { } actor
+                ? (IActionResult)Ok(await _bots.GetAvailableAsync(actor, ct))
+                : Unauthorized());
 
         [HttpGet]
         [ProducesResponseType<IReadOnlyList<BotDto>>(StatusCodes.Status200OK)]

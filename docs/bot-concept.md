@@ -313,7 +313,7 @@ Jedes Paket ist einzeln lauffähig und testbar; Phase 1 ändert am Spielverhalte
 |---|---|
 | Lernen System-Bots mit? | **Nein** – nur eigene Bots lernen; System-Bots bleiben stabile Gegner (Lernschalter im Katalog aus). |
 | Stärke-Regler 1–5 | **Bot-Auswahl ersetzt den Regler.** Stufen 1–5 werden System-Bots (Rookie … Professional); alte Spiele mit `BotLevel` laufen unverändert über den `SimpleBotAdapter`. |
-| Bots am Board (Eingabegerät) | **Ja, erlaubt.** Das Board löst die Bot-Würfe aus (wie heute der Ersteller); der Caller sagt auch Bot-Aufnahmen an. `BuildParticipantAsync` muss Bots für Geräte zulassen. |
+| Bots am Board (Eingabegerät) | **Ja, erlaubt.** Das Board löst die Bot-Würfe aus (wie heute der Ersteller); der Caller sagt auch Bot-Aufnahmen an. Wählbar sind System-Bots und die eigenen Bots der verbundenen Spieler. Ein Bot allein startet nicht, ein Duell zweier Bots zum Zuschauen schon. |
 | Avatar | **Generiert** (Icon/Farbe je Archetyp, Initialen). Upload für eigene Bots in Phase 4, Bild in der DB wie Profilbilder. |
 | Zeitplan | **V1: Phase 1 + 2** (System-Bots mit Simulation, Druck, Zielwahl – umgesetzt). **Nach V1:** eigene Bots (4.1), Lernen (3), Spielstil des Besitzers und Bot-Statistik (4.2/4.3) als erstes Feature. |
 

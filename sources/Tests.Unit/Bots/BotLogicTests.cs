@@ -1,5 +1,7 @@
 ﻿using Logic.Bots;
 using Shared.Enums;
+using Shared.Models.Entities.Device;
+using Shared.Models.Internal.Game;
 using Shared.Models.Entities.Bot;
 using Shared.Models.External.Bot;
 using Shared.Models.Internal.Bot;
@@ -114,17 +116,21 @@ namespace Tests.Unit.Bots
         }
 
         [Fact]
-        public async Task Available_ListsOwnBotsFirst_DevicesOnlySystemBots()
+        public async Task Available_ListsOwnBotsFirst_DevicesThoseOfConnectedPlayers()
         {
             var entity = GivenBot();
             _uow.Bots.GetOwnedAsync(OwnerId, Arg.Any<CancellationToken>()).Returns([entity]);
 
-            var mine = await _sut.GetAvailableAsync(OwnerId);
-            var device = await _sut.GetAvailableAsync(null);
+            var mine = await _sut.GetAvailableAsync(GameActor.User(OwnerId));
+            var emptyBoard = await _sut.GetAvailableAsync(GameActor.Device(30));
+            _uow.InputDevices.GetActiveSessionsAsync(30, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+                .Returns([new InputDeviceSessionEntity { DeviceId = 30, UserId = OwnerId }]);
+            var board = await _sut.GetAvailableAsync(GameActor.Device(30));
 
             Assert.Equal("own-42", mine[0].Key);
             Assert.Equal(new SystemBotCatalog().SystemBots.Count + 1, mine.Count);
-            Assert.DoesNotContain(device, b => b.Id != null);
+            Assert.DoesNotContain(emptyBoard, b => b.Id != null);
+            Assert.Equal(mine.Select(b => b.Key), board.Select(b => b.Key));
         }
     }
 }

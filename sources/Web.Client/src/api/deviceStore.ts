@@ -6,6 +6,8 @@ import type { DeviceAuthResponse } from './types'
  * Ist ein Gerät eingerichtet, laufen alle API-Aufrufe und die Live-Verbindung mit der Geräte-Anmeldung.
  */
 const KEY = 'darts-iq.device'
+/** Gesetzt, solange der Board-Modus verlassen, das Gerät aber noch eingerichtet ist. */
+const LEFT_KEY = 'darts-iq.device-left'
 
 export interface StoredDevice {
   deviceId: number
@@ -15,6 +17,8 @@ export interface StoredDevice {
 
 export interface DeviceState {
   device: StoredDevice | null
+  /** Eingerichtetes Board, das gerade verlassen ist (normale Web-App); zurück mit resume(). */
+  left: StoredDevice | null
   /** true, wenn die API das Geräte-Token abgelehnt hat (gesperrt oder gelöscht). */
   rejected: boolean
 }
@@ -39,7 +43,25 @@ function write(device: StoredDevice | null) {
   }
 }
 
-let state: DeviceState = { device: read(), rejected: false }
+function readLeft() {
+  try {
+    return localStorage.getItem(LEFT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeLeft(left: boolean) {
+  try {
+    if (left) localStorage.setItem(LEFT_KEY, '1')
+    else localStorage.removeItem(LEFT_KEY)
+  } catch {
+    // Speicher nicht verfügbar – gilt nur bis zum Reload.
+  }
+}
+
+const stored = read()
+let state: DeviceState = readLeft() ? { device: null, left: stored, rejected: false } : { device: stored, left: null, rejected: false }
 let accessToken: string | null = null
 let accessTokenExpiresAt = 0
 let pending: Promise<string | null> | null = null
@@ -63,7 +85,24 @@ export const deviceStore = {
     accessToken = null
     accessTokenExpiresAt = 0
     write(device)
-    update({ device, rejected: false })
+    writeLeft(false)
+    update({ device, left: null, rejected: false })
+  },
+
+  /** Zur normalen Web-App wechseln; das Board bleibt eingerichtet. */
+  leave() {
+    if (!state.device) return
+    accessToken = null
+    accessTokenExpiresAt = 0
+    writeLeft(true)
+    update({ device: null, left: state.device, rejected: false })
+  },
+
+  /** Zurück in den Board-Modus. */
+  resume() {
+    if (!state.left) return
+    writeLeft(false)
+    update({ device: state.left, left: null, rejected: false })
   },
 
   /** Board-Modus auf diesem Gerät beenden (Token vergessen). */
@@ -71,7 +110,8 @@ export const deviceStore = {
     accessToken = null
     accessTokenExpiresAt = 0
     write(null)
-    update({ device: null, rejected: false })
+    writeLeft(false)
+    update({ device: null, left: null, rejected: false })
   },
 
   /** Zugangstoken verwerfen (z. B. nach 401), beim nächsten Aufruf wird ein neues geholt. */
@@ -92,12 +132,14 @@ export const deviceStore = {
       body: JSON.stringify({ deviceToken: device.deviceToken }),
     })
       .then(async (res) => {
+        if (state.device?.deviceToken !== device.deviceToken) return null // Board inzwischen verlassen
         if (res.status === 401) {
           update({ rejected: true })
           return null
         }
         if (!res.ok) return null
         const auth = (await res.json()) as DeviceAuthResponse
+        if (state.device?.deviceToken !== device.deviceToken) return null
         accessToken = auth.accessToken
         accessTokenExpiresAt = Date.parse(auth.accessTokenExpiresAt)
         if (state.rejected || auth.name !== device.name) {

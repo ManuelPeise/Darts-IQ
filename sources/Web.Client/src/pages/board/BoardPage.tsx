@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, LogOut, Maximize, Minimize, UserRoundX } from 'lucide-react'
+import { Download, House, LogOut, Maximize, Minimize, UserRoundX } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { deviceStore } from '@/api/deviceStore'
 import { deviceApi, deviceKeys } from '@/api/devices'
@@ -25,6 +26,7 @@ const CODE_REFRESH_MS = 75_000
 export function BoardPage() {
   const { device, rejected } = useDevice()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [area, setArea] = useState<GameKind>('Match')
   const [confirmReset, setConfirmReset] = useState(false)
   const fullscreen = useFullscreen()
@@ -47,6 +49,11 @@ export function BoardPage() {
   })
 
   if (!device) return null
+
+  const leave = () => {
+    deviceStore.leave()
+    navigate('/')
+  }
 
   if (rejected) {
     return (
@@ -81,14 +88,17 @@ export function BoardPage() {
             {fullscreen.active ? <Minimize /> : <Maximize />}
           </Button>
         )}
+        {!confirmReset && (
+          <Button variant="outline" onClick={leave}><House aria-hidden="true" />Zur Web-App</Button>
+        )}
         {confirmReset ? (
           <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-muted-foreground sm:inline">Board-Modus auf diesem Gerät beenden?</span>
+            <span className="hidden text-sm text-muted-foreground sm:inline">Board auf diesem Gerät entfernen? Danach müsstest du es neu einrichten.</span>
             <Button variant="outline" onClick={() => setConfirmReset(false)}>Nein</Button>
-            <Button variant="primary" onClick={() => deviceStore.clear()}>Beenden</Button>
+            <Button variant="primary" onClick={() => deviceStore.clear()}>Entfernen</Button>
           </div>
         ) : (
-          <Button variant="ghost" size="icon" aria-label="Board-Modus beenden" onClick={() => setConfirmReset(true)}>
+          <Button variant="ghost" size="icon" aria-label="Board entfernen" onClick={() => setConfirmReset(true)}>
             <LogOut />
           </Button>
         )}

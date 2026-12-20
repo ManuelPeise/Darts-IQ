@@ -77,6 +77,14 @@ namespace Service.Api.Controllers
         public Task<IActionResult> Announcements(CancellationToken ct, [FromQuery] long? gameId = null, [FromQuery] int after = 0)
             => WithSensor(async sensorId => Ok(await _sensors.WaitForAnnouncementsAsync(sensorId, gameId, after, ct)));
 
+        /// <summary>Spielstand für die Anzeige der App; wartet bis zu 20 s auf eine Änderung. Direkt danach wieder aufrufen.</summary>
+        [HttpGet]
+        [Authorize(Roles = AuthClaimTypes.SensorRole)]
+        [ProducesResponseType<SensorGameResponse>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public Task<IActionResult> Game(CancellationToken ct, [FromQuery] long? gameId = null, [FromQuery] long? version = null)
+            => WithSensor(async sensorId => Ok(await _sensors.WaitForGameAsync(sensorId, gameId, version, ct)));
+
         /// <summary>Zustand melden (alle 5 s). 401 = Kamera entfernt, ersetzt oder Board gesperrt.</summary>
         [HttpPost]
         [Authorize(Roles = AuthClaimTypes.SensorRole)]

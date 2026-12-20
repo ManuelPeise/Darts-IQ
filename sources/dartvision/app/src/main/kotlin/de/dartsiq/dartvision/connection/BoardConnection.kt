@@ -56,6 +56,9 @@ class BoardConnection(
     private val _info = MutableStateFlow(ConnectionInfo())
     override val info: StateFlow<ConnectionInfo> = _info.asStateFlow()
 
+    private val _game = MutableStateFlow<BoardGame?>(null)
+    override val game: StateFlow<BoardGame?> = _game.asStateFlow()
+
     private val foreground = MutableStateFlow(true)
     private val queue = ArrayDeque<Queued>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -118,6 +121,7 @@ class BoardConnection(
             scope.launch { heartbeatLoop(pairing) },
             scope.launch { sendLoop(pairing) },
             scope.launch { announceLoop(pairing) },
+            scope.launch { gameLoop(pairing) },
         )
     }
 
@@ -127,6 +131,7 @@ class BoardConnection(
         queue.clear()
         accessToken = null
         correctionsCursor = null
+        _game.value = null
     }
 
     private suspend fun heartbeatLoop(pairing: Pairing) {
@@ -173,6 +178,21 @@ class BoardConnection(
                 if (batch.cursor == null) store.callerCursor = null
                 if (foreground.value && (batch.items.isNotEmpty() || isNewGame)) onAnnouncements(batch.items, isNewGame)
             } catch (e: BackendException) {
+                delay(if (e.status == UNAUTHORIZED) timing.rejectedMs else timing.heartbeatMs)
+            } catch (e: IOException) {
+                delay(timing.retryMs.last())
+            }
+        }
+    }
+
+    /** Hält den Spielstand für die Anzeige aktuell. Bei einem Ausfall bleibt der letzte Stand stehen, die Statuszeile zeigt es. */
+    private suspend fun gameLoop(pairing: Pairing) {
+        while (true) {
+            foreground.first { it }
+            try {
+                _game.value = authorized(pairing) { token -> api.game(pairing.baseUrl, token, _game.value) }
+            } catch (e: BackendException) {
+                if (e.status == UNAUTHORIZED) _game.value = null
                 delay(if (e.status == UNAUTHORIZED) timing.rejectedMs else timing.heartbeatMs)
             } catch (e: IOException) {
                 delay(timing.retryMs.last())

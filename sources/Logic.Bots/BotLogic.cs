@@ -8,6 +8,8 @@ using Shared.Interfaces.Logic.Game;
 using Shared.Models.Entities.Bot;
 using Shared.Models.External.Bot;
 using Shared.Models.Internal.Bot;
+using Shared.Models.Internal.Device;
+using Shared.Models.Internal.Game;
 
 namespace Logic.Bots
 {
@@ -30,10 +32,29 @@ namespace Logic.Bots
         public async Task<IReadOnlyList<BotDto>> GetMineAsync(long userId, CancellationToken ct = default)
             => (await _unitOfWork.Bots.GetOwnedAsync(userId, ct)).Select(ToDto).ToList();
 
-        public async Task<IReadOnlyList<BotDto>> GetAvailableAsync(long? userId, CancellationToken ct = default)
+        public async Task<IReadOnlyList<BotDto>> GetAvailableAsync(GameActor actor, CancellationToken ct = default)
         {
-            var own = userId is { } id ? await GetMineAsync(id, ct) : [];
+            var own = new List<BotDto>();
+            foreach (var ownerId in await BotOwnersAsync(actor, ct))
+            {
+                own.AddRange(await GetMineAsync(ownerId, ct));
+            }
+
             return own.Concat(GetSystemBots()).ToList();
+        }
+
+        /// <summary>Wessen Bots darf der Handelnde einsetzen? Mitglied: die eigenen; Eingabegerät: die der verbundenen Spieler.</summary>
+        private async Task<IReadOnlyList<long>> BotOwnersAsync(GameActor actor, CancellationToken ct)
+        {
+            if (actor.UserId is { } userId)
+            {
+                return [userId];
+            }
+
+            return actor.DeviceId is { } deviceId
+                ? (await _unitOfWork.InputDevices.GetActiveSessionsAsync(deviceId, DateTime.UtcNow - DeviceRules.SessionIdleTimeout, ct))
+                    .Select(s => s.UserId).Distinct().ToList()
+                : [];
         }
 
         public async Task<BotDto> CreateAsync(long userId, CreateBotRequest request, CancellationToken ct = default)

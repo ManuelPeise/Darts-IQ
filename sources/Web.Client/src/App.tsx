@@ -15,6 +15,7 @@ import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { StatisticsPage } from '@/pages/StatisticsPage'
 import { BotsPage } from '@/pages/BotsPage'
 import { SettingsPage } from '@/pages/SettingsPage'
+import { BoardResumePage } from '@/pages/board/BoardResumePage'
 import { BoardPage } from '@/pages/board/BoardPage'
 import { BoardSetupPage } from '@/pages/board/BoardSetupPage'
 import { PairPage } from '@/pages/board/PairPage'
@@ -46,6 +47,7 @@ export function App() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/sensor" element={<SensorPage />} />
+      <Route path="/board" element={<BoardResumePage />} />
       <Route element={<RequireAuth />}>
         <Route path="/game/:gameId" element={<GamePage />} />
         <Route path="/board/setup" element={<BoardSetupPage />} />

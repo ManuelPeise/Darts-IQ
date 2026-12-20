@@ -78,7 +78,7 @@ namespace Shared.Models.External.Device
         /// <summary>Name des Boards.</summary>
         public string DeviceName { get; set; } = null!;
 
-        /// <summary>Am Board ist ein Spiel geöffnet, in das die Darts zählen.</summary>
+        /// <summary>Am Board ist ein Spiel geöffnet.</summary>
         public bool IsGameOpen { get; set; }
 
         public IReadOnlyList<SensorCorrectionDto> Corrections { get; set; } = [];

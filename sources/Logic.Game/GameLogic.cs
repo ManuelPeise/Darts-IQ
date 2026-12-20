@@ -318,6 +318,7 @@ namespace Logic.Game
 
             var dto = ToDto(game, _engine.Replay(BuildSetup(game), BuildLog(game)));
             await NotifyAsync(game, dto, ct);
+            await NotifyCameraAsync(game, ct);
             return dto;
         }
 
@@ -353,19 +354,19 @@ namespace Logic.Game
             }
         }
 
-        /// <summary>Sagt die Aufnahme an, die seit <paramref name="before"/> abgeschlossen wurde. true, wenn es etwas Neues gibt.</summary>
-        private async Task<bool> AnnounceTurnAsync(GameEntity game, GameState before, GameState after, CancellationToken ct)
+        /// <summary>Sagt die Aufnahme an, die seit <paramref name="before"/> abgeschlossen wurde.</summary>
+        private async Task AnnounceTurnAsync(GameEntity game, GameState before, GameState after, CancellationToken ct)
         {
             if (!HasCaller(game))
             {
-                return false;
+                return;
             }
 
             var byId = game.Participants.ToDictionary(p => p.Id, CallNameOf);
             var lines = AnnouncementBuilder.ForTurn(before, after, id => byId[id]);
             if (lines.Count == 0)
             {
-                return false;
+                return;
             }
 
             // Undo/Redo schließt dieselbe Aufnahme erneut ab: nur ansagen, wenn sich dabei etwas geändert hat.
@@ -373,11 +374,10 @@ namespace Logic.Game
             var recent = await _unitOfWork.Games.GetAnnouncementsAsync(game.Id, Math.Max(0, game.AnnouncementCount - lines.Count), ct);
             if (recent.Count == lines.Count && recent.All(a => a.TurnNumber == turnNumber) && recent.Select(a => a.Text).SequenceEqual(lines.Select(l => l.Text)))
             {
-                return false;
+                return;
             }
 
             Announce(game, turnNumber, lines);
-            return true;
         }
 
         // ------------------------------------------------------------------ Kamera am Board
@@ -681,7 +681,10 @@ namespace Logic.Game
 
             // Stand, ab dem angesagt wird; null = (noch) keine Ansage.
             var since = announceSince == null ? _engine.Replay(setup, log) : announceSince(setup, log);
-            var announced = since != null && await AnnounceTurnAsync(game, since, result.State, ct);
+            if (since != null)
+            {
+                await AnnounceTurnAsync(game, since, result.State, ct);
+            }
 
             // Eigene Bots lernen aus dem beendeten Spiel – in derselben Transaktion wie der letzte Dart.
             // Reine Bot-Duelle zählen nicht (sonst ließen sich Bots im Schnelldurchlauf hochzüchten).
@@ -704,16 +707,19 @@ namespace Logic.Game
 
             var response = ToResponse(game, result);
             await NotifyAsync(game, response.State, ct);
-            if (announced && game is { InputMode: GameInputModeEnum.Automatic, CreatedByDeviceId: { } boardId })
-            {
-                await NotifyAnnouncedAsync(boardId, ct);
-            }
+            await NotifyCameraAsync(game, ct);
 
             return response;
         }
 
-        private async Task NotifyAnnouncedAsync(long boardId, CancellationToken ct)
+        /// <summary>Die Kamera-App wartet auf Ansagen und Spielstand.</summary>
+        private async Task NotifyCameraAsync(GameEntity game, CancellationToken ct)
         {
+            if (game.CreatedByDeviceId is not { } boardId)
+            {
+                return;
+            }
+
             try
             {
                 await _notifier.AnnouncedAsync(boardId, ct);
@@ -886,9 +892,9 @@ namespace Logic.Game
                 case ParticipantTypeEnum.Bot:
                     if (request.BotId is { } botId)
                     {
-                        // Eigene Bots nur für ihren Besitzer (am Eingabegerät: System-Bots).
+                        // Eigene Bots nur für ihren Besitzer; am Eingabegerät, solange er dort verbunden ist.
                         var bot = await _unitOfWork.Bots.GetByIdAsync(botId, ct);
-                        if (bot == null || actor.UserId == null || bot.OwnerUserId != actor.UserId)
+                        if (bot == null || !(bot.OwnerUserId == actor.UserId || (actor.IsDevice && sessionUserIds.Contains(bot.OwnerUserId))))
                         {
                             throw Invalid("Diesen Bot gibt es nicht.");
                         }

@@ -28,6 +28,10 @@ namespace Shared.Interfaces.Logic.Devices
         /// <param name="gameId">Spiel aus der letzten Antwort; weicht es ab, beginnt die Zählung neu.</param>
         Task<AnnouncementsDto> WaitForAnnouncementsAsync(long sensorId, long? gameId, int after, CancellationToken ct = default);
 
+        /// <summary>Stand des Spiels, das am Board geöffnet ist. Wartet wie die Ansagen, bis sich etwas ändert.</summary>
+        /// <param name="gameId">Spiel und Version aus der letzten Antwort; leer, wenn keines offen war.</param>
+        Task<SensorGameResponse> WaitForGameAsync(long sensorId, long? gameId, long? version, CancellationToken ct = default);
+
         Task<SensorHeartbeatResponse> HeartbeatAsync(long sensorId, SensorHeartbeatRequest request, CancellationToken ct = default);
     }
 }

@@ -5,6 +5,9 @@ namespace Shared.Interfaces.Data.Repositories
 {
     public interface IGameRepository : IRepository<GameEntity>
     {
+        /// <summary>Aktuelle Version direkt aus der Datenbank, ohne das Spiel zu laden; null, wenn es das Spiel nicht gibt.</summary>
+        Task<long?> GetVersionAsync(long gameId, CancellationToken ct = default);
+
         /// <summary>Ansagen mit höherer Sequence als <paramref name="after"/>, der Reihe nach (ohne Änderungsverfolgung).</summary>
         Task<IReadOnlyList<GameAnnouncementEntity>> GetAnnouncementsAsync(long gameId, int after, CancellationToken ct = default);
 

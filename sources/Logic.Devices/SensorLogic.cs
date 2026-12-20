@@ -201,6 +201,43 @@ namespace Logic.Devices
             }
         }
 
+        public async Task<SensorGameResponse> WaitForGameAsync(long sensorId, long? gameId, long? version, CancellationToken ct = default)
+        {
+            var target = await LoadTargetAsync(sensorId, ct);
+            var timeout = Task.Delay(AnnouncementRules.LongPoll, _time, ct);
+            while (true)
+            {
+                var next = _announcements.Next(target.DeviceId);
+                target = await LoadTargetAsync(sensorId, ct);
+                // Beim Warten nur die Version lesen: Ein einmal geladenes Spiel bliebe in dieser Anfrage auf dem alten Stand.
+                var current = target.ActiveGameId is { } activeId ? await _unitOfWork.Games.GetVersionAsync(activeId, ct) : null;
+                if (target.ActiveGameId != gameId || current != version || timeout.IsCompleted)
+                {
+                    return await ReadGameAsync(target, ct);
+                }
+
+                await Task.WhenAny(next, timeout);
+                ct.ThrowIfCancellationRequested();
+            }
+        }
+
+        private async Task<SensorGameResponse> ReadGameAsync(SensorTarget target, CancellationToken ct)
+        {
+            if (target.ActiveGameId is not { } activeId)
+            {
+                return new SensorGameResponse();
+            }
+
+            try
+            {
+                return new SensorGameResponse { Game = SensorGameMapper.Map(await _games.GetStateAsync(GameActor.Device(target.DeviceId), activeId, ct)) };
+            }
+            catch (GameException)
+            {
+                return new SensorGameResponse(); // Spiel gelöscht
+            }
+        }
+
         private async Task<SensorTarget> LoadTargetAsync(long sensorId, CancellationToken ct)
             => await _unitOfWork.BoardSensors.GetTargetAsync(sensorId, ct) ?? throw NotPaired();
 

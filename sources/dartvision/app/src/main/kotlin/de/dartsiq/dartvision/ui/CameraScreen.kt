@@ -73,6 +73,7 @@ fun CameraScreen(
     // Nur Entwickler-Builds: Einrichten auch während des Spiels ansehen; die Kamera bleibt immer gebunden
     var setup by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(developerTools) }
     val connectionInfo by connection.info.collectAsState()
+    val boardGame by connection.game.collectAsState()
     val pairingState by pairing.collectAsState()
     val versionText = "DartMetrics-Vision $versionLabel · Modell ${throwState.modelName ?: "fehlt"}"
 
@@ -82,6 +83,18 @@ fun CameraScreen(
         if (lastImage != null) {
             androidx.compose.runtime.withFrameNanos { }
             throws.markDisplayed(lastImage)
+        }
+    }
+
+    // Beginnt am Board ein Kamera-Spiel, von selbst zum Spielbildschirm wechseln; je Spiel nur einmal, damit „Einrichten“ offen bleiben kann
+    val cameraGameId = boardGame?.takeIf { !it.isManual && !it.isFinished }?.gameId
+    var openedGameId by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Long?>(null) }
+    val canOpen = pairingState is PairingState.Off && (playing || appState is AppState.Ready)
+    androidx.compose.runtime.LaunchedEffect(cameraGameId, canOpen) {
+        if (cameraGameId != null && canOpen && cameraGameId != openedGameId) {
+            openedGameId = cameraGameId
+            coordinator.startGame() // läuft die Erkennung schon, wird nur der Bildschirm gewechselt
+            setup = false
         }
     }
 
@@ -121,13 +134,18 @@ fun CameraScreen(
             val setupLabel = if (developerTools) "Einrichten" else "Neu kalibrieren"
             val onSetup: () -> Unit = { if (developerTools) setup = true else coordinator.recalibrate() }
 
+            val warning = if (cameraProblem != null) null else (state.problem ?: throwState.problem)?.playerText
+
             if (connectionInfo.isPaired) {
                 SensorScreen(
                     throws = throwState,
                     connection = connectionInfo,
+                    game = boardGame,
+                    profile = stored?.profile,
                     statusText = statusText,
                     statusOk = statusOk,
                     notice = notice,
+                    warning = warning,
                     paused = appState is AppState.Paused,
                     onPause = coordinator::pause,
                     onResume = coordinator::resume,
@@ -144,7 +162,7 @@ fun CameraScreen(
                 statusText = statusText,
                 statusOk = statusOk,
                 notice = notice,
-                warning = if (cameraProblem != null) null else (state.problem ?: throwState.problem)?.playerText,
+                warning = warning,
                 paused = appState is AppState.Paused,
                 onPause = coordinator::pause,
                 onResume = coordinator::resume,

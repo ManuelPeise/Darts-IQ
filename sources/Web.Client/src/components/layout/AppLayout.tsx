@@ -1,7 +1,8 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
-import { Bot, ChartLine, House, LogOut } from 'lucide-react'
+import { Bot, ChartLine, House, LogOut, Target } from 'lucide-react'
 import { logout } from '@/api/auth'
 import { useAuth } from '@/auth/AuthContext'
+import { useDevice } from '@/auth/useDevice'
 import { AREAS, AREA_ORDER } from '@/components/game/areas'
 import { LogoMark, Wordmark } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,7 @@ const NAV = [
  */
 export function AppLayout() {
   const { user } = useAuth()
+  const { left } = useDevice()
   const location = useLocation()
 
   if (!user && location.pathname === '/') return <Outlet />
@@ -54,6 +56,7 @@ export function AppLayout() {
             </nav>
           )}
           <div className="ml-auto flex items-center gap-3">
+            {left && <Button asChild variant="outline"><Link to="/board"><Target aria-hidden="true" /><span className="max-md:sr-only">Zum Board</span></Link></Button>}
             {user ? (
               <>
                 <span className="hidden text-sm text-muted-foreground xl:inline">{user.email}</span>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CameraOff, ChevronLeft, Flag, Keyboard, Target, Volume2, VolumeX, WifiOff } from 'lucide-react'
@@ -29,7 +29,12 @@ import { useLiveStatus } from '@/live/useLiveStatus'
 import { cn, newId } from '@/lib/utils'
 import { callerSupported, useCaller } from '@/components/game/useCaller'
 
-const BOT_DELAY_MS = 700
+/** Der Bot lässt sich Zeit wie ein Mensch: Seine Darts sollen zu sehen und die Ansagen zu verstehen sein. */
+const BOT_DART_MS = 1500
+/** Im Kamera-Spiel spricht das Handy; wann es fertig ist, weiß nur die App. So lange dauern Punkte und Aufruf ungefähr. */
+const BOT_TURN_WITH_CAMERA_MS = 5000
+/** Länger wartet der Bot nicht auf die Ansagen (z. B. Sprachausgabe blockiert). */
+const BOT_MAX_WAIT_MS = 10_000
 const INPUT_KEY = 'darts-iq.input'
 
 type InputMode = 'keypad' | 'board'
@@ -170,21 +175,32 @@ export function GamePage() {
     onError: (err) => setNotice(errorMessage(err)),
   })
 
-  // Bot am Zug: einzeln werfen lassen (nur das Gerät des Erstellers – Bots gehören zu seinem Spiel).
-  const botTimer = useRef<number | undefined>(undefined)
-  // Solange Kamera-Darts stecken, wartet der Bot: Sie sind noch korrigierbar.
-  const botVersion = !visitOpen && state?.isBotTurn && state.status === 'InProgress' && (deviceId ? state.createdByDeviceId === deviceId : state.createdByUserId === me) ? state.version : null
-  useEffect(() => {
-    if (botVersion === null) return
-    botTimer.current = window.setTimeout(() => {
-      action.mutate(() => gameApi.botThrow(gameId, botVersion))
-    }, BOT_DELAY_MS)
-    return () => window.clearTimeout(botTimer.current)
-  }, [botVersion, gameId])
-
   // Caller am Board und bei Bot-Duellen; im Kamera-Spiel sagt nur die App an.
   const botsOnly = !!state && state.participants.every((p) => p.type === 'Bot')
   const caller = useCaller(state, !!deviceId || botsOnly)
+
+  // Bot am Zug: einzeln werfen lassen (nur das Gerät des Erstellers – Bots gehören zu seinem Spiel).
+  // Solange Kamera-Darts stecken, wartet der Bot: Sie sind noch korrigierbar.
+  const botVersion = !visitOpen && state?.isBotTurn && state.status === 'InProgress' && (deviceId ? state.createdByDeviceId === deviceId : state.createdByUserId === me) ? state.version : null
+  const botStartsTurn = state?.dartsInCurrentTurn === 0
+  useEffect(() => {
+    if (botVersion === null) return
+    const timers: number[] = []
+    let current = true
+    const wait = (ms: number) => new Promise<void>((resolve) => timers.push(window.setTimeout(resolve, ms)))
+    const run = async () => {
+      // Vor der Aufnahme erst ausreden lassen: Punkte des Vorgängers und den Aufruf des Bots.
+      if (botStartsTurn && automatic) await wait(BOT_TURN_WITH_CAMERA_MS - BOT_DART_MS)
+      else if (botStartsTurn && caller.speaks) await Promise.race([caller.idle(), wait(BOT_MAX_WAIT_MS)])
+      if (current) await wait(BOT_DART_MS)
+      if (current) action.mutate(() => gameApi.botThrow(gameId, botVersion))
+    }
+    void run()
+    return () => {
+      current = false
+      timers.forEach((t) => window.clearTimeout(t))
+    }
+  }, [botVersion, gameId])
   // Am Board während des Spiels nicht in den Standby gehen.
   useWakeLock(!!deviceId)
 

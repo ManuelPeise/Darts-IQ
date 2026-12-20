@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Bot, Plus, UserRound, X } from 'lucide-react'
@@ -78,21 +78,38 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
   const [chosenInput, setChosenInput] = useState<GameInputMode | null>(null)
   const inputMode: GameInputMode = !camera?.isPaired ? 'Manual' : chosenInput ?? (camera.isOnline ? 'Automatic' : 'Manual')
 
-  // Board-Modus: Spieler, die sich am Gerät abgemeldet haben, fallen aus der Aufstellung.
+  // Board-Modus: Wer sich verbindet, spielt mit; wer sich abmeldet, fällt aus der Aufstellung.
+  // Von Hand entfernte Spieler bleiben draußen, solange sie verbunden sind (bereits bekannt).
+  const knownPlayers = useRef(new Set(boardPlayers?.map((p) => p.userId)))
   useEffect(() => {
     if (!boardPlayers) return
+    const joined = boardPlayers.filter((p) => !knownPlayers.current.has(p.userId)).map((p) => ({ ...memberEntry(p), key: nextKey++ }))
+    knownPlayers.current = new Set(boardPlayers.map((p) => p.userId))
     setEntries((e) => {
       const kept = e.filter((x) => x.type !== 'Member' || boardPlayers.some((p) => p.userId === x.userId))
-      return kept.length === e.length ? e : kept
+      const added = joined.filter((j) => !kept.some((x) => x.type === 'Member' && x.userId === j.userId))
+      return kept.length === e.length && added.length === 0 ? e : [...kept, ...added].slice(0, MAX_PARTICIPANTS)
     })
   }, [boardPlayers])
   useEffect(() => {
     if (starter >= entries.length) setStarter(0)
   }, [entries.length, starter])
 
-  const bots = useQuery({ queryKey: botKeys.available, queryFn: botApi.available })
+  // Am Board hängt die Auswahl davon ab, wer verbunden ist (eigene Bots der Spieler).
+  const playerIds = boardPlayers?.map((p) => p.userId).sort((a, b) => a - b).join(',')
+  const bots = useQuery({ queryKey: [...botKeys.available, board ? `board:${playerIds}` : 'member'], queryFn: botApi.available, placeholderData: (old) => old })
+  // Gewählter Bot nicht mehr verfügbar (Besitzer abgemeldet) → Standard-Bot.
+  useEffect(() => {
+    if (!bots.data || bots.isPlaceholderData) return
+    const keys = new Set(bots.data.map((b) => b.key))
+    setEntries((e) => e.some((x) => x.type === 'Bot' && !keys.has(x.botKey))
+      ? e.map((x) => (x.type === 'Bot' && !keys.has(x.botKey) ? { ...x, botKey: DEFAULT_BOT_KEY } : x))
+      : e)
+  }, [bots.data, bots.isPlaceholderData])
   const botByKey = (key: string): BotDto | undefined => bots.data?.find((b) => b.key === key)
 
+  // Ein Bot allein ergibt kein Spiel; ein Bot-Duell zum Zuschauen schon.
+  const lonelyBot = entries.length === 1 && entries[0].type === 'Bot'
   const unaddedPlayers = (boardPlayers ?? []).filter((p) => !entries.some((e) => e.type === 'Member' && e.userId === p.userId))
 
   const add = (entry: NewEntry) => setEntries((e) => [...e, { ...entry, key: nextKey++ } as Entry])
@@ -234,7 +251,7 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
                       {(['own', 'system'] as const).map((group) => {
                         const list = (bots.data ?? []).filter((b) => (b.id !== null) === (group === 'own'))
                         return list.length === 0 ? null : (
-                          <optgroup key={group} label={group === 'own' ? 'Meine Bots' : 'System-Bots'}>
+                          <optgroup key={group} label={group === 'system' ? 'System-Bots' : board ? 'Eigene Bots' : 'Meine Bots'}>
                             {list.map((b) => (
                               <option key={b.key} value={b.key}>{b.name} · {'●'.repeat(b.strengthLevel)}{'○'.repeat(5 - b.strengthLevel)}</option>
                             ))}
@@ -291,8 +308,15 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
       </div>
       </div>
 
+      {lonelyBot && (
+        <p role="status" className="text-sm text-warning">
+          Es spielt noch niemand mit. {unaddedPlayers.length > 0
+            ? 'Füge oben einen verbundenen Spieler oder einen Gast hinzu.'
+            : 'Scanne den QR-Code unter „Mitspielen“ mit deinem Handy oder füge einen Gast hinzu.'}
+        </p>
+      )}
       {create.error && <p role="alert" className="text-sm text-destructive">{errorMessage(create.error)}</p>}
-      <Button size="lg" className="md:self-end md:px-10" onClick={() => create.mutate()} disabled={create.isPending || entries.length === 0}>
+      <Button size="lg" className="md:self-end md:px-10" onClick={() => create.mutate()} disabled={create.isPending || entries.length === 0 || lonelyBot}>
         {create.isPending ? 'Startet …' : `${MODE_INFO[mode].label} starten`}
       </Button>
     </Card>

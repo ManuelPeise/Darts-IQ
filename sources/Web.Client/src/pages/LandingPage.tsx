@@ -1,4 +1,6 @@
 import { Link } from 'react-router'
+import { Target } from 'lucide-react'
+import { useDevice } from '@/auth/useDevice'
 import { LogoMark, Wordmark } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 
@@ -13,6 +15,7 @@ const FEATURES = [
  * Hintergrundbild: eigene Datei als public/hero.jpg ablegen (z. B. Foto von Darts) – ohne Datei bleibt der Verlauf.
  */
 export function LandingPage() {
+  const { left } = useDevice()
   return (
     <div className="relative min-h-full overflow-hidden bg-background">
       {/* Bild links, nach rechts in den Hintergrund auslaufend */}
@@ -26,6 +29,7 @@ export function LandingPage() {
           <Wordmark className="text-3xl" />
         </Link>
         <div className="ml-auto flex items-center gap-4">
+          {left && <Button asChild variant="outline"><Link to="/board"><Target aria-hidden="true" /><span className="max-md:sr-only">Zum Board</span></Link></Button>}
           <Link to="/login" className="font-semibold hover:text-primary max-sm:hidden">Anmelden</Link>
           <Button asChild variant="outline"><Link to="/register">Registrieren</Link></Button>
         </div>

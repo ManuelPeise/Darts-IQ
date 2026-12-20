@@ -273,6 +273,59 @@ namespace Tests.Unit.Devices
             Assert.Equal(DeviceErrorTypeEnum.InvalidDeviceToken, ex.ErrorType);
         }
 
+        private static GameStateDto X01State(long version) => new()
+        {
+            GameId = 5, Version = version, Mode = GameModeEnum.X01, InputMode = GameInputModeEnum.Automatic, Status = GameStatusEnum.InProgress,
+            X01 = new X01SettingsDto { StartScore = 501, LegsToWin = 3 }, CurrentLegNumber = 2, CurrentParticipantId = 11, Suggestions = ["T20 D20"],
+            Participants =
+            [
+                new ParticipantStateDto { Id = 10, Name = "Max", Type = ParticipantTypeEnum.User, LegsWon = 1, Remaining = 321 },
+                new ParticipantStateDto { Id = 11, Name = "Bot", Type = ParticipantTypeEnum.Bot, Remaining = 100 }
+            ],
+            Legs =
+            [
+                new LegDto { LegNumber = 1, Turns = [new TurnDto { ParticipantId = 11, IsComplete = true, Points = 60, Darts = [new DartDto { Segment = 20, Multiplier = 3, Label = "T20", Score = 60 }] }] },
+                new LegDto { LegNumber = 2 }
+            ]
+        };
+
+        [Fact]
+        public async Task Game_WaitsForNewVersion_AndReturnsCompactState()
+        {
+            GivenTarget(5);
+            _uow.Games.GetVersionAsync(5, Arg.Any<CancellationToken>()).Returns(7L);
+            _games.GetStateAsync(Arg.Any<GameActor>(), 5, Arg.Any<CancellationToken>()).Returns(X01State(8));
+
+            var waiting = _sut.WaitForGameAsync(SensorId, 5, 7);
+            await Task.Delay(50);
+            Assert.False(waiting.IsCompleted);
+
+            _uow.Games.GetVersionAsync(5, Arg.Any<CancellationToken>()).Returns(8L);
+            _signal.Pulse(DeviceId);
+            var game = (await waiting).Game!;
+
+            Assert.Equal((5L, 8L, "501 · Leg 2 · First to 3"), (game.GameId, game.Version, game.Title));
+            Assert.Equal(new[] { "321", "100" }, game.Players.Select(p => p.Value));
+            Assert.Equal(new[] { false, true }, game.Players.Select(p => p.IsCurrent));
+            Assert.Equal("T20 D20", game.Checkout);
+            Assert.Equal(("Bot", true, 60, "T20"), (game.LastTurn!.PlayerName, game.LastTurn.IsBot, game.LastTurn.Points, game.LastTurn.Darts.Single().Label));
+        }
+
+        [Fact]
+        public async Task Game_OpenedOrClosed_AnswersAtOnce()
+        {
+            GivenTarget(5);
+            _uow.Games.GetVersionAsync(5, Arg.Any<CancellationToken>()).Returns(1L);
+            _games.GetStateAsync(Arg.Any<GameActor>(), 5, Arg.Any<CancellationToken>()).Returns(X01State(1));
+            var opened = await _sut.WaitForGameAsync(SensorId, null, null);
+
+            GivenTarget(null);
+            var closed = await _sut.WaitForGameAsync(SensorId, 5, 1);
+
+            Assert.NotNull(opened.Game);
+            Assert.Null(closed.Game);
+        }
+
         [Fact]
         public async Task Status_WithoutSensor_IsNotPaired()
         {

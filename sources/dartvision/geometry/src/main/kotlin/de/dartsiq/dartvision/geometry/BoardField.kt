@@ -1,7 +1,9 @@
 package de.dartsiq.dartvision.geometry
 
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /** Ring eines Treffers. */
 enum class BoardRing { DOUBLE_BULL, OUTER_BULL, TRIPLE, DOUBLE, SINGLE, MISS }
@@ -30,6 +32,20 @@ data class BoardField(val ring: BoardRing, val sector: Int) {
         }
 
     override fun toString() = label
+
+    /** Mitte des Felds in Scheibenkoordinaten (mm), für Darts ohne gemessene Lage; „Miss“ liegt unter der Scheibe. */
+    fun center(profile: BoardProfile): Point2 {
+        val radius = when (ring) {
+            BoardRing.DOUBLE_BULL -> return Point2(0.0, 0.0)
+            BoardRing.OUTER_BULL -> return Point2((BoardDimensions.DOUBLE_BULL_RADIUS + BoardDimensions.OUTER_BULL_RADIUS) / 2, 0.0)
+            BoardRing.MISS -> return Point2(0.0, -(profile.doubleOuterMm + 22.0))
+            BoardRing.TRIPLE -> profile.tripleCenterMm
+            BoardRing.DOUBLE -> profile.doubleCenterMm
+            BoardRing.SINGLE -> (profile.tripleOuterMm + profile.doubleInnerMm) / 2
+        }
+        val angle = BoardDimensions.sectorCenterAngle(BoardDimensions.SECTORS.indexOf(sector))
+        return Point2(radius * cos(angle), radius * sin(angle))
+    }
 
     companion object {
         /** Feld eines Punkts in Scheibenkoordinaten (mm) mit den Ringlagen der Scheibe ([profile]). */

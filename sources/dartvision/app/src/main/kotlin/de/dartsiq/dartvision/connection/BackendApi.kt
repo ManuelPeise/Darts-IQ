@@ -16,6 +16,9 @@ interface BackendApi {
     /** Neue Ansagen; der Server antwortet erst, wenn es welche gibt, spätestens nach 20 s. [after] null = von vorn. */
     suspend fun announcements(baseUrl: String, accessToken: String, after: CallerCursor?): AnnouncementBatch
 
+    /** Spielstand am Board; der Server antwortet bei einer Änderung gegenüber [known], spätestens nach 20 s. null = kein Spiel offen. */
+    suspend fun game(baseUrl: String, accessToken: String, known: BoardGame?): BoardGame?
+
     /** [ageMs]: Zeit seit dem Foto, bei jedem Versuch neu (die Uhren von App und Server sind nicht gleich). */
     suspend fun sendDart(baseUrl: String, accessToken: String, dart: BoardEvent.Dart, ageMs: Long)
 
@@ -49,7 +52,7 @@ data class Heartbeat(
 
 data class HeartbeatReply(
     val boardName: String,
-    /** Am Board ist ein Spiel geöffnet, in das die Darts zählen. */
+    /** Am Board ist ein Spiel geöffnet. */
     val isGameOpen: Boolean,
     val corrections: List<BoardCorrection>,
     val correctionsCursor: String?,

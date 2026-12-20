@@ -1,4 +1,5 @@
 ﻿using Shared.Models.External.Bot;
+using Shared.Models.Internal.Game;
 
 namespace Shared.Interfaces.Logic.Bots
 {
@@ -9,8 +10,11 @@ namespace Shared.Interfaces.Logic.Bots
 
         Task<IReadOnlyList<BotDto>> GetMineAsync(long userId, CancellationToken ct = default);
 
-        /// <summary>Auswahl im Formular: eigene Bots (nur Mitglieder) und System-Bots.</summary>
-        Task<IReadOnlyList<BotDto>> GetAvailableAsync(long? userId, CancellationToken ct = default);
+        /// <summary>
+        /// Auswahl im Formular: eigene Bots und System-Bots.
+        /// Am Eingabegerät gehören die eigenen Bots den dort verbundenen Spielern.
+        /// </summary>
+        Task<IReadOnlyList<BotDto>> GetAvailableAsync(GameActor actor, CancellationToken ct = default);
 
         Task<BotDto> CreateAsync(long userId, CreateBotRequest request, CancellationToken ct = default);
 

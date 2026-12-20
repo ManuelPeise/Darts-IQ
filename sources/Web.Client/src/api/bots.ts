@@ -13,7 +13,7 @@ export const botKeys = {
 
 export const botApi = {
   system: () => api<BotDto[]>('GET', '/api/Bot/System'),
-  /** Auswahl im Formular: eigene Bots (Mitglieder) und System-Bots. */
+  /** Auswahl im Formular: eigene Bots (am Board: die der verbundenen Spieler) und System-Bots. */
   available: () => api<BotDto[]>('GET', '/api/Bot/Available'),
   mine: () => api<BotDto[]>('GET', '/api/Bot/Mine'),
   create: (request: { name: string; baseBotKey: string; personality?: BotPersonality }) => api<BotDto>('POST', '/api/Bot/Create', request),

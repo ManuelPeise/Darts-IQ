@@ -11,6 +11,9 @@ namespace Data.Database.Repositories
         {
         }
 
+        public Task<long?> GetVersionAsync(long gameId, CancellationToken ct = default)
+            => DbSet.Where(g => g.Id == gameId).Select(g => (long?)g.Version).FirstOrDefaultAsync(ct);
+
         public async Task<IReadOnlyList<GameAnnouncementEntity>> GetAnnouncementsAsync(long gameId, int after, CancellationToken ct = default)
             => await Context.Set<GameAnnouncementEntity>()
                 .AsNoTracking()

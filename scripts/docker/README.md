@@ -13,6 +13,7 @@ Lokale Entwicklungsumgebung in Docker: MySQL-Datenbank und Mailpit (SMTP-Testser
 |---|---|
 | `docker-compose.yml` | Definiert die Container für MySQL und Mailpit (Images, Ports, Volume, Healthchecks) |
 | `mysql.ps1` | Hilfsscript zum Starten, Stoppen und Verwalten der Container |
+| `redeploy.ps1` | Alles neu bauen und starten, **Datenbank wird geleert** (mit Rückfrage, `-Force` ohne) |
 
 ## Schnellstart
 
