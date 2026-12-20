@@ -471,6 +471,53 @@ namespace Data.Database.Migrations
                     b.ToTable("sensor_pairing_codes", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.Game.GameAnnouncementEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("GameId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Speaker")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int>("TurnNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("game_announcements", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.Game.GameDartEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -534,6 +581,9 @@ namespace Data.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
+                    b.Property<int>("AnnouncementCount")
+                        .HasColumnType("int");
+
                     b.Property<long>("ConfirmedThroughSequence")
                         .HasColumnType("bigint");
 
@@ -555,6 +605,9 @@ namespace Data.Database.Migrations
 
                     b.Property<DateTime?>("FinishedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<int>("InputMode")
+                        .HasColumnType("int");
 
                     b.Property<int>("Kind")
                         .HasColumnType("int");
@@ -1291,6 +1344,17 @@ namespace Data.Database.Migrations
                     b.Navigation("Device");
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.Game.GameAnnouncementEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.Game.GameEntity", "Game")
+                        .WithMany("Announcements")
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.Game.GameDartEntity", b =>
                 {
                     b.HasOne("Shared.Models.Entities.Game.GameEntity", "Game")
@@ -1486,6 +1550,8 @@ namespace Data.Database.Migrations
 
             modelBuilder.Entity("Shared.Models.Entities.Game.GameEntity", b =>
                 {
+                    b.Navigation("Announcements");
+
                     b.Navigation("Darts");
 
                     b.Navigation("Participants");
