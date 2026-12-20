@@ -1,14 +1,22 @@
-import { api, apiWithStatus } from './client'
+import { api, ApiError, apiWithStatus } from './client'
 import type {
   CreateGameRequest,
   GameKind,
   GameStateDto,
   GameSummaryDto,
   PagedResult,
+  ProblemDetails,
   ThrowResponseDto,
 } from './types'
 
 const DOMAIN_STATUSES = [409, 422]
+
+/** 409 kommt auch ohne Spielstand (Spiel beendet, Kamera-Aufnahme offen) – dann als Fehler behandeln. */
+async function change(path: string, body: unknown): Promise<ThrowResponseDto> {
+  const res = await apiWithStatus<ThrowResponseDto | ProblemDetails>('POST', path, body, DOMAIN_STATUSES)
+  if ('state' in res) return res
+  throw new ApiError(res.status ?? 409, res)
+}
 
 export const gameApi = {
   create: (request: CreateGameRequest) => api<GameStateDto>('POST', '/api/Game/Create', request),
@@ -21,18 +29,15 @@ export const gameApi = {
   throwDart: (
     gameId: number,
     dart: { throwId: string; participantId: number; expectedVersion: number; segment: number; multiplier: number },
-  ) => apiWithStatus<ThrowResponseDto>('POST', `/api/Game/Throw/${gameId}`, dart, DOMAIN_STATUSES),
+  ) => change(`/api/Game/Throw/${gameId}`, dart),
 
-  undo: (gameId: number, expectedVersion: number) =>
-    apiWithStatus<ThrowResponseDto>('POST', `/api/Game/Undo/${gameId}`, { expectedVersion }, DOMAIN_STATUSES),
+  undo: (gameId: number, expectedVersion: number) => change(`/api/Game/Undo/${gameId}`, { expectedVersion }),
 
-  redo: (gameId: number, expectedVersion: number) =>
-    apiWithStatus<ThrowResponseDto>('POST', `/api/Game/Redo/${gameId}`, { expectedVersion }, DOMAIN_STATUSES),
+  redo: (gameId: number, expectedVersion: number) => change(`/api/Game/Redo/${gameId}`, { expectedVersion }),
 
   forfeit: (gameId: number) => api<GameStateDto>('POST', `/api/Game/Forfeit/${gameId}`),
 
   claimTimeoutWin: (gameId: number) => api<GameStateDto>('POST', `/api/Game/ClaimTimeoutWin/${gameId}`),
 
-  botThrow: (gameId: number, expectedVersion: number) =>
-    apiWithStatus<ThrowResponseDto>('POST', `/api/Game/BotThrow/${gameId}`, { expectedVersion }, DOMAIN_STATUSES),
+  botThrow: (gameId: number, expectedVersion: number) => change(`/api/Game/BotThrow/${gameId}`, { expectedVersion }),
 }

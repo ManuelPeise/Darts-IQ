@@ -411,6 +411,56 @@ export interface DeviceSessionDto {
   lastActivityAt: string
 }
 
+// ---------------------------------------------------------------- Kamera am Board
+
+export type SensorState = 'Starting' | 'Calibrating' | 'Ready' | 'Running' | 'Paused' | 'Error'
+
+export interface SensorStatusDto {
+  isPaired: boolean
+  sensorId?: number
+  name?: string
+  /** Meldet sich regelmäßig. */
+  isOnline: boolean
+  state?: SensorState
+  /** Ursache einer Störung. */
+  problem?: string
+  lastSeenAt?: string
+}
+
+/** Held = wartet, WinPending = beendet das Spiel beim Ziehen, Extra = überzählig, Late = erst nach Übernahme. */
+export type DetectionOutcome = 'Held' | 'Counted' | 'WinPending' | 'Extra' | 'Late' | 'Removed' | 'Ignored'
+
+export interface VisitDartDto {
+  detectionId: number
+  segment: number
+  multiplier: 1 | 2 | 3
+  label: string
+  /** Geschätzt und noch nicht geprüft. */
+  isEstimated: boolean
+  isManual: boolean
+  outcome: DetectionOutcome
+}
+
+/** Alle Darts zwischen zwei leeren Scheiben. */
+export interface VisitDto {
+  visitId: number
+  /** AwaitingDarts = gezogen, aber es fehlen Darts. */
+  status: 'Open' | 'AwaitingDarts' | 'Closed'
+  /** Fehlt, solange die Aufnahme keinem Spieler zugeordnet ist. */
+  gameId?: number
+  participantId?: number
+  missingDarts: number
+  canCorrect: boolean
+  darts: VisitDartDto[]
+}
+
+export interface CurrentVisitDto {
+  activeGameId?: number
+  visit?: VisitDto
+  /** Darts des Nächsten, die auf den Abschluss dieser Aufnahme warten. */
+  waitingDarts: number
+}
+
 // ---------------------------------------------------------------- Bots
 
 export type BotArchetype = 'Rookie' | 'Gambler' | 'Choker' | 'ComebackKing' | 'Scorer' | 'Finisher' | 'Professional' | 'Machine' | 'Custom'

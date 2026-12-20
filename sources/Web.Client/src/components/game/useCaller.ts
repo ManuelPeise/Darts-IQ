@@ -23,12 +23,14 @@ export const callerSupported = typeof window !== 'undefined' && 'speechSynthesis
 /**
  * Caller für die Spielansicht: sagt nach jeder abgeschlossenen Aufnahme Punkte, Rest und Leg-/Spielgewinn an.
  * Nutzt die Sprachausgabe des Geräts (Web Speech API, keine externen Dienste). Ein/aus wird pro Gerät gespeichert.
+ * @param paused Aufnahme der Kamera noch nicht bestätigt: erst nach dem Ziehen ansagen, sonst wäre eine Korrektur schon verkündet.
  */
-export function useCaller(state: GameStateDto | undefined, active: boolean) {
+export function useCaller(state: GameStateDto | undefined, active: boolean, paused = false) {
   const [enabled, setEnabled] = useState(readEnabled)
   const previous = useRef<GameStateDto | undefined>(undefined)
 
   useEffect(() => {
+    if (paused) return
     const prev = previous.current
     previous.current = state
     if (!state || !active || !enabled || !callerSupported) return
@@ -43,7 +45,7 @@ export function useCaller(state: GameStateDto | undefined, active: boolean) {
       utterance.rate = 0.95
       window.speechSynthesis.speak(utterance)
     }
-  }, [state, active, enabled])
+  }, [state, active, enabled, paused])
 
   // Beim Verlassen der Spielansicht nichts mehr nachsagen.
   useEffect(() => () => {

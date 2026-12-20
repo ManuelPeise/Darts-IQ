@@ -8,10 +8,11 @@ interface KeypadProps {
   multiplier: Multiplier
   onMultiplierChange: (m: Multiplier) => void
   onDart: (segment: number, multiplier: Multiplier) => void
-  onUndo: () => void
-  onRedo: () => void
-  canUndo: boolean
-  canRedo: boolean
+  /** Ohne onUndo/onRedo entfallen die beiden Tasten (Korrektur einer Kamera-Aufnahme). */
+  onUndo?: () => void
+  onRedo?: () => void
+  canUndo?: boolean
+  canRedo?: boolean
   disabled: boolean
 }
 
@@ -49,14 +50,14 @@ export function Keypad({ multiplier, onMultiplierChange, onDart, onUndo, onRedo,
         <button type="button" disabled={disabled} onClick={() => onDart(0, 1)} className={cn(key, 'font-sans text-[15px] font-semibold text-muted-foreground')}>
           Miss
         </button>
-        <button type="button" disabled={disabled || !canUndo} onClick={onUndo} aria-label="Rückgängig"
+        {onUndo && <button type="button" disabled={disabled || !canUndo} onClick={onUndo} aria-label="Rückgängig"
           className={cn(key, 'flex items-center justify-center bg-surface-3 [&_svg]:size-5')}>
           <Undo2 aria-hidden="true" />
-        </button>
-        <button type="button" disabled={disabled || !canRedo} onClick={onRedo} aria-label="Wiederherstellen"
+        </button>}
+        {onRedo && <button type="button" disabled={disabled || !canRedo} onClick={onRedo} aria-label="Wiederherstellen"
           className={cn(key, 'flex items-center justify-center bg-surface-3 [&_svg]:size-5')}>
           <Redo2 aria-hidden="true" />
-        </button>
+        </button>}
       </div>
     </div>
   )

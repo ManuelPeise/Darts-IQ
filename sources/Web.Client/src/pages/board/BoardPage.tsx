@@ -10,6 +10,7 @@ import { useFullscreen } from '@/hooks/useFullscreen'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import { useInstallPrompt } from '@/lib/pwa'
 import { QrCode } from '@/components/board/QrCode'
+import { CameraCard } from '@/components/camera/CameraCard'
 import { NewGameForm } from '@/components/game/NewGameForm'
 import { LogoMark, Wordmark } from '@/components/Logo'
 import { Avatar } from '@/components/Avatar'
@@ -133,6 +134,8 @@ export function BoardPage() {
             </ul>
             <p className="text-xs text-muted-foreground">Verbindungen enden automatisch nach 4 Stunden ohne Spiel.</p>
           </Card>
+
+          <CameraCard enabled={!rejected} />
         </div>
 
         <div className="flex flex-col gap-4">

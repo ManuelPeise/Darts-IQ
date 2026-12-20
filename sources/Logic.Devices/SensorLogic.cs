@@ -69,6 +69,7 @@ namespace Logic.Devices
             return new SensorStatusDto
             {
                 IsPaired = true,
+                SensorId = sensor.Id,
                 Name = sensor.Name,
                 IsOnline = online,
                 State = online ? live!.State : null,

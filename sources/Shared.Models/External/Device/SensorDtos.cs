@@ -7,6 +7,9 @@ namespace Shared.Models.External.Device
     public class SensorStatusDto
     {
         public bool IsPaired { get; set; }
+
+        /// <summary>Wechselt bei jeder Kopplung.</summary>
+        public long? SensorId { get; set; }
         public string? Name { get; set; }
 
         /// <summary>Kamera meldet sich regelmäßig.</summary>

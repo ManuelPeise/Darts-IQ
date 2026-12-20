@@ -158,6 +158,139 @@ namespace Data.Database.Migrations
                     b.ToTable("board_sensors", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.Device.BoardVisitEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("AfterSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<long?>("DeviceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("GameId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("MissingDarts")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("ParticipantId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("PulledAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("RoundId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "RoundId")
+                        .IsUnique();
+
+                    b.HasIndex("GameId", "Status");
+
+                    b.ToTable("board_visits", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Device.DartDetectionEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("BookedThrowId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("CorrectedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("DetectedMultiplier")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DetectedSegment")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsEstimated")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsLate")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsRemoved")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("Multiplier")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("int");
+
+                    b.Property<double?>("PositionXMm")
+                        .HasColumnType("double");
+
+                    b.Property<double?>("PositionYMm")
+                        .HasColumnType("double");
+
+                    b.Property<int>("Segment")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ThrowId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<long>("VisitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookedThrowId");
+
+                    b.HasIndex("ThrowId")
+                        .IsUnique();
+
+                    b.HasIndex("VisitId");
+
+                    b.ToTable("dart_detections", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.Device.DevicePairingCodeEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -205,6 +338,9 @@ namespace Data.Database.Migrations
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ActiveGameId")
                         .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreatedAt")
@@ -396,6 +532,9 @@ namespace Data.Database.Migrations
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ConfirmedThroughSequence")
                         .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1074,6 +1213,32 @@ namespace Data.Database.Migrations
                     b.Navigation("Device");
                 });
 
+            modelBuilder.Entity("Shared.Models.Entities.Device.BoardVisitEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.Device.InputDeviceEntity", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Shared.Models.Entities.Game.GameEntity", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Device");
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Device.DartDetectionEntity", b =>
+                {
+                    b.HasOne("Shared.Models.Entities.Device.BoardVisitEntity", "Visit")
+                        .WithMany("Detections")
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Visit");
+                });
+
             modelBuilder.Entity("Shared.Models.Entities.Device.DevicePairingCodeEntity", b =>
                 {
                     b.HasOne("Shared.Models.Entities.Device.InputDeviceEntity", "Device")
@@ -1307,6 +1472,11 @@ namespace Data.Database.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Shared.Models.Entities.Device.BoardVisitEntity", b =>
+                {
+                    b.Navigation("Detections");
                 });
 
             modelBuilder.Entity("Shared.Models.Entities.Device.InputDeviceEntity", b =>

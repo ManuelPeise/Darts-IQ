@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, Flag, Keyboard, Target, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { CameraOff, ChevronLeft, Flag, Keyboard, Target, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { cameraApi, cameraKeys } from '@/api/camera'
 import { gameApi } from '@/api/game'
-import type { GameStateDto, ThrowRejectReason, ThrowResponseDto } from '@/api/types'
+import type { CurrentVisitDto, GameStateDto, ThrowRejectReason, ThrowResponseDto } from '@/api/types'
+import { cameraStatus } from '@/components/camera/cameraStatus'
+import { useCameraStatus, useCameraVisit } from '@/components/camera/useCamera'
+import type { VisitEdit } from '@/components/camera/visit'
+import { VisitPanel } from '@/components/camera/VisitPanel'
+import { VisitSlots } from '@/components/camera/VisitSlots'
 import { BoardInput } from '@/components/game/BoardInput'
 import { DartSlots } from '@/components/game/DartSlots'
 import { Keypad, type Multiplier } from '@/components/game/Keypad'
@@ -20,7 +26,7 @@ import { useDevice } from '@/auth/useDevice'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import { useGamePresence } from '@/live/useGamePresence'
 import { useLiveStatus } from '@/live/useLiveStatus'
-import { newId } from '@/lib/utils'
+import { cn, newId } from '@/lib/utils'
 import { callerSupported, useCaller } from '@/components/game/useCaller'
 
 const BOT_DELAY_MS = 700
@@ -85,6 +91,15 @@ export function GamePage() {
   const liveStatus = useLiveStatus()
   const [confirmForfeit, setConfirmForfeit] = useState(false)
 
+  // Kamera am Board: laufende Aufnahme. Erst mit gameId gehört sie zu diesem Spiel und sperrt die Handeingabe.
+  const camera = useCameraStatus(!!deviceId)
+  const currentVisit = useCameraVisit(gameId, !!deviceId, !!camera?.isPaired)
+  const visit = currentVisit?.activeGameId === gameId ? currentVisit.visit : undefined
+  const visitOpen = visit?.gameId === gameId
+  const [edit, setEdit] = useState<VisitEdit>(null)
+  // Neue Aufnahme oder gezogen: Auswahl verwerfen.
+  useEffect(() => setEdit(null), [visit?.visitId, visit?.canCorrect])
+
   const [multiplier, setMultiplier] = useState<Multiplier>(1)
   const [notice, setNotice] = useState<string | null>(null)
   const [inputPref, setInputPref] = useState<InputMode | null>(readInputMode)
@@ -100,7 +115,27 @@ export function GamePage() {
   const action = useMutation({
     mutationFn: (run: () => Promise<ThrowResponseDto>) => run(),
     onSuccess: apply,
-    onError: (err) => setNotice(err.message),
+    onError: (err) => {
+      setNotice(err.message)
+      // z. B. Kamera-Aufnahme gerade geöffnet: Anzeige nachziehen.
+      if (deviceId) void queryClient.invalidateQueries({ queryKey: cameraKeys.visit })
+    },
+  })
+
+  const visitAction = useMutation({
+    mutationFn: (run: () => Promise<CurrentVisitDto>) => run(),
+    onSuccess: (v) => {
+      queryClient.setQueryData<CurrentVisitDto>(cameraKeys.visit, v)
+      setEdit(null)
+      setMultiplier(1)
+      setNotice(null)
+    },
+    onError: (err) => {
+      setNotice(errorMessage(err))
+      void queryClient.invalidateQueries({ queryKey: cameraKeys.visit })
+    },
+    // Auch ohne Live-Verbindung den neuen Stand zeigen.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey }),
   })
 
   const endGame = useMutation({
@@ -115,7 +150,8 @@ export function GamePage() {
 
   // Bot am Zug: einzeln werfen lassen (nur das Gerät des Erstellers – Bots gehören zu seinem Spiel).
   const botTimer = useRef<number | undefined>(undefined)
-  const botVersion = state?.isBotTurn && state.status === 'InProgress' && (deviceId ? state.createdByDeviceId === deviceId : state.createdByUserId === me) ? state.version : null
+  // Solange Kamera-Darts stecken, wartet der Bot: Sie sind noch korrigierbar.
+  const botVersion = !visitOpen && state?.isBotTurn && state.status === 'InProgress' && (deviceId ? state.createdByDeviceId === deviceId : state.createdByUserId === me) ? state.version : null
   useEffect(() => {
     if (botVersion === null) return
     botTimer.current = window.setTimeout(() => {
@@ -126,7 +162,7 @@ export function GamePage() {
 
   // Caller nur am Board (Eingabegerät): sagt Aufnahmen, Rest und Leg-/Spielgewinn an.
   const botsOnly = !!state && state.participants.every((p) => p.type === 'Bot')
-  const caller = useCaller(state, !!deviceId || botsOnly)
+  const caller = useCaller(state, !!deviceId || botsOnly, visitOpen)
   // Am Board während des Spiels nicht in den Standby gehen.
   useWakeLock(!!deviceId)
 
@@ -174,7 +210,25 @@ export function GamePage() {
   const undo = () => action.mutate(() => gameApi.undo(gameId, state.version))
   const redo = () => action.mutate(() => gameApi.redo(gameId, state.version))
 
+  // Für Korrekturen dieselbe Eingabe wie sonst, nur ohne Undo/Redo.
+  const renderVisitInput = (onDart: (segment: number, m: Multiplier) => void) =>
+    inputMode === 'board'
+      ? <BoardInput onDart={onDart} disabled={visitAction.isPending} />
+      : <Keypad multiplier={multiplier} onMultiplierChange={setMultiplier} onDart={onDart} disabled={visitAction.isPending} />
+  const visitPlayer = state.participants.find((p) => p.id === visit?.participantId)
+  const cameraInfo = camera?.isPaired ? cameraStatus(camera) : null
+
   const info: ReactNode = (() => {
+    if (visitOpen && visitPlayer && state.mode !== 'X01') {
+      return <span className="text-[13px] text-muted-foreground">Aufnahme von {participantName(visitPlayer)}</span>
+    }
+    if (visitOpen && visitPlayer && (visit.missingDarts === 0 || !visit.canCorrect)) {
+      return (
+        <span className="text-[13px] text-muted-foreground">
+          Aufnahme von {participantName(visitPlayer)} – {visit.canCorrect ? 'noch nicht bestätigt' : 'unvollständig'}
+        </span>
+      )
+    }
     if (state.mode === 'X01' && state.suggestions.length > 0) {
       return (
         <>
@@ -246,6 +300,12 @@ export function GamePage() {
         </p>
       )}
 
+      {cameraInfo && cameraInfo.tone !== 'ok' && !finished && (
+        <p role="status" className="-mb-1 flex items-center justify-center gap-2 rounded-md bg-surface px-3 py-1.5 text-sm text-warning">
+          <CameraOff className="size-4 shrink-0" aria-hidden="true" /> Kamera: {cameraInfo.text}{cameraInfo.tone === 'off' && !visitOpen && ' – Darts bitte von Hand eingeben'}
+        </p>
+      )}
+
       {confirmForfeit && !finished && (
         <div role="alertdialog" aria-label="Spiel aufgeben" className="flex flex-wrap items-center gap-3 rounded-lg border border-primary bg-surface px-4 py-3">
           <p className="flex-1 font-semibold">Wirklich aufgeben? Dein Gegner gewinnt.</p>
@@ -262,8 +322,11 @@ export function GamePage() {
           </div>
           {!finished && (
             <>
-              <div className="flex min-h-12 shrink-0 items-center gap-2.5 rounded-lg bg-surface px-3.5 py-2.5" aria-live="polite">{info}</div>
-              <DartSlots darts={turn?.darts ?? []} />
+              {/* Beim Korrigieren braucht die Tastatur auf dem Handy den Platz. */}
+              <div className={cn('flex min-h-12 shrink-0 items-center gap-2.5 rounded-lg bg-surface px-3.5 py-2.5', visitOpen && (edit || !visit.canCorrect) && 'max-lg:hidden')} aria-live="polite">{info}</div>
+              {visit && visit.darts.length > 0
+                ? <VisitSlots visit={visit} edit={edit} onEdit={setEdit} disabled={visitAction.isPending} />
+                : <DartSlots darts={turn?.darts ?? []} />}
               {notice && <p role="status" className="-my-1 text-center text-sm text-warning lg:my-0 lg:text-left">{notice}</p>}
             </>
           )}
@@ -272,6 +335,20 @@ export function GamePage() {
         <div className="flex min-h-0 flex-1 flex-col">
           {finished ? (
             <ResultView state={state} />
+          ) : visit && currentVisit && (visitOpen || edit) ? (
+            <VisitPanel
+              current={currentVisit}
+              visit={visit}
+              playerName={visitPlayer && participantName(visitPlayer)}
+              edit={edit}
+              onEdit={setEdit}
+              busy={visitAction.isPending}
+              onCorrect={(id, f) => visitAction.mutate(() => cameraApi.correct(id, { segment: f.segment, multiplier: f.multiplier }))}
+              onRemove={(id) => visitAction.mutate(() => cameraApi.removeDart(id))}
+              onAdd={(f, index) => visitAction.mutate(() => cameraApi.add(visit.visitId, f, index))}
+              onClose={() => visitAction.mutate(() => cameraApi.close(visit.visitId))}
+              renderInput={renderVisitInput}
+            />
           ) : state.isBotTurn ? (
             <div className="flex flex-1 items-center justify-center text-muted-foreground">Bot wirft …</div>
           ) : !mayEnter && current ? (

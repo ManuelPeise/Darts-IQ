@@ -8,10 +8,11 @@ const R = { bullseye: 15, outerBull: 34, tripleInner: 92, tripleOuter: 120, doub
 
 interface BoardInputProps {
   onDart: (segment: number, multiplier: 1 | 2 | 3) => void
-  onUndo: () => void
-  onRedo: () => void
-  canUndo: boolean
-  canRedo: boolean
+  /** Ohne onUndo/onRedo entfallen die beiden Tasten (Korrektur einer Kamera-Aufnahme). */
+  onUndo?: () => void
+  onRedo?: () => void
+  canUndo?: boolean
+  canRedo?: boolean
   disabled: boolean
   /** Hervorgehobenes Zielfeld (Training), z. B. { segment: 16, multiplier: 2 } */
   target?: { segment: number; multiplier: number }
@@ -66,10 +67,10 @@ export function BoardInput({ onDart, onUndo, onRedo, canUndo, canRedo, disabled,
           {field(25, 2, `M0 ${-R.bullseye} A${R.bullseye} ${R.bullseye} 0 1 1 0 ${R.bullseye} A${R.bullseye} ${R.bullseye} 0 1 1 0 ${-R.bullseye}Z`, '#D9363E', 'be')}
         </svg>
       </div>
-      <div className="grid grid-cols-[2fr_1fr_1fr] gap-1.5">
+      <div className={cn('grid gap-1.5', onUndo && 'grid-cols-[2fr_1fr_1fr]')}>
         <button type="button" disabled={disabled} onClick={() => onDart(0, 1)} className={cn(key, 'text-muted-foreground')}>Miss</button>
-        <button type="button" disabled={disabled || !canUndo} onClick={onUndo} aria-label="Rückgängig" className={cn(key, 'bg-surface-3')}><Undo2 aria-hidden="true" /></button>
-        <button type="button" disabled={disabled || !canRedo} onClick={onRedo} aria-label="Wiederherstellen" className={cn(key, 'bg-surface-3')}><Redo2 aria-hidden="true" /></button>
+        {onUndo && <button type="button" disabled={disabled || !canUndo} onClick={onUndo} aria-label="Rückgängig" className={cn(key, 'bg-surface-3')}><Undo2 aria-hidden="true" /></button>}
+        {onRedo && <button type="button" disabled={disabled || !canRedo} onClick={onRedo} aria-label="Wiederherstellen" className={cn(key, 'bg-surface-3')}><Redo2 aria-hidden="true" /></button>}
       </div>
     </div>
   )
