@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /** Ein ausgewerteter Wurf. */
 data class ThrowEntry(
@@ -58,6 +59,8 @@ data class ThrowEntry(
     val correctedMm: de.dartsiq.dartvision.geometry.Point2? = null,
     /** Auswertung gescheitert (technischer Grund in [message]); der Dart zählt nicht. */
     val failed: Problem? = null,
+    /** Feste Kennung des Wurfs, bleibt bei Korrekturen gleich; später die ThrowId im Backend. */
+    val throwId: UUID = UUID.randomUUID(),
 ) {
     val isRemoval: Boolean get() = event == EVENT_REMOVAL
 
@@ -104,7 +107,12 @@ class ThrowController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mutex = Mutex()
     private val model: OnnxTipModel? = try {
-        AppLog.guard("Laden des Modells") { OnnxTipModel.load(context) }
+        AppLog.guard("Laden des Modells") {
+            ModelSource(context).load()?.let { file ->
+                AppLog.i("Modell ${file.name}, SHA-256 ${file.sha256}")
+                OnnxTipModel.create(file)
+            }
+        }
     } catch (e: LinkageError) {
         AppLog.e("ONNX Runtime fehlt", e)
         null
@@ -547,7 +555,7 @@ private const val PREPARE_TIMEOUT_MS = 10_000L
 object ThrowLog {
     const val FILE_NAME = "throws.csv"
     const val HEADER = "image;reference;empty;dart_set;field;status;choices;confirmed;tip_x;tip_y;barrel_x;barrel_y;" +
-        "axis_x;axis_y;board_x;board_y;model_conf;ms;notes;corrected_x;corrected_y"
+        "axis_x;axis_y;board_x;board_y;model_conf;ms;notes;corrected_x;corrected_y;throw_id"
 
     fun format(entries: List<ThrowEntry>, modelName: String?): String = buildString {
         append("# DartVision Würfe, Modell ${modelName ?: "klassisch"}; confirmed = vom Spieler gewählt/korrigiert\r\n")
@@ -571,7 +579,7 @@ object ThrowLog {
                     d?.axis?.y?.let { "%.4f".format(java.util.Locale.ROOT, it) }.orEmpty(),
                     f(r?.boardMm?.x), f(r?.boardMm?.y),
                     d?.modelConfidence?.let { "%.3f".format(java.util.Locale.ROOT, it) }.orEmpty(),
-                    e.durationMs.toString(), notes, f(e.correctedMm?.x), f(e.correctedMm?.y),
+                    e.durationMs.toString(), notes, f(e.correctedMm?.x), f(e.correctedMm?.y), e.throwId.toString(),
                 ).joinToString(";"),
             ).append("\r\n")
         }

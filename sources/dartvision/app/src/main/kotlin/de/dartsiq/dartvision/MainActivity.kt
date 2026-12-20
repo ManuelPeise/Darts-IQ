@@ -14,6 +14,8 @@ import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.SettingsStore
 import de.dartsiq.dartvision.config.AppConfig
+import de.dartsiq.dartvision.connection.ConnectionService
+import de.dartsiq.dartvision.connection.LocalConnectionService
 import de.dartsiq.dartvision.detection.ThrowController
 import de.dartsiq.dartvision.diagnostics.AppLog
 import de.dartsiq.dartvision.diagnostics.DiagnosticsExport
@@ -40,6 +42,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var throws: ThrowController
     private lateinit var coordinator: AppCoordinator
     private lateinit var caller: ScoreCaller
+    private val connection: ConnectionService = LocalConnectionService()
     private lateinit var dimmer: ScreenDimmer
     private val config = AppConfig.forBuild(BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME)
 
@@ -98,6 +101,7 @@ class MainActivity : ComponentActivity() {
                         coordinator = coordinator,
                         developerTools = config.developerTools,
                         versionLabel = config.versionLabel,
+                        connection = connection,
                         onShareDiagnostics = ::shareDiagnostics,
                         lifecycleOwner = this@MainActivity,
                     )

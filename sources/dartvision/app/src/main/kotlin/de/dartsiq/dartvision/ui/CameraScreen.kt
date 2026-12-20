@@ -40,6 +40,7 @@ import de.dartsiq.dartvision.calibration.CalibrationStatus
 import de.dartsiq.dartvision.camera.CameraController
 import de.dartsiq.dartvision.camera.CameraState
 import de.dartsiq.dartvision.camera.FrameInfo
+import de.dartsiq.dartvision.connection.ConnectionService
 import de.dartsiq.dartvision.detection.ThrowController
 import de.dartsiq.dartvision.flow.AppCoordinator
 import de.dartsiq.dartvision.flow.AppState
@@ -55,6 +56,8 @@ fun CameraScreen(
     /** Einrichten-Bildschirm statt des schlichten Startbildschirms. */
     developerTools: Boolean,
     versionLabel: String,
+    /** Nur im Einrichten-Bildschirm sichtbar, solange es keine Anbindung gibt. */
+    connection: ConnectionService,
     onShareDiagnostics: () -> Unit,
     lifecycleOwner: LifecycleOwner,
 ) {
@@ -67,6 +70,7 @@ fun CameraScreen(
     val playing = appState is AppState.Playing || appState is AppState.Paused
     // Nur Entwickler-Builds: Einrichten auch während des Spiels ansehen; die Kamera bleibt immer gebunden
     var setup by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(developerTools) }
+    val connectionState by connection.state.collectAsState()
     val versionText = "DartMetrics-Vision $versionLabel · Modell ${throwState.modelName ?: "fehlt"}"
 
     // Zeitmessung: Zeitpunkt, zu dem das Ergebnis des letzten Wurfs gezeichnet wird
@@ -164,7 +168,7 @@ fun CameraScreen(
             autoCaptureEnabled = playing || appState is AppState.Ready,
             onDismissError = controller::clearError,
             storesSession = controller.storesSession,
-            versionText = versionText,
+            versionText = "$versionText · ${connectionState.text}",
             onShareDiagnostics = onShareDiagnostics,
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp),
         )

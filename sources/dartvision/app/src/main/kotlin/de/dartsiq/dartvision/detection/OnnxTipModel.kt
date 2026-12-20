@@ -3,19 +3,18 @@ package de.dartsiq.dartvision.detection
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import android.content.Context
 import de.dartsiq.dartvision.vision.detection.TipModel
 import de.dartsiq.dartvision.vision.detection.TipPrediction
 import java.nio.FloatBuffer
 
 /**
- * Spitzen-Modell aus den App-Assets (assets/tip_net.onnx, Export von tools/ml/train_tip.py) über ONNX Runtime.
+ * Spitzen-Modell (Export von tools/ml/train_tip.py) über ONNX Runtime; die Datei besorgt [ModelSource].
  * Neues Modell: Datei ersetzen (als eine Datei ohne .onnx.data) und den Namen in assets/tip_net.txt eintragen.
  */
 class OnnxTipModel private constructor(
     private val env: OrtEnvironment,
     private val session: OrtSession,
-    /** Name des Trainingslaufs (aus assets/tip_net.txt), für Protokoll und Anzeige. */
+    /** Name des Trainingslaufs für Protokoll und Anzeige. */
     val name: String,
 ) : TipModel, AutoCloseable {
 
@@ -45,27 +44,14 @@ class OnnxTipModel private constructor(
     }
 
     companion object {
-        private const val ASSET = "tip_net.onnx"
-        private const val ASSET_NAME = "tip_net.txt"
         private const val INPUT = "crop"
         private const val OUTPUT_XY = "tip_xy"
         private const val OUTPUT_CONF = "confidence"
 
-        /** Lädt das Modell; null, wenn keines in den Assets liegt (dann klassische Spitzenverfolgung). */
-        fun load(context: Context): OnnxTipModel? {
-            val bytes = try {
-                context.assets.open(ASSET).use { it.readBytes() }
-            } catch (_: java.io.IOException) {
-                return null
-            }
-            val name = try {
-                context.assets.open(ASSET_NAME).use { it.readBytes().toString(Charsets.UTF_8).trim() }
-            } catch (_: java.io.IOException) {
-                ASSET
-            }
+        fun create(file: ModelFile): OnnxTipModel {
             val env = OrtEnvironment.getEnvironment()
             val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
-            return OnnxTipModel(env, env.createSession(bytes, options), name)
+            return OnnxTipModel(env, env.createSession(file.bytes, options), file.name)
         }
     }
 }

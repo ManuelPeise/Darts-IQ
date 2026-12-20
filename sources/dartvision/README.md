@@ -85,6 +85,12 @@ Für einen Kaltstart die App vorher ganz schließen; die Abfrage der Kameraberec
 
 Im laufenden Spiel dunkelt das Display nach 10 s ohne Berührung ab, Antippen macht es wieder hell (`DisplayConfig`).
 
+## Anbindung an Darts-IQ (vorbereitet)
+
+Die App ist rein lokal und hat keine Internet-Berechtigung. In `connection/` stehen nur die Schnittstellen für später
+(Verbindung, REST für Würfe, SignalR für Änderungen); aktiv ist allein `LocalConnectionService` („Nicht verbunden“).
+Jeder Wurf hat schon eine feste Kennung (`throw_id` in `throws.csv`), die auch bei Korrekturen gleich bleibt.
+
 ## Voraussetzungen
 
 - Android Studio (aktuelle Version mit Unterstützung für AGP 9.3), JDK 17 oder neuer (in Android Studio enthalten)

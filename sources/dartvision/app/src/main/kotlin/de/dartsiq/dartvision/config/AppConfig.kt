@@ -47,7 +47,7 @@ data class AppConfig(
     }
 }
 
-/** Verbindung zum Backend. Noch nicht verwendet; die App ist ohne sie vollständig lokal nutzbar. */
+/** Verbindung zum Backend (siehe connection/). Noch nicht verwendet; die App ist ohne sie vollständig lokal nutzbar. */
 data class BackendConfig(
     val enabled: Boolean = false,
     /** Adresse des Servers; wird nie fest eingetragen, sondern später beim Verbinden gesetzt. */
