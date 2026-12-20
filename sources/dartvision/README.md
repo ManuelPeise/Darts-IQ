@@ -94,6 +94,12 @@ Die App zeigt Spielstand und Scheibe (`Sensor/Game`) und wechselt von selbst dor
 Unsichere Würfe und „Miss“ prüft `BoardChange` nach: Ist das Bild nur gewandert, ist es kein Wurf (`photo_check.csv`: „versatz“).
 Schlägt ein Dart während der Aufnahme ein, folgt ein zweites Foto desselben Darts; es zählt nicht („nachgeschwungen“).
 
+Stecken in einem Foto zwei neue Darts, meldet die App beide, den zweiten immer als geschätzt (`ThrowEvaluator.second`, in
+`throws.csv` zwei Zeilen mit demselben Bild). Im Zweifel bleibt es bei einem, das Board fragt dann nach.
+Bewegt sich die Kamera mitten in der Aufnahme, rechnet `FrameAlign` die älteren Fotos um; das Kalibrierfoto holt einen
+verpassten Dart nach (`ThrowController.catchUp`). Bei einer kleinen Scheibe im Bild (unter 3,6 px/mm) schrumpfen die
+Pixelgrenzen mit (`BoardScale`).
+
 „Darts werden gezogen“ endet, sobald die Scheibe leer ist; das prüft auch das ganze Foto gegen das Leerbild („leer_foto“). Wurde
 nichts gezogen oder fiel nur ein Dart heraus, geht es nach 4 s Ruhe weiter, solange noch Würfe fehlen. Dauert es länger als 7 s,
 meldet die App `WaitingForEmpty` und das Board bietet „Scheibe ist leer“ an (`Sensor/EmptyBoard`).

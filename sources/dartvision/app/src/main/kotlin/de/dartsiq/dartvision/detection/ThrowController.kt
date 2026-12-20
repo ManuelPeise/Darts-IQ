@@ -16,11 +16,13 @@ import de.dartsiq.dartvision.geometry.BoardRing
 import de.dartsiq.dartvision.vision.detection.BoardChange
 import de.dartsiq.dartvision.vision.detection.CameraPose
 import de.dartsiq.dartvision.vision.detection.DartDetection
+import de.dartsiq.dartvision.vision.detection.FrameAlign
 import de.dartsiq.dartvision.vision.detection.HitStatus
 import de.dartsiq.dartvision.vision.detection.RgbFrame
 import de.dartsiq.dartvision.vision.detection.ThrowEvaluation
 import de.dartsiq.dartvision.vision.detection.ThrowEvaluator
 import de.dartsiq.dartvision.vision.detection.ThrowResult
+import de.dartsiq.dartvision.vision.detection.pxPerMm
 import de.dartsiq.dartvision.vision.monitor.EmptyBoardCheck
 import de.dartsiq.dartvision.vision.monitor.LumaThumbnail
 import de.dartsiq.dartvision.vision.monitor.PhotoCheck
@@ -49,6 +51,7 @@ import java.util.UUID
 
 /** Ein ausgewerteter Wurf. */
 data class ThrowEntry(
+    /** Foto, zugleich eindeutiger Name des Wurfs; ein zweiter Dart im selben Foto hat den Zusatz [SECOND]. */
     val image: String,
     val reference: String,
     /** Leerbild der Runde, null wenn keines vorlag. */
@@ -72,9 +75,13 @@ data class ThrowEntry(
 ) {
     val isRemoval: Boolean get() = event == EVENT_REMOVAL
 
+    /** Dateiname des Fotos. */
+    val photo: String get() = image.removeSuffix(SECOND)
+
     companion object {
         /** Darts gezogen: kein Wurf, kein Score, Spielstand bleibt. */
         const val EVENT_REMOVAL = "NO_THROW_REMOVAL"
+        const val SECOND = "#2"
     }
 
     /** Feld, das zählt: Korrektur des Spielers, sonst erkanntes Feld. */
@@ -147,7 +154,7 @@ class ThrowController(
     private var roundId = UUID.randomUUID()
     private var roundHasDarts = false
 
-    private fun report(entry: ThrowEntry, photoAtNs: Long) {
+    private fun report(entry: ThrowEntry, profile: BoardProfile, photoAtNs: Long) {
         val result = entry.result ?: return
         roundHasDarts = true
         _boardEvents.tryEmit(
@@ -156,7 +163,7 @@ class ThrowController(
                 roundId = roundId,
                 field = result.field,
                 estimated = result.status == HitStatus.ESTIMATED,
-                boardMm = (currentCalibration()?.profile ?: BoardProfile.NOMINAL).toNominal(result.boardMm),
+                boardMm = profile.toNominal(result.boardMm),
                 photoAtNs = photoAtNs,
             ),
         )
@@ -183,6 +190,9 @@ class ThrowController(
     ) {
         /** Foto liegt vor; Ausgangspunkt für das Alter eines Darts. */
         val atNs: Long = System.nanoTime()
+
+        /** Kalibrierung, die zur Kameralage dieses Fotos gehört; null = unbekannt. */
+        var calibration: StoredCalibration? = null
     }
 
     /** Entscheidung je Auto-Foto (Wurf, Hand, leer) mit Messwerten, Protokoll photo_check.csv. */
@@ -193,6 +203,12 @@ class ThrowController(
 
     private var empty: Shot? = null
     private var previous: Shot? = null
+
+    /** Letztes Foto mit bekannter Kameralage, solange neu kalibriert wird. */
+    private var beforeCalibration: Shot? = null
+
+    /** Während der Kalibrierung hat sich etwas auf der Scheibe verändert, das noch nicht ausgewertet ist. */
+    private var missedDuringCalibration = false
     private val all = ArrayList<ThrowEntry>()
 
     /** Ausgewertete Bildbereiche (Name → Bild), höchstens drei (Leerbild, vorher, nachher). */
@@ -207,7 +223,16 @@ class ThrowController(
                 handle(it)
             }
         }
+        scope.launch {
+            calibration.status.collect { status ->
+                val stored = (status as? CalibrationStatus.Valid)?.stored ?: return@collect
+                // Aus diesem Foto stammt die Kalibrierung, auch wenn beim Aufnehmen noch die alte galt
+                mutex.withLock { listOfNotNull(empty, previous).filter { it.isFrom(stored) }.forEach { it.calibration = stored } }
+            }
+        }
     }
+
+    private fun Shot.isFrom(stored: StoredCalibration) = name == "${stored.shotName}.jpg"
 
     fun setDartSet(set: String) = _state.update { it.copy(dartSet = set) }
 
@@ -223,8 +248,9 @@ class ThrowController(
                 empty = last
                 frames.clear()
                 // Das letzte Foto war kein Wurf, sondern die leere Scheibe (z. B. nach dem Ziehen nicht erkannt)
-                val i = all.indexOfFirst { it.image == last.name }
-                if (i >= 0 && all[i].confirmed == null) all[i] = all[i].copy(confirmed = FieldLabels.NO_DART)
+                for (i in all.indices) {
+                    if (all[i].photo == last.name && all[i].confirmed == null) all[i] = all[i].copy(confirmed = FieldLabels.NO_DART)
+                }
                 writeLog()
                 camera.latestThumbnail()?.let { camera.setEmptyReference(it, confirmed = true) }
                 _state.update { it.copy(round = emptyList(), hasEmpty = true, info = "${last.name} als Leerbild übernommen – neue Runde") }
@@ -291,6 +317,7 @@ class ThrowController(
             val decoded = region?.await()
             mutex.withLock {
                 val s = Shot(shot.name, shot.jpeg, shot.timing, thumbnail)
+                if (!shot.isCalibration) s.calibration = currentCalibration()
                 if (decoded != null && decoded.first == evaluatorKey) frames[s.name] = decoded.second
                 if (shot.isCalibration) handleCalibration(s, shot.boardEmpty == true) else handleAuto(s, shot)
                 // Verworfene Fotos (Hand, unverändert) nicht im Speicher behalten
@@ -318,6 +345,22 @@ class ThrowController(
         return AppLog.guard("Lesen des Bildbereichs") { keyOf(stored) to FrameDecoder.decode(jpeg, regionOf(stored)) }
     }
 
+    /**
+     * Bildbereich der Scheibe für die Kalibrierung [stored]. Entstand das Foto vor einer Bewegung der Kamera, wird es so
+     * umgerechnet, als hätte sie schon dort gestanden; sonst wirkte die ganze Scheibe verändert.
+     */
+    private fun decode(s: Shot, stored: StoredCalibration): RgbFrame {
+        val old = s.calibration
+        val rect = regionOf(stored)
+        if (old == null || keyOf(old) == keyOf(stored) ||
+            FrameAlign.shiftPx(old.boardFromImage, stored.boardFromImage) < FrameAlign.MIN_SHIFT_PX
+        ) return FrameDecoder.decode(s.jpeg, rect)
+        return FrameAlign.align(
+            FrameDecoder.decode(s.jpeg, regionOf(old)), old.boardFromImage, stored.boardFromImage,
+            rect.left, rect.top, rect.width(), rect.height(),
+        )
+    }
+
     /** Liest das Leerbild vorab, damit der erste Dart der Runde nicht darauf wartet. */
     private fun prepareEmpty(s: Shot) {
         scope.launch {
@@ -328,7 +371,7 @@ class ThrowController(
                 withContext(Dispatchers.Default) {
                     AppLog.guard("Vorbereiten des Leerbilds") {
                         evaluatorFor(stored, s.jpeg)
-                        frames[s.name] = FrameDecoder.decode(s.jpeg, regionOf(stored))
+                        frames[s.name] = decode(s, stored)
                     }
                 }
             }
@@ -340,9 +383,38 @@ class ThrowController(
             startRound(s, "Leere Scheibe (Kalibrierung) – bereit")
         } else {
             // Neu kalibriert, aber Darts in der Scheibe: Runde läuft weiter, Leerbild bleibt
+            if (previous?.calibration != null) beforeCalibration = previous
             previous = s
             frames.clear()
             _state.update { it.copy(info = "Neu kalibriert (Darts in der Scheibe) – Runde läuft weiter") }
+            catchUp(s)
+        }
+    }
+
+    /**
+     * Holt nach einer Neukalibrierung mitten in der Runde nach, was währenddessen passiert ist: Die Scheibe ist inzwischen
+     * leer, oder ein Dart ist dazugekommen. Grundlage ist das Kalibrierfoto [s].
+     */
+    private fun catchUp(s: Shot) {
+        scope.launch {
+            val status = withTimeoutOrNull(CATCH_UP_TIMEOUT_MS) {
+                calibration.status.first { it is CalibrationStatus.Valid && s.isFrom(it.stored) }
+            } as? CalibrationStatus.Valid ?: return@launch
+            mutex.withLock {
+                // Inzwischen kam schon das nächste Foto; es wurde gegen dieses oder als leer ausgewertet
+                if (previous !== s) return@withLock
+                s.calibration = status.stored
+                if (showsEmptyBoard(s)) {
+                    AppLog.i("${s.name}: Scheibe ist nach der Neukalibrierung leer")
+                    camera.setEmptyReference(status.stored.reference, confirmed = true)
+                    finishRound()
+                    startRound(s, "Leere Scheibe – neue Runde")
+                    return@withLock
+                }
+                val before = beforeCalibration
+                if (missedDuringCalibration && before != null && dartsInRound() < 3) evaluate(s, before, catchingUp = true)
+                missedDuringCalibration = false
+            }
         }
     }
 
@@ -418,6 +490,7 @@ class ThrowController(
         Evaluated.THROW -> "wurf"
         Evaluated.REMOVAL -> if (showsEmptyBoard(s)) emptyInPhoto(s, shot) else "entnahme"
         Evaluated.SAME_DART -> "nachgeschwungen"
+        Evaluated.NOT_CALIBRATED -> "wartet_kalibrierung"
         Evaluated.SHIFTED -> {
             // Das Bild ist nur gewandert. War die Scheibe leer, gilt ab jetzt dieses Foto als Leerbild
             if (_state.value.round.isEmpty()) {
@@ -428,7 +501,7 @@ class ThrowController(
         }
     }
 
-    private enum class Evaluated { THROW, REMOVAL, SAME_DART, SHIFTED }
+    private enum class Evaluated { THROW, REMOVAL, SAME_DART, SHIFTED, NOT_CALIBRATED }
 
     private fun dartsInRound() = _state.value.round.count { it.result != null && it.confirmed != FieldLabels.NO_DART }
 
@@ -448,10 +521,9 @@ class ThrowController(
         return withContext(Dispatchers.Default) {
             AppLog.guard("Leer-Prüfung von ${s.name}") {
                 evaluatorFor(stored, s.jpeg)
-                val rect = regionOf(stored)
-                val before = frames.getOrPut(reference.name) { FrameDecoder.decode(reference.jpeg, rect) }
-                val now = frames.getOrPut(s.name) { FrameDecoder.decode(s.jpeg, rect) }
-                BoardChange.largest(before, now) < BoardChange.MIN_DART_PIXELS
+                val before = frames.getOrPut(reference.name) { decode(reference, stored) }
+                val now = frames.getOrPut(s.name) { decode(s, stored) }
+                BoardChange.largest(before, now) < BoardChange.minDartPixels(stored.boardFromImage.pxPerMm())
             } ?: false
         }
     }
@@ -462,9 +534,15 @@ class ThrowController(
      */
     private fun isSameDart(before: Shot, evaluation: ThrowEvaluation): Boolean {
         if (!camera.wasUnsettled(before.name)) return false
-        val last = _state.value.round.lastOrNull { it.image == before.name }?.result ?: return false
-        return evaluation.nothingNew || evaluation.result.boardMm.distanceTo(last.boardMm) < SAME_DART_MM
+        val last = _state.value.round.filter { it.photo == before.name }.mapNotNull { it.result }
+        return last.isNotEmpty() &&
+            (evaluation.nothingNew || last.any { evaluation.result.boardMm.distanceTo(it.boardMm) < SAME_DART_MM })
     }
+
+    /** Nach einer Kamerabewegung stehen steckende Darts leicht versetzt im umgerechneten Bild; das ist kein neuer Dart. */
+    private fun isLeftOver(evaluation: ThrowEvaluation): Boolean =
+        evaluation.nothingNew || evaluation.result.field.ring == BoardRing.MISS ||
+            _state.value.round.mapNotNull { it.result }.any { evaluation.result.boardMm.distanceTo(it.boardMm) < LEFT_OVER_MM }
 
     private suspend fun changed(reference: LumaThumbnail?, current: LumaThumbnail?): Int? =
         if (reference == null || current == null) null
@@ -474,6 +552,8 @@ class ThrowController(
     private fun startRound(s: Shot, info: String, shot: CapturedShot? = null) {
         empty = s
         previous = s
+        beforeCalibration = null
+        missedDuringCalibration = false
         frames.keys.retainAll(setOf(s.name))
         // Kalibrierfoto (Start, Fortsetzen, nach dem Hintergrund): abgebrochene Runde, nichts ansagen
         if (shot != null) finishRound()
@@ -483,29 +563,32 @@ class ThrowController(
         if (shot != null) calibration.refreshFrom(shot)
     }
 
-    private suspend fun evaluate(current: Shot): Evaluated {
-        val before = previous
-        previous = current
+    /** [catchingUp]: nachträglich nach einer Neukalibrierung; das Vergleichsbild ist umgerechnet und daher ungenauer. */
+    private suspend fun evaluate(current: Shot, before: Shot? = previous, catchingUp: Boolean = false): Evaluated {
         val dartSet = _state.value.dartSet
         if (before == null) {
+            previous = current
             add(ThrowEntry(current.name, "", null, dartSet, null, null, message = "Kein Leerbild – ist die Scheibe leer? Dann „Scheibe ist leer“ tippen"))
             return Evaluated.THROW
         }
         // Auch bei „Möglicher Versatz“ auswerten (Kalibrierung gilt bis zur Prüfung weiter)
         val stored = currentCalibration()
         if (stored == null) {
-            add(ThrowEntry(current.name, before.name, empty?.name, dartSet, null, null, message = "Keine gültige Kalibrierung"))
-            return Evaluated.THROW
+            // Das Vergleichsbild bleibt: Das Kalibrierfoto holt den Dart nach ([catchUp])
+            missedDuringCalibration = true
+            AppLog.i("${current.name}: wird gerade neu kalibriert, Auswertung folgt")
+            return Evaluated.NOT_CALIBRATED
         }
+        previous = current
         _state.update { it.copy(busy = true) }
         val start = System.currentTimeMillis()
         var onlyShifted = false
         var sameDart = false
+        var second: ThrowEntry? = null
         val entry = try {
             withContext(Dispatchers.Default) {
                 val ev = evaluatorFor(stored, current.jpeg)
-                val rect = regionOf(stored)
-                fun frame(s: Shot): RgbFrame = frames.getOrPut(s.name) { FrameDecoder.decode(s.jpeg, rect) }
+                fun frame(s: Shot): RgbFrame = frames.getOrPut(s.name) { decode(s, stored) }
                 val emptyShot = empty
                 val emptyFrame = if (emptyShot != null && emptyShot.name != before.name) frame(emptyShot) else null
                 val fBefore = frame(before)
@@ -525,9 +608,12 @@ class ThrowController(
                 if (result != null && isSameDart(before, result)) {
                     sameDart = true
                     AppLog.i("${current.name}: ${result.result.field.label} verworfen, Dart aus ${before.name} ist nur ausgeschwungen")
-                } else if (hit != null && (hit.status == HitStatus.ESTIMATED || hit.field.ring == BoardRing.MISS)) {
+                } else if (catchingUp && result != null && isLeftOver(result)) {
+                    onlyShifted = true
+                    AppLog.i("${current.name}: ${result.result.field.label} verworfen, nur steckende Darts nach der Kamerabewegung")
+                } else if (hit != null && (catchingUp || hit.status == HitStatus.ESTIMATED || hit.field.ring == BoardRing.MISS)) {
                     val pixels = BoardChange.largest(fBefore, fCurrent)
-                    onlyShifted = pixels < BoardChange.MIN_DART_PIXELS
+                    onlyShifted = pixels < BoardChange.minDartPixels(stored.boardFromImage.pxPerMm())
                     if (onlyShifted) AppLog.i("${current.name}: ${hit.field.label} verworfen, nichts Neues auf der Scheibe ($pixels px)")
                 }
                 current.timing?.apply {
@@ -542,8 +628,14 @@ class ThrowController(
                 // Nur Leerbild, vorher und nachher behalten
                 val keep = setOfNotNull(emptyShot?.name, current.name)
                 frames.keys.retainAll(keep)
+                // Mehr als drei Darts hat keine Aufnahme
+                second = result?.second?.takeIf { dartsInRound() < 2 }?.let {
+                    ThrowEntry(current.name + ThrowEntry.SECOND, before.name, emptyShot?.name, dartSet, it.result, it.detection)
+                }
                 ThrowEntry(
-                    current.name, before.name, emptyShot?.name, dartSet, result?.result?.withoutModelEstimated(), result?.detection,
+                    current.name, before.name, emptyShot?.name, dartSet,
+                    result?.result?.withoutModelEstimated()?.let { if (catchingUp) it.copy(status = HitStatus.ESTIMATED, notes = it.notes + "bei Neukalibrierung") else it },
+                    result?.detection,
                     durationMs = System.currentTimeMillis() - start,
                     message = when {
                         removal != null -> "Darts gezogen – kein Wurf"
@@ -574,7 +666,11 @@ class ThrowController(
         if (onlyShifted) return Evaluated.SHIFTED
         if (sameDart) return Evaluated.SAME_DART
         add(entry)
-        report(entry, current.atNs)
+        report(entry, stored.profile, current.atNs)
+        second?.let {
+            add(it)
+            report(it, stored.profile, current.atNs)
+        }
         current.timing?.let {
             it.mark(ThrowTiming.T_PUBLISHED)
             if (camera.storesSession) {
@@ -595,10 +691,11 @@ class ThrowController(
      * Zeitpunkt wird sofort genommen, gespeichert wird im Hintergrund.
      */
     fun markDisplayed(image: String) {
+        val photo = image.removeSuffix(ThrowEntry.SECOND)
         val now = System.nanoTime()
         scope.launch {
             mutex.withLock {
-                val t = timings.lastOrNull { it.image == image } ?: return@withLock
+                val t = timings.lastOrNull { it.image == photo } ?: return@withLock
                 if (ThrowTiming.T_DISPLAYED in t.stamps) return@withLock
                 t.mark(ThrowTiming.T_DISPLAYED, now)
                 val rt = Runtime.getRuntime()
@@ -702,6 +799,12 @@ private const val MOVED_MM = 0.5
 /** Näher am vorigen Treffer ist es nach einem unruhigen Foto derselbe Dart. */
 private const val SAME_DART_MM = 3.0
 
+/** Näher an einem steckenden Dart ist es nach einer Kamerabewegung wahrscheinlich dieser. */
+private const val LEFT_OVER_MM = 12.0
+
+/** Spätestens dann muss die Kalibrierung zum Kalibrierfoto fertig sein. */
+private const val CATCH_UP_TIMEOUT_MS = 15_000L
+
 /** Protokoll der Würfe einer Sitzung (CSV mit Semikolon, UTF-8). */
 object ThrowLog {
     const val FILE_NAME = "throws.csv"
@@ -723,7 +826,7 @@ object ThrowLog {
             val notes = (r?.notes.orEmpty() + listOfNotNull(e.message)).joinToString(" | ").replace(";", ",")
             append(
                 listOf(
-                    e.image, e.reference, e.empty.orEmpty(), e.dartSet, r?.field?.label.orEmpty(), status,
+                    e.photo, e.reference, e.empty.orEmpty(), e.dartSet, r?.field?.label.orEmpty(), status,
                     r?.choices?.joinToString("/") { it.label }.orEmpty(), e.confirmed.orEmpty(),
                     f(d?.tip?.x), f(d?.tip?.y), f(d?.barrel?.x), f(d?.barrel?.y),
                     d?.axis?.x?.let { "%.4f".format(java.util.Locale.ROOT, it) }.orEmpty(),

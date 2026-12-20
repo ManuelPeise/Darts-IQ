@@ -1,5 +1,7 @@
 package de.dartsiq.dartvision.vision.detection
 
+import kotlin.math.roundToInt
+
 /** Grenzwerte der Erkennung – wie tools/detect_reference.py (an den Sitzungen vom 14.12.2026 eingestellt). */
 data class DetectionParams(
     val diffThreshold: Int = 25,
@@ -47,4 +49,18 @@ data class DetectionParams(
      * diesem Wert). 18.12.2026, alle Sitzungen: Entnahmen 0,04–0,33, echte Würfe ohne „nur Neues“ ≥ 0,99.
      */
     val removalRatioMax: Double = 0.6,
-)
+) {
+    /** Grenzen für eine Scheibe, die mit [pxPerMm] im Bild ist ([BoardScale]). */
+    fun forResolution(pxPerMm: Double): DetectionParams {
+        val f = BoardScale.factor(pxPerMm)
+        if (f == 1.0) return this
+        return copy(
+            minArea = (minArea * f * f).roundToInt(),
+            axisCorridorPx = axisCorridorPx * f,
+            localAxisLengthPx = localAxisLengthPx * f,
+            gapTrimPx = gapTrimPx * f,
+            gapTrimMinPx = (gapTrimMinPx * f * f).roundToInt(),
+            agreePx = agreePx * f,
+        )
+    }
+}

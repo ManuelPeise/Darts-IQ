@@ -4,6 +4,7 @@ import de.dartsiq.dartvision.geometry.BoardProfile
 import de.dartsiq.dartvision.geometry.Homography
 import de.dartsiq.dartvision.geometry.Point2
 import kotlin.math.abs
+import kotlin.math.max
 
 /** Erkannter und bewerteter Wurf. */
 data class ThrowEvaluation(
@@ -11,6 +12,8 @@ data class ThrowEvaluation(
     val result: ThrowResult,
     /** Verändert hat sich nur etwas an Stellen, an denen schon Darts stecken (verdeckter oder ausgeschwungener Dart). */
     val nothingNew: Boolean = false,
+    /** Zweiter Dart, der seit dem vorigen Foto ebenfalls dazugekommen ist. */
+    val second: ThrowEvaluation? = null,
 )
 
 /** Ergebnis eines Auto-Fotos: Wurf, kein neuer Dart oder Entnahme (Darts gezogen, kein Wurf). */
@@ -31,12 +34,14 @@ class ThrowEvaluator(
     profile: BoardProfile,
     pose: CameraPose,
     private val tipModel: TipModel? = null,
-    private val params: DetectionParams = DetectionParams(),
+    params: DetectionParams = DetectionParams(),
 ) {
+    private val params = params.forResolution(boardFromImage.pxPerMm())
+    private val boardFromImage = boardFromImage
     private val detector = DartDetector(
-        boardFromImage, pose, profile.doubleOuterMm + SEARCH_MARGIN_MM, params,
+        boardFromImage, pose, profile.doubleOuterMm + SEARCH_MARGIN_MM, this.params,
     )
-    private val classifier = ThrowClassifier(boardFromImage, profile, params)
+    private val classifier = ThrowClassifier(boardFromImage, profile, this.params)
     private var timer: StageTimer? = null
 
     private inline fun <T> timed(stage: String, block: () -> T): T {
@@ -73,11 +78,12 @@ class ThrowEvaluator(
         val plain = found.plain?.let { applyModel(it, after) }
         val fresh = found.fresh?.let { applyModel(it, after) }
         val gray = timed(StageTimer.GRAY) { before.gray() }
+        val second = (fresh ?: plain)?.let { first -> found.second?.let { second(first, it, after, gray) } }
 
-        if (empty == null) return plain?.let { ThrowEvaluation(it, classify(it, gray)) }
+        if (empty == null) return plain?.let { ThrowEvaluation(it, classify(it, gray), second = second) }
         if (plain == null && fresh == null) return null
         if (plain != null && fresh != null && plain.tip.distanceTo(fresh.tip) <= params.agreePx) {
-            return ThrowEvaluation(fresh, classify(fresh, gray))
+            return ThrowEvaluation(fresh, classify(fresh, gray), second = second)
         }
         // Uneinig oder nur ein Verfahren: Vorrang für „nur Neues“, aber nicht bestätigen
         val primary = fresh ?: plain!!
@@ -91,7 +97,35 @@ class ThrowEvaluator(
             primary,
             c.copy(status = HitStatus.ESTIMATED, choices = choices.sortedBy { it.label }, notes = c.notes + note),
             nothingNew = fresh == null,
+            second = second,
         )
+    }
+
+    /**
+     * Prüft einen möglichen zweiten Dart im selben Foto. Lieber einen übersehen (das Board fragt nach) als einen erfinden:
+     * Schatten sind klein, ein abgetrennter Flight liegt hinter der Spitze des anderen. 20.12.2026: bei 747 Fotos mit
+     * einem neuen Dart kein falscher zweiter, bei 492 nachgestellten Paaren knapp ein Drittel gefunden.
+     */
+    private fun second(first: DartDetection, candidate: DartDetection, after: RgbFrame, gray: GrayFrame): ThrowEvaluation? {
+        if (tipModel == null || first.modelProblems.isNotEmpty()) return null
+        val resolution = boardFromImage.pxPerMmAt(candidate.barrel)
+        if (candidate.areaPx < SECOND_MIN_AREA_MM2 * resolution * resolution) return null
+        val det = applyModel(candidate, after)
+        if (det.modelProblems.isNotEmpty() || isBehind(first, det) || isBehind(det, first)) return null
+        val c = classify(det, gray)
+        // Nie als sicher ausgeben: Die Reihenfolge der beiden ist unbekannt
+        val choices = if (c.status == HitStatus.ESTIMATED) c.choices else classifier.fieldsAround(c.boardMm, params.uncertaintyCalibrationMm)
+        return ThrowEvaluation(det, c.copy(status = HitStatus.ESTIMATED, choices = choices, notes = c.notes + "zweiter Dart im selben Foto"))
+    }
+
+    /** Liegt die Spitze von [other] dort, wo Schaft und Flight von [dart] zu sehen sind? */
+    private fun isBehind(dart: DartDetection, other: DartDetection): Boolean {
+        val d = other.tip - dart.tip
+        val u = dart.axis
+        val along = d.x * u.x + d.y * u.y
+        val across = abs(d.x * u.y - d.y * u.x)
+        val resolution = boardFromImage.pxPerMmAt(dart.barrel)
+        return along > -15 * resolution && along < 210 * dart.pxPerMm && across < 20 * resolution + 0.35 * max(along, 0.0)
     }
 
     private fun classify(det: DartDetection, gray: GrayFrame): ThrowResult {
@@ -130,5 +164,8 @@ class ThrowEvaluator(
     companion object {
         /** mm über den äußeren Doppelring hinaus, in denen nach Darts gesucht wird (wie board_mask in Python). */
         const val SEARCH_MARGIN_MM = 30.0
+
+        /** mm² (auf die Scheibe bezogen), die ein zweiter Dart mindestens verändert. */
+        private const val SECOND_MIN_AREA_MM2 = 300.0
     }
 }

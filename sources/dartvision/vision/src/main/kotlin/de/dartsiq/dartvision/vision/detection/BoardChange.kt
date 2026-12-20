@@ -3,6 +3,7 @@ package de.dartsiq.dartvision.vision.detection
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Prüft, ob zwischen zwei Fotos wirklich etwas Neues auf der Scheibe ist. Wandert das Bild nur um ein Pixel (Stativ
@@ -15,6 +16,9 @@ import kotlin.math.min
 object BoardChange {
     /** Kleinste zusammenhängende Veränderung (Pixel in halber Auflösung), die ein Dart sein kann. */
     const val MIN_DART_PIXELS = 300
+
+    /** Dasselbe für eine Scheibe, die mit [pxPerMm] im Bild ist. */
+    fun minDartPixels(pxPerMm: Double): Int = BoardScale.factor(pxPerMm).let { (MIN_DART_PIXELS * it * it).roundToInt() }
 
     /** Graustufen, um die ein Pixel außerhalb des Bereichs seiner Nachbarn im alten Foto liegen muss. */
     private const val THRESHOLD = 20

@@ -75,6 +75,8 @@ class DartDetector(
          * oder ohne Veränderung). Klein = Bild ist wieder wie das Leerbild = Darts gezogen.
          */
         val removalRatio: Double? = null,
+        /** Weiterer neuer Dart im selben Foto, abseits des ersten. */
+        val second: DartDetection? = null,
     )
 
     /** Zwischenergebnisse für die nächsten Würfe: Maske je ROI, geglättete Bilder (das Bild „nachher“ ist beim nächsten Wurf „vorher“). */
@@ -99,7 +101,7 @@ class DartDetector(
         val base = timed(StageTimer.DIFF) { ByteArray(n) { if ((diff[it].toInt() and 0xFF) > params.diffThreshold && mask[it]) 1 else 0 } }
         val opened = timed(StageTimer.COMPONENTS) { open(base.copyOf(), roi) }
         val plain = locate(opened, diff, roi)
-        if (empty == null) return Pair2(plain, null)
+        if (empty == null) return Pair2(plain, null, second = plain?.let { locateSecond(opened, diff, roi, it) })
 
         val be = blurred(empty)
         val dOld = timed(StageTimer.DIFF) { maxDiff(bb, be, roi) }
@@ -109,7 +111,9 @@ class DartDetector(
         val m = ByteArray(n) {
             if (base[it].toInt() != 0 && (dNew[it].toInt() and 0xFF) > params.diffThreshold && old[it].toInt() == 0) 1 else 0
         }
-        val fresh = locate(timed(StageTimer.COMPONENTS) { open(m, roi) }, diff, roi)
+        val freshMask = timed(StageTimer.COMPONENTS) { open(m, roi) }
+        val fresh = locate(freshMask, diff, roi)
+        val second = fresh?.let { locateSecond(freshMask, diff, roi, it) }
         // Entnahme-Kennzahl im veränderten Bereich (wie tools/reference/removal_check.py)
         var sNew = 0L
         var sOld = 0L
@@ -122,7 +126,28 @@ class DartDetector(
             }
         }
         val ratio = if (cnt > 0) (sNew.toDouble() / cnt) / max(sOld.toDouble() / cnt, 1e-6) else null
-        return Pair2(plain, fresh, ratio)
+        return Pair2(plain, fresh, ratio, second)
+    }
+
+    /** Sucht abseits von [first] nach einem zweiten Dart: alles um dessen Achse (Spitze bis Flight) ausblenden, dann wie sonst. */
+    private fun locateSecond(bin: ByteArray, diff: ByteArray, roi: Roi, first: DartDetection): DartDetection? {
+        val u = first.axis
+        val behind = pose.perpendicularLengthPx(first.barrel, DART_LENGTH_MM)
+        val ahead = pose.perpendicularLengthPx(first.barrel, params.maxTipMm)
+        val halfWidth = DART_HALF_WIDTH_MM * boardFromImage.pxPerMmAt(first.barrel)
+        val rest = ByteArray(bin.size)
+        var left = 0
+        for (i in bin.indices) {
+            if (bin[i].toInt() == 0) continue
+            val dx = i % roi.w + roi.x0 - first.barrel.x
+            val dy = i / roi.w + roi.y0 - first.barrel.y
+            val along = dx * u.x + dy * u.y
+            if (along > -ahead && along < behind && abs(dx * u.y - dy * u.x) < halfWidth) continue
+            rest[i] = 1
+            left++
+        }
+        if (left <= params.minArea) return null
+        return locate(open(rest, roi), diff, roi)
     }
 
     private fun open(bin: ByteArray, roi: Roi) = dilate(erode(bin, roi.w, roi.h), roi.w, roi.h)
@@ -559,6 +584,12 @@ class DartDetector(
     }
 
     internal companion object {
+        /** Barrel-Ende bis Flight-Ende. */
+        private const val DART_LENGTH_MM = 170.0
+
+        /** Halbe Breite um die Achse, in der alles zum selben Dart gehört (Flight und Schräglage). */
+        private const val DART_HALF_WIDTH_MM = 30.0
+
         /** Wie numpy.percentile (lineare Interpolation), q in Prozent. */
         fun percentile(values: List<Double>, q: Double): Double {
             val s = values.sorted()
