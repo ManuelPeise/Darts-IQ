@@ -12,3 +12,8 @@
 (nächste Sitzung links, ohne Zoom);links;test;Prüfsatz 2, festgelegt am 17.12. vor dem Werfen
 20261218-155647;rechts;training/test;blanke Spitzen, Training img_0001-0099, Test ab img_0100 (Aufteilung am 18.12. vor der Annotation festgelegt)
 20261218-162637;links;training/test;blanke Spitzen, Training img_0001-0074, Test ab img_0075 (Aufteilung am 18.12. vor der Annotation festgelegt)
+20261220-201803;rechts;training;Sammlung-Rechts-01, nur 3 Würfe (Aufteilung 75/25 am 21.12. vor der Annotation festgelegt)
+20261220-203432;rechts;training/test;Sammlung-Rechts-01, Training img_0001-0237, Test ab img_0238 (75/25 der Würfe, festgelegt 21.12. vor der Annotation; Grenze am 21.12. vor der Auswertung um 1 Bild auf den Rundenbeginn gelegt)
+20261221-080419;links;training/test;Sammlung-Links-01, Training img_0001-0238, Test ab img_0239 (75/25, festgelegt 21.12. vor der Annotation)
+20261221-114008;rechts;training/test;Sammlung-Rechts-02, wechselndes Licht/Gegenlicht, Training img_0001-0430, Test ab img_0431 (75/25, festgelegt 21.12. vor der Annotation; Grenze am 21.12. vor der Auswertung um 2 Bilder auf den Rundenbeginn gelegt)
+20261221-130409;links;training/test;Sammlung-Links-02, Training img_0001-0309, Test ab img_0310 (75/25, festgelegt 21.12. vor der Annotation)

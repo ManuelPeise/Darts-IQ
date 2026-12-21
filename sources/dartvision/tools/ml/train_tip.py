@@ -107,7 +107,8 @@ def load(paths):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description='Spitzen-Modell trainieren und testen')
-    ap.add_argument('--train', nargs='+', required=True, help='Datensätze (npz) zum Trainieren')
+    ap.add_argument('--train', nargs='*', default=[], help='Datensätze (npz) zum Trainieren')
+    ap.add_argument('--eval-model', help='nicht trainieren, sondern dieses Modell (.pt) auf --test auswerten (Vergleich alt/neu)')
     ap.add_argument('--test', nargs='*', default=[], help='Datensätze (npz) zum Testen (nicht im Training!)')
     ap.add_argument('--steps', type=int, default=3000)
     ap.add_argument('--batch', type=int, default=16)
@@ -118,15 +119,25 @@ if __name__ == '__main__':
     a = ap.parse_args()
     if a.threads:
         torch.set_num_threads(a.threads)
-    tr = load(a.train)
-    print(f'Gerät: {DEVICE} | Training: {len(tr["patches"])} Spitzen aus {", ".join(sorted(set(tr["session"])))} | '
-          f'Dart-Sätze: {dict(zip(*np.unique(tr["dart_set"], return_counts=True)))}')
-    net = train(tr['patches'], a.steps, batch=a.batch)
-    torch.save(net.state_dict(), a.out)
-    print(f'Modell gespeichert: {a.out}')
-    if a.onnx:
-        export_onnx(net, a.onnx)
-        print(f'ONNX gespeichert: {a.onnx}')
+    if a.eval_model:
+        if not a.test:
+            ap.error('--eval-model braucht --test')
+        net = Net().to(DEVICE)
+        net.load_state_dict(torch.load(a.eval_model, map_location=DEVICE))
+        net.eval()
+        print(f'Gerät: {DEVICE} | Auswertung von {a.eval_model} (kein Training)')
+    else:
+        if not a.train:
+            ap.error('--train fehlt')
+        tr = load(a.train)
+        print(f'Gerät: {DEVICE} | Training: {len(tr["patches"])} Spitzen aus {", ".join(sorted(set(tr["session"])))} | '
+              f'Dart-Sätze: {dict(zip(*np.unique(tr["dart_set"], return_counts=True)))}')
+        net = train(tr['patches'], a.steps, batch=a.batch)
+        torch.save(net.state_dict(), a.out)
+        print(f'Modell gespeichert: {a.out}')
+        if a.onnx:
+            export_onnx(net, a.onnx)
+            print(f'ONNX gespeichert: {a.onnx}')
     if a.test:
         te = load(a.test)
         errs = evaluate(net.to(DEVICE), te['patches'])

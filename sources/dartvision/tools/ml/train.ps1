@@ -12,6 +12,11 @@
 .NOTES
   Teil einer Sitzung: "<sitzung>:<erstes Bild>-<letztes Bild>", z. B. "20261215-161338:img_0096-img_0124"
   (Grenze an einen Rundenbeginn legen, sonst steckt derselbe Dart in Training und Test).
+  Sitzung aus einer Sammlung (merge_sessions.ps1, Dateien mit Präfix, ein CVAT-Export für mehrere Sitzungen):
+  "<sitzung>[:<erstes>-<letztes>]@<export>", z. B. "20261220-203432:img_0001-img_0237@rechts-20261221_part_01"
+  (Export unter tools\groundtruth\cvat\<export>.zip, Bilder werden in DartVision\Sammlung* gesucht).
+  Ältere Sitzungen ohne @ werden in DartVision\<sitzung> oder DartVision\Archiv\<sitzung> gesucht.
+  Nur auswerten, nicht trainieren: -EvalModel .\models\tip_net_20261218-2132.pt (Vergleich alt/neu auf -TestSessions).
 #>
 param(
     # Sitzungen mit CVAT-Export unter tools\groundtruth\cvat\<sitzung>.zip
@@ -31,7 +36,9 @@ param(
     # Datensätze neu bauen
     [switch]$Rebuild,
     # Paketquelle für PyTorch: CPU (Standard) oder CUDA-Variante, siehe https://pytorch.org/get-started/locally/
-    [string]$TorchIndex = "https://download.pytorch.org/whl/cpu"
+    [string]$TorchIndex = "https://download.pytorch.org/whl/cpu",
+    # Vorhandenes Modell (.pt) nur auf den Testsitzungen auswerten, ohne Training
+    [string]$EvalModel
 )
 
 $ErrorActionPreference = "Stop"
@@ -75,15 +82,30 @@ Invoke-Py @("-c", "import torch; print('PyTorch', torch.__version__, '| Grafikka
 # 2. Datensätze aus den CVAT-Markierungen
 $sets = @{}
 foreach ($s in $Sessions) {
-    $folder, $range = $s -split ":", 2
-    $zip = Join-Path $tools "groundtruth\cvat\$folder.zip"
-    $dir = Join-Path $root "DartVision\$folder"
-    $npz = Join-Path $data "$($s -replace '[:]', '_').npz"
+    $spec, $export = $s -split "@", 2
+    $folder, $range = $spec -split ":", 2
+    $npz = Join-Path $data "$($s -replace '[:@]', '_').npz"
+    $prefix = $null
+    if ($export) {
+        # Sammlung: ein Export für mehrere Sitzungen, Bilder mit Präfix "<sitzung>_"
+        $zip = Join-Path $tools "groundtruth\cvat\$export.zip"
+        $prefix = $folder
+        $dir = Get-ChildItem (Join-Path $root "DartVision") -Directory -Filter "Sammlung*" |
+            ForEach-Object { $_; Get-ChildItem $_.FullName -Directory } |
+            Where-Object { Get-ChildItem $_.FullName -Filter "${folder}_img_*.jpg" -File | Select-Object -First 1 } |
+            Select-Object -First 1 -ExpandProperty FullName
+        if (-not $dir) { throw "Bilder von $folder in keinem Ordner DartVision\Sammlung* gefunden." }
+    } else {
+        $zip = Join-Path $tools "groundtruth\cvat\$folder.zip"
+        $dir = Join-Path $root "DartVision\$folder"
+        if (-not (Test-Path $dir)) { $dir = Join-Path $root "DartVision\Archiv\$folder" }
+    }
     if (-not (Test-Path $zip)) { throw "CVAT-Export fehlt: $zip" }
     if (-not (Test-Path $dir)) { throw "Bilder fehlen: $dir" }
     if ($Rebuild -or -not (Test-Path $npz)) {
         Write-Host "Baue Datensatz $s ..."
         $buildArgs = @((Join-Path $ml "build_dataset.py"), $zip, $dir, "--out", $npz)
+        if ($prefix) { $buildArgs += @("--prefix", $prefix) }
         if ($range) {
             $first, $last = $range -split "-", 2
             $buildArgs += @("--first", "$first.jpg", "--last", "$last.jpg")
@@ -94,6 +116,13 @@ foreach ($s in $Sessions) {
 }
 
 # 3. Training (+ Test auf zurückgehaltener Sitzung)
+if ($EvalModel) {
+    $test = @($TestSessions | ForEach-Object { if (-not $sets.ContainsKey($_)) { throw "Testsitzung $_ ist nicht in -Sessions enthalten." }; $sets[$_] })
+    if (-not $test) { throw "-EvalModel braucht -TestSessions." }
+    & $py (Join-Path $ml "train_tip.py") --eval-model $EvalModel --test @test
+    if ($LASTEXITCODE -ne 0) { throw "Auswertung fehlgeschlagen." }
+    return
+}
 $stamp = Get-Date -Format "yyyyMMdd-HHmm"
 if ($Final) {
     $train = $Sessions | ForEach-Object { $sets[$_] }

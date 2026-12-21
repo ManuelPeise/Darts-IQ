@@ -161,8 +161,6 @@ class DartDetector(
         val axisStart = System.nanoTime()
         val big = keep.maxBy { it.area }
         val anchor0 = Point2(big.sumX / big.area + roi.x0, big.sumY / big.area + roi.y0)
-        var anchor = anchor0
-        var u = pose.dartDirection(anchor)
 
         // Alle Pixel der behaltenen Teile (Bildkoordinaten)
         val keepIds = BooleanArray(comps.size + 1)
@@ -180,11 +178,29 @@ class DartDetector(
             }
         }
 
+        val old = locateAlong(ax, ay, nAll, anchor0, pose.dartDirection(anchor0), params.shaftFitIterations, diff, roi, keep, axisStart)
+        if (!params.fullShapeAxis) return old
+        // Achse aus der gesamten Dartform (wie detect_dart_v2 in tools/reference/axis_fullshape.py)
+        val fs = timed(StageTimer.AXIS) { fullShapeAxis(ax, ay, nAll, keep, roi) } ?: return old
+        if (old != null && angleDeg(old.axis, fs.axis) <= params.fullShapeSameAxisDeg) return old
+        if (!fs.ok) return old
+        // Richtung aus der Gesamtform, nicht schrittweise aus der Kameralage
+        return locateAlong(ax, ay, nAll, anchor0, fs.axis, 0, diff, roi, keep, System.nanoTime()) ?: old
+    }
+
+    /** Dart entlang der Startrichtung [uStart] suchen (Korridor, Barrel-Ende, Spurverfolgung). */
+    private fun locateAlong(
+        ax: DoubleArray, ay: DoubleArray, nAll: Int, anchor0: Point2, uStart: Point2, shaftFitIterations: Int,
+        diff: ByteArray, roi: Roi, keep: List<Component>, axisStart: Long,
+    ): DartDetection? {
+        var anchor = anchor0
+        var u = uStart
+
         // Korridor am Schaft ausrichten: Gerade durch die Hälfte der Punkte zur Spitze hin, schrittweise
         // (Arrays statt Listen: gleiche Rechenschritte in gleicher Reihenfolge, nur ohne verpackte Zahlen)
         val u0 = u
         val selBuf = IntArray(nAll)
-        for (iter in 0 until params.shaftFitIterations) {
+        for (iter in 0 until shaftFitIterations) {
             val pp = Point2(-u.y, u.x)
             var ns = 0
             for (i in 0 until nAll) {
@@ -302,6 +318,110 @@ class DartDetector(
             barrel = barrel, tip = track.tip, axis = u, extensionPx = track.extension, maxExtensionPx = maxExt,
             endRidge = track.endRidge, areaPx = keep.sumOf { it.area }, pxPerMm = pxPerMm,
         )
+    }
+
+    private class FullShape(val axis: Point2, val ok: Boolean)
+
+    /**
+     * Gerade durch die gesamte Dartform (fullshape_axis in tools/reference/axis_fullshape.py): Kandidaten sind die
+     * Hauptachse aller Pixel und Geraden durch je zwei Schwerpunkte der sechs größten Teilflächen; gewählt wird die mit
+     * den meisten Pixeln im Band, dann Hauptachse der Band-Pixel. Die Kameralage bestimmt nur, welches Ende die Spitze ist.
+     */
+    private fun fullShapeAxis(axAll: DoubleArray, ayAll: DoubleArray, nAll: Int, keep: List<Component>, roi: Roi): FullShape? {
+        if (keep.isEmpty() || nAll == 0) return null
+        // Gleichmäßig ausdünnen (P[::k] in Python)
+        val step = if (nAll > params.fullShapeMaxPoints) nAll / params.fullShapeMaxPoints + 1 else 1
+        val n = (nAll + step - 1) / step
+        val px = DoubleArray(n) { axAll[it * step] }
+        val py = DoubleArray(n) { ayAll[it * step] }
+        val band = params.fullShapeBandPx
+
+        fun cen(c: Component) = Point2(c.sumX / c.area + roi.x0, c.sumY / c.area + roi.y0)
+        fun countIn(c0: Point2, v: Point2): Int {
+            var cnt = 0
+            for (i in 0 until n) if (abs((px[i] - c0.x) * -v.y + (py[i] - c0.y) * v.x) < band) cnt++
+            return cnt
+        }
+
+        val all = principalAxis(px, py, n, Point2(1.0, 0.0)) ?: return null
+        val cands = ArrayList<kotlin.Pair<Point2, Point2>>()
+        cands.add(all.center to all.dir)
+        val top = keep.sortedByDescending { it.area }.take(6)
+        for (a in top.indices) for (b in a + 1 until top.size) {
+            val ca = cen(top[a])
+            val cb = cen(top[b])
+            val len = hypot(cb.x - ca.x, cb.y - ca.y)
+            if (len > 20) cands.add(ca to Point2((cb.x - ca.x) / len, (cb.y - ca.y) / len))
+        }
+        var bestCnt = -1
+        var c0 = cands[0].first
+        var v = cands[0].second
+        for ((cc, vv) in cands) {
+            val cnt = countIn(cc, vv)
+            if (cnt > bestCnt) { bestCnt = cnt; c0 = cc; v = vv }
+        }
+        // Hauptachse der Band-Pixel, Band neu legen (3×)
+        var ix = DoubleArray(0)
+        var iy = DoubleArray(0)
+        repeat(3) {
+            val bx = DoubleArray(n)
+            val by = DoubleArray(n)
+            var m = 0
+            for (i in 0 until n) {
+                if (abs((px[i] - c0.x) * -v.y + (py[i] - c0.y) * v.x) < band) { bx[m] = px[i]; by[m] = py[i]; m++ }
+            }
+            if (m < 2) return null
+            ix = bx.copyOf(m); iy = by.copyOf(m)
+            val fit = principalAxis(ix, iy, m, v) ?: return null
+            c0 = fit.center
+            v = fit.dir
+        }
+        val pp = Point2(-v.y, v.x)
+        val m = ix.size
+        val big = keep.maxBy { it.area }
+        val cb = cen(big)
+        val bigOff = abs((cb.x - c0.x) * pp.x + (cb.y - c0.y) * pp.y)
+        var onArea = 0.0
+        var totalArea = 0.0
+        for (c in keep) {
+            val ci = cen(c)
+            totalArea += c.area
+            if (abs((ci.x - c0.x) * pp.x + (ci.y - c0.y) * pp.y) <= params.fullShapeMaxBigOffsetPx) onArea += c.area
+        }
+        val areaFrac = onArea / totalArea
+        val uPose = pose.dartDirection(c0)
+        val cosp = v.x * uPose.x + v.y * uPose.y
+        val d = if (cosp > 0) v else Point2(-v.x, -v.y)
+        val t = DoubleArray(m) { (ix[it] - c0.x) * d.x + (iy[it] - c0.y) * d.y }
+        val s = DoubleArray(m) { (ix[it] - c0.x) * pp.x + (iy[it] - c0.y) * pp.y }
+        val lo = percentile(t, 1.0)
+        val hi = percentile(t, 99.0)
+        val length = hi - lo
+        val width = percentile(s, 95.0) - percentile(s, 5.0)
+        fun widthWhere(sel: (Double) -> Boolean): Double {
+            var k = 0
+            for (i in 0 until m) if (sel(t[i])) k++
+            if (k <= 20) return 0.0
+            val q = DoubleArray(k)
+            var j = 0
+            for (i in 0 until m) if (sel(t[i])) q[j++] = s[i]
+            return percentile(q, 95.0) - percentile(q, 5.0)
+        }
+        val endLen = params.fullShapeEndFraction * (hi - lo)
+        val wTip = widthWhere { it < lo + endLen }
+        val wFlight = widthWhere { it > hi - endLen }
+        val ok = length / max(width, 1.0) >= params.fullShapeMinElongation &&
+            areaFrac >= params.fullShapeMinInlierFraction &&
+            bigOff <= params.fullShapeMaxBigOffsetPx &&
+            abs(cosp) >= params.fullShapeMinPoseCos &&
+            wTip <= wFlight
+        return FullShape(d, ok)
+    }
+
+    /** Winkel zwischen zwei Richtungen ohne Vorzeichen (0–90°). */
+    private fun angleDeg(a: Point2, b: Point2): Double {
+        val c = abs(a.x * b.x + a.y * b.y) / (hypot(a.x, a.y) * hypot(b.x, b.y))
+        return Math.toDegrees(acos(min(1.0, c)))
     }
 
     private class Track(val tip: Point2, val extension: Int, val endRidge: Double)

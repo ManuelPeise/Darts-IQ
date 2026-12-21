@@ -49,6 +49,30 @@ data class DetectionParams(
      * diesem Wert). 18.12.2026, alle Sitzungen: Entnahmen 0,04–0,33, echte Würfe ohne „nur Neues“ ≥ 0,99.
      */
     val removalRatioMax: Double = 0.6,
+    /**
+     * Achse aus der gesamten Dartform (Flight, Schaft, Barrel; tools/reference/axis_fullshape.py). Nur wenn sie
+     * plausibel ist und deutlich von der bisher gefundenen Achse abweicht, wird der Dart entlang dieser Achse neu
+     * gesucht. Behebt steil im Bild stehende Darts, deren Achse mehr als [maxAxisDeviationDeg] von der Kameralage
+     * abweicht (Spitze blieb sonst am Barrel hängen). Gemessen 21.12.2026 auf 255 markierten Würfen rechts:
+     * richtige Felder 207 → 227, keiner schlechter.
+     */
+    val fullShapeAxis: Boolean = true,
+    /** px: halbe Breite des Bands um die Kandidatengerade. */
+    val fullShapeBandPx: Double = 30.0,
+    /** Länge / Breite der Band-Pixel mindestens. */
+    val fullShapeMinElongation: Double = 5.0,
+    /** Flächenanteil der Teilflächen, deren Schwerpunkt auf der Geraden liegt, mindestens. */
+    val fullShapeMinInlierFraction: Double = 0.8,
+    /** px: Schwerpunkt der größten Fläche höchstens so weit neben der Geraden. */
+    val fullShapeMaxBigOffsetPx: Double = 25.0,
+    /** |cos| zwischen Achse und Kameralage mindestens (~75°), sonst ist unklar, welches Ende die Spitze ist. */
+    val fullShapeMinPoseCos: Double = 0.26,
+    /** Grad: bis hierhin gilt die bisherige Achse als bestätigt, ihr Ergebnis bleibt. */
+    val fullShapeSameAxisDeg: Double = 10.0,
+    /** Anteil der Länge je Ende für die Breitenprüfung (Scheibenende schmaler als Flight-Ende). */
+    val fullShapeEndFraction: Double = 0.15,
+    /** Höchstzahl Pixel für die Rechnung (gleichmäßig ausgedünnt). */
+    val fullShapeMaxPoints: Int = 60000,
 ) {
     /** Grenzen für eine Scheibe, die mit [pxPerMm] im Bild ist ([BoardScale]). */
     fun forResolution(pxPerMm: Double): DetectionParams {
@@ -61,6 +85,8 @@ data class DetectionParams(
             gapTrimPx = gapTrimPx * f,
             gapTrimMinPx = (gapTrimMinPx * f * f).roundToInt(),
             agreePx = agreePx * f,
+            fullShapeBandPx = fullShapeBandPx * f,
+            fullShapeMaxBigOffsetPx = fullShapeMaxBigOffsetPx * f,
         )
     }
 }
