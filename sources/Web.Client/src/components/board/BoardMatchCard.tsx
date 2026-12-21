@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
-import { errorMessage } from '@/api/client'
+import { ApiError, errorMessage } from '@/api/client'
 import { leftBoardCamera, leftBoardKeys, openLeftBoardWithMe } from '@/api/leftBoard'
 import { useDevice } from '@/auth/useDevice'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,10 @@ export function BoardMatchCard() {
     refetchInterval: 10_000,
   })
 
+  // Nach dem Löschen, Sperren oder einem Datenbank-Reset kennt der Browser ein Board, das die API ablehnt.
+  const gone = !!left && camera.error instanceof ApiError && camera.error.status === 401
+  const board = gone ? null : left
+
   const open = useMutation({
     mutationFn: () => openLeftBoardWithMe(left!),
     onSuccess: () => navigate('/board', { replace: true }),
@@ -30,8 +34,8 @@ export function BoardMatchCard() {
     : 'Für die automatische Erkennung koppelst du am Board noch die Kamera.'
 
   const steps = [
-    left ? `Du wirst mit dem Board „${left.name}“ verbunden.` : 'Dieses Gerät wird einmalig als Board eingerichtet.',
-    'Die anderen verbinden sich dort per QR-Code oder über „Ohne Handy anmelden“.',
+    board ? `Du wirst mit dem Board „${board.name}“ verbunden.` : 'Dieses Gerät wird einmalig als Board eingerichtet.',
+    'Deine Mitspieler melden sich dort mit ihrem Konto an oder scannen den QR-Code. Eine Einladung ist nicht nötig.',
     'Ihr wählt das Spiel und ob die Kamera zählt oder ihr von Hand eingebt.',
   ]
 
@@ -51,10 +55,11 @@ export function BoardMatchCard() {
           </li>
         ))}
       </ol>
-      {left && camera.data && <p className="text-sm text-muted-foreground">{cameraText}</p>}
+      {gone && <p role="status" className="text-sm text-warning">Das Board „{left.name}“ aus diesem Browser ist gelöscht oder gesperrt. Richte das Gerät neu ein.</p>}
+      {board && camera.data && <p className="text-sm text-muted-foreground">{cameraText}</p>}
       {open.error && <p role="alert" className="text-sm text-destructive">{errorMessage(open.error)}</p>}
       <div className="flex flex-col gap-2 md:items-end">
-        {left ? (
+        {board ? (
           <Button size="lg" className="md:px-10" onClick={() => open.mutate()} disabled={open.isPending}>
             {open.isPending ? 'Verbindet …' : 'Board öffnen und mitspielen'}
           </Button>
@@ -63,6 +68,9 @@ export function BoardMatchCard() {
         )}
         <p className="text-sm text-muted-foreground">Du wirst dabei in der Web-App auf diesem Gerät abgemeldet.</p>
       </div>
+      <p className="border-t pt-4 text-sm text-muted-foreground">
+        Läuft das Board schon auf einem anderen Gerät? Dann brauchst du diese Seite nicht: Melde dich dort an oder scanne den QR-Code mit deinem Handy.
+      </p>
     </Card>
   )
 }

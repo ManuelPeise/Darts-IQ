@@ -26,7 +26,7 @@ async function pairingCode(board: Page): Promise<string> {
 
 /** Zweites Konto am Board verbinden, ohne Handy. */
 async function signInAtBoard(board: Page, user: TestUser) {
-  await board.getByRole('button', { name: 'Ohne Handy anmelden' }).click()
+  await board.getByRole('button', { name: 'Spieler mit Konto' }).click()
   await board.getByLabel('Benutzername oder E-Mail').fill(user.username)
   await board.getByLabel('Passwort').fill(user.password)
   await board.getByRole('button', { name: 'Verbinden', exact: true }).click()
@@ -82,6 +82,23 @@ test('Zwei Konten an einem Gerät: Einstieg über „Spielen“, beide bekommen 
       return [match.legsPlayed, match.legsWon]
     }).toEqual([1, won])
   }
+})
+
+test('Gelöschtes Board im Browser: „Am Board“ führt zum neuen Einrichten', async ({ page, request }) => {
+  const owner = await createActivatedUser(request, 'gone')
+  await signIn(page, owner)
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('e2e-board-seeded')) return
+    sessionStorage.setItem('e2e-board-seeded', '1')
+    localStorage.setItem('darts-iq.device', JSON.stringify({ deviceId: 1, name: 'Altes Board', deviceToken: 'gibt-es-nicht' }))
+    localStorage.setItem('darts-iq.device-left', '1')
+  })
+  await page.goto('/play?gegner=board')
+  await expect(page.getByText('Das Board „Altes Board“ aus diesem Browser ist gelöscht oder gesperrt.', { exact: false })).toBeVisible()
+  await page.getByRole('link', { name: 'Board einrichten und mitspielen' }).click()
+  await page.getByRole('button', { name: 'Als Eingabegerät einrichten' }).click()
+  await expect(page).toHaveURL(/\/board$/)
+  await expect(page.getByRole('button', { name: `${owner.username} entfernen` })).toBeVisible()
 })
 
 test('Board einrichten, Spieler per Code verbinden, am Board spielen, abmelden und Gerät sperren', async ({ page: board, request, browser }) => {

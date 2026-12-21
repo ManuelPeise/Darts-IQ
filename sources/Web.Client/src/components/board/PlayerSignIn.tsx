@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { errorMessage } from '@/api/client'
 import { deviceKeys, signInPlayer } from '@/api/devices'
@@ -10,7 +10,8 @@ import { Label } from '@/components/ui/label'
  * Mitspielen ohne QR-Code, z. B. wenn das eigene Handy als Kamera am Stativ steht: einmal am Board anmelden.
  * Danach ist nur der Spieler mit dem Board verbunden; seine Anmeldung bleibt nicht auf dem Gerät.
  */
-export function PlayerSignIn() {
+export function PlayerSignIn({ trigger = 'Ohne Handy anmelden' }: { trigger?: ReactNode }) {
+  const id = useId() // kommt auf der Board-Seite zweimal vor
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -33,7 +34,7 @@ export function PlayerSignIn() {
   }
 
   if (!open) {
-    return <Button variant="outline" onClick={() => setOpen(true)}>Ohne Handy anmelden</Button>
+    return <Button variant="outline" onClick={() => setOpen(true)}>{trigger}</Button>
   }
 
   const submit = (e: FormEvent) => {
@@ -44,13 +45,13 @@ export function PlayerSignIn() {
   return (
     <form onSubmit={submit} className="flex w-full flex-col gap-3 text-left" aria-label="Am Board anmelden" autoComplete="off">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="player-name">Benutzername oder E-Mail</Label>
-        <Input id="player-name" required autoFocus autoComplete="off" autoCapitalize="none" value={name} onChange={(e) => setName(e.target.value)} />
+        <Label htmlFor={`${id}-name`}>Benutzername oder E-Mail</Label>
+        <Input id={`${id}-name`} required autoFocus autoComplete="off" autoCapitalize="none" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="player-password">Passwort</Label>
+        <Label htmlFor={`${id}-password`}>Passwort</Label>
         {/* Gemeinsames Gerät: Der Browser soll das Passwort nicht zum Speichern anbieten. */}
-        <Input id="player-password" type="password" required autoComplete="one-time-code" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Input id={`${id}-password`} type="password" required autoComplete="one-time-code" value={password} onChange={(e) => setPassword(e.target.value)} />
       </div>
       <p className="text-xs text-muted-foreground">Verbindet dich nur mit diesem Board. Deine Anmeldung wird hier nicht gespeichert.</p>
       {signIn.error && <p role="alert" className="text-sm text-destructive">{errorMessage(signIn.error)}</p>}

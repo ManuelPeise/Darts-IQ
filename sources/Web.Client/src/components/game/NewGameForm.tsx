@@ -9,6 +9,7 @@ import { leftBoardCamera, leftBoardKeys, startGameOnLeftBoard } from '@/api/left
 import type { BotDto, CreateGameRequest, CreateParticipantRequest, DeviceSessionDto, GameInputMode, GameKind, GameMode, X01OutMode } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
 import { useDevice } from '@/auth/useDevice'
+import { PlayerSignIn } from '@/components/board/PlayerSignIn'
 import { useCameraStatus } from '@/components/camera/useCamera'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -303,6 +304,9 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
           ))}
         </ul>
         {board && entries.length < MAX_PARTICIPANTS && (
+          <PlayerSignIn trigger={<><Plus aria-hidden="true" /><UserRound aria-hidden="true" />Spieler mit Konto</>} />
+        )}
+        {board && entries.length < MAX_PARTICIPANTS && (
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" onClick={() => add({ type: 'Bot', botKey: DEFAULT_BOT_KEY })}><Plus aria-hidden="true" /><Bot aria-hidden="true" />Bot</Button>
             {unaddedPlayers.map((p) => (
@@ -314,7 +318,7 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
           </div>
         )}
         {board && <p className="text-sm text-muted-foreground">
-          {inputMode === 'Automatic' ? 'Die Kamera zählt alle Darts.' : 'Alle Darts werden hier am Board eingegeben.'} Mitspieler mit Konto verbinden sich unter „Mitspielen“, Gäste und Bots kannst du direkt hinzufügen.
+          {inputMode === 'Automatic' ? 'Die Kamera zählt alle Darts.' : 'Alle Darts werden hier am Board eingegeben.'} Mitspieler mit Konto melden sich hier an oder scannen den QR-Code – eine Einladung ist nicht nötig.
         </p>}
         {!board && entries.length < MAX_PARTICIPANTS && (
           <div className="grid grid-cols-2 gap-2">
