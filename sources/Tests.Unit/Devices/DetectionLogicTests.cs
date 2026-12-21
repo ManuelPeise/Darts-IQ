@@ -594,5 +594,146 @@ namespace Tests.Unit.Devices
 
             Assert.Equal(DeviceErrorTypeEnum.DeviceNotFound, ex.ErrorType);
         }
+
+        // ------------------------------------------------------------------ Prüfung nach dem Ziehen
+
+        private async Task<CurrentVisitDto> ConfirmAll() => await _sut.ConfirmAsync(DeviceId, (await Visit())!.VisitId);
+
+        [Fact]
+        public async Task ReviewAll_PullWaitsForConfirm_AndHoldsNextPlayer()
+        {
+            _game.DetectionReview = DetectionReviewEnum.All;
+            await See("T20");
+            await See("T20");
+            await See("S1");
+            await Pull();
+
+            var visit = (await Visit())!;
+            Assert.Equal(BoardVisitStatusEnum.AwaitingReview, visit.Status);
+            Assert.True(visit.CanCorrect);
+            Assert.All(visit.Darts, d => Assert.True(d.NeedsReview));
+            Assert.Equal(180, await Rest(Tom)); // zählt vorläufig
+            Assert.Equal("", Said()); // angesagt wird erst nach der Prüfung
+            Assert.Equal(DetectionOutcomeEnum.Held, await See("S20")); // Ben wirft schon
+
+            await ConfirmAll();
+
+            Assert.EndsWith("Ben, you require 301.", Said());
+            Assert.Equal(281, await Rest(Ben));
+            Assert.Equal((long?)Ben, (await Visit())!.ParticipantId);
+        }
+
+        [Fact]
+        public async Task ReviewAll_CorrectAfterPull_ThenConfirm()
+        {
+            _game.DetectionReview = DetectionReviewEnum.All;
+            await See("S1");
+            await See("S1");
+            await See("S1");
+            await Pull();
+
+            var current = await _sut.CorrectAsync(DeviceId, (await Visit())!.Darts[0].DetectionId, Field("T20"));
+
+            Assert.Equal(BoardVisitStatusEnum.AwaitingReview, current.Visit!.Status); // zwei Darts noch ungeprüft
+            Assert.Equal(new[] { false, true, true }, current.Visit.Darts.Select(d => d.NeedsReview));
+            Assert.Equal(239, await Rest(Tom));
+
+            await ConfirmAll();
+
+            Assert.Null(await Visit());
+            Assert.Equal(239, await Rest(Tom));
+            Assert.False((await State()).CanUndo);
+            await Assert.ThrowsAsync<DeviceException>(() => _sut.CorrectAsync(DeviceId, current.Visit.Darts[1].DetectionId, Field("T20")));
+        }
+
+        [Fact]
+        public async Task ReviewEstimated_AsksOnlyForEstimated()
+        {
+            _game.DetectionReview = DetectionReviewEnum.Estimated;
+            await See("T20");
+            await See("S20", estimated: true);
+            await See("S1");
+            await Pull();
+
+            var visit = (await Visit())!;
+            Assert.Equal(BoardVisitStatusEnum.AwaitingReview, visit.Status);
+            Assert.Equal(new[] { false, true, false }, visit.Darts.Select(d => d.NeedsReview));
+
+            await _sut.CorrectAsync(DeviceId, visit.Darts[1].DetectionId, Field("S20")); // „S20 stimmt“
+
+            Assert.Null(await Visit());
+            Assert.Equal(220, await Rest(Tom));
+        }
+
+        [Fact]
+        public async Task ReviewEstimated_WithoutEstimated_PullConfirms()
+        {
+            _game.DetectionReview = DetectionReviewEnum.Estimated;
+            await See("T20");
+            await See("T20");
+            await See("T20");
+            await Pull();
+
+            Assert.Null(await Visit());
+            Assert.Equal(121, await Rest(Tom));
+        }
+
+        [Fact]
+        public async Task ReviewAll_ConfirmBeforePull_PullConfirms()
+        {
+            _game.DetectionReview = DetectionReviewEnum.All;
+            await See("T20");
+            await See("T20");
+            await See("T20");
+            await ConfirmAll();
+            await Pull();
+
+            Assert.Null(await Visit());
+            Assert.Equal(121, await Rest(Tom));
+        }
+
+        [Fact]
+        public async Task ReviewAll_DartAfterConfirm_StillNeedsReview()
+        {
+            _game.DetectionReview = DetectionReviewEnum.All;
+            await See("T20");
+            await ConfirmAll();
+            await See("S1");
+            await Pull();
+
+            var visit = (await Visit())!;
+            Assert.Equal(BoardVisitStatusEnum.AwaitingReview, visit.Status);
+            Assert.Equal(new[] { false, true }, visit.Darts.Select(d => d.NeedsReview));
+        }
+
+        [Fact]
+        public async Task ReviewAll_TwoDarts_ReviewFirst_ThenAskForMissing()
+        {
+            _game.DetectionReview = DetectionReviewEnum.All;
+            await See("T20");
+            await See("T20");
+            await Pull();
+            Assert.Equal(BoardVisitStatusEnum.AwaitingReview, (await Visit())!.Status);
+
+            var current = await ConfirmAll();
+
+            Assert.Equal(BoardVisitStatusEnum.AwaitingDarts, current.Visit!.Status);
+            Assert.Equal(1, current.Visit.MissingDarts);
+        }
+
+        [Fact]
+        public async Task Confirm_AfterBooking_IsLocked()
+        {
+            _game.DetectionReview = DetectionReviewEnum.All;
+            await See("T20");
+            await See("T20");
+            await Pull();
+            var visitId = (await Visit())!.VisitId;
+            await ConfirmAll();
+
+            var ex = await Assert.ThrowsAsync<DeviceException>(() => _sut.ConfirmAsync(DeviceId, visitId));
+
+            Assert.Equal(DeviceErrorTypeEnum.VisitLocked, ex.ErrorType);
+        }
     }
 }

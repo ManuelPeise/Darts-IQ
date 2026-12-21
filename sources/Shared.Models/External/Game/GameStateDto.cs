@@ -25,6 +25,9 @@ namespace Shared.Models.External.Game
         /// <summary>Automatic: Kamera zählt und die App sagt an.</summary>
         public GameInputModeEnum InputMode { get; set; }
 
+        /// <summary>Kamera-Spiel: welche Darts nach dem Ziehen geprüft werden.</summary>
+        public DetectionReviewEnum DetectionReview { get; set; }
+
         /// <summary>Nummer der letzten Ansage; bei Änderung neue Ansagen abholen.</summary>
         public int AnnouncementCount { get; set; }
 

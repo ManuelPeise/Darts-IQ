@@ -10,6 +10,9 @@
         AwaitingDarts = 1,
 
         /// <summary>Bestätigt (gezogen) oder verworfen.</summary>
-        Closed = 2
+        Closed = 2,
+
+        /// <summary>Darts gezogen, aber noch nicht geprüft (<see cref="DetectionReviewEnum"/>): Das Board legt sie vor, korrigieren bleibt erlaubt.</summary>
+        AwaitingReview = 3
     }
 }

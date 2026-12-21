@@ -96,7 +96,8 @@ namespace Logic.Game
                 StartingParticipantIndex = request.StartingParticipantIndex,
                 CreatedByUserId = actor.UserId,
                 CreatedByDeviceId = actor.DeviceId,
-                InputMode = request.InputMode
+                InputMode = request.InputMode,
+                DetectionReview = request.DetectionReview
             };
             await EnsureCameraAsync(actor, request.InputMode, ct);
 
@@ -393,7 +394,7 @@ namespace Logic.Game
             }
 
             var isBot = game.Participants.First(p => p.Id == participantId).Type == ParticipantTypeEnum.Bot;
-            return new TurnStart(participantId, state.LastActiveSequence, isBot);
+            return new TurnStart(participantId, state.LastActiveSequence, isBot, game.DetectionReview);
         }
 
         public async Task<TurnResult> SetTurnAsync(GameActor actor, long gameId, SetTurnCommand command, CancellationToken ct = default)
@@ -1009,6 +1010,7 @@ namespace Logic.Game
                 EndReason = game.EndReason,
                 Version = state.Version,
                 InputMode = game.InputMode,
+                DetectionReview = game.DetectionReview,
                 AnnouncementCount = game.AnnouncementCount,
                 X01 = settings is X01Settings x01 ? new X01SettingsDto { StartScore = x01.StartScore, OutMode = x01.OutMode, LegsToWin = x01.LegsToWin } : null,
                 Cricket = settings is CricketSettings cricket ? new CricketSettingsDto { LegsToWin = cricket.LegsToWin } : null,

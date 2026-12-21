@@ -22,5 +22,7 @@ export const cameraApi = {
   correct: (detectionId: number, field: Field) => api<CurrentVisitDto>('POST', `/api/Detection/Correct/${detectionId}`, field),
   removeDart: (detectionId: number) => api<CurrentVisitDto>('POST', `/api/Detection/Remove/${detectionId}`),
   add: (visitId: number, field: Field, index: number | null) => api<CurrentVisitDto>('POST', `/api/Detection/Add/${visitId}`, { ...field, index }),
+  /** „Alles stimmt“: alle Darts der Aufnahme geprüft. */
+  confirm: (visitId: number) => api<CurrentVisitDto>('POST', `/api/Detection/Confirm/${visitId}`),
   close: (visitId: number) => api<CurrentVisitDto>('POST', `/api/Detection/Close/${visitId}`),
 }

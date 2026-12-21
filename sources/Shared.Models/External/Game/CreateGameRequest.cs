@@ -35,6 +35,10 @@ namespace Shared.Models.External.Game
         /// <summary>Automatic nur am Board mit gekoppelter Kamera.</summary>
         [EnumDataType(typeof(GameInputModeEnum))]
         public GameInputModeEnum InputMode { get; set; } = GameInputModeEnum.Manual;
+
+        /// <summary>Nur bei Automatic: welche Darts das Board nach dem Ziehen prüfen lässt.</summary>
+        [EnumDataType(typeof(DetectionReviewEnum))]
+        public DetectionReviewEnum DetectionReview { get; set; } = DetectionReviewEnum.All;
     }
 
     public class X01SettingsDto

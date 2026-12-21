@@ -101,7 +101,7 @@ namespace Shared.Models.External.Device
         /// <summary>Darts bis zum Ende des Zuges. Bei AwaitingDarts fragt das Board genau so viele ab.</summary>
         public int MissingDarts { get; set; }
 
-        /// <summary>Darts stecken noch: korrigieren ist erlaubt.</summary>
+        /// <summary>Darts stecken noch oder werden gerade geprüft (AwaitingReview): korrigieren ist erlaubt.</summary>
         public bool CanCorrect { get; set; }
 
         public IReadOnlyList<VisitDartDto> Darts { get; set; } = [];
@@ -121,6 +121,9 @@ namespace Shared.Models.External.Device
 
         /// <summary>Am Board nachgetragen.</summary>
         public bool IsManual { get; set; }
+
+        /// <summary>Muss laut Prüfstufe des Spiels noch bestätigt werden (bei AwaitingReview hervorheben).</summary>
+        public bool NeedsReview { get; set; }
 
         public DetectionOutcomeEnum Outcome { get; set; }
 

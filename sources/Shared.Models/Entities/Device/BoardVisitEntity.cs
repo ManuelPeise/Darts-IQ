@@ -23,6 +23,9 @@ namespace Shared.Models.Entities.Device
         public long? GameId { get; set; }
         public long? ParticipantId { get; set; }
 
+        /// <summary>Prüfstufe des Spiels, übernommen beim Zuordnen.</summary>
+        public DetectionReviewEnum Review { get; set; }
+
         /// <summary>Letzter gültiger Dart vor der Aufnahme. Alles danach gehört der Aufnahme.</summary>
         public long AfterSequence { get; set; }
 

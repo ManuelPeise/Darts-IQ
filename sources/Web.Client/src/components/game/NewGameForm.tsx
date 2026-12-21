@@ -6,7 +6,7 @@ import { errorMessage } from '@/api/client'
 import { DEFAULT_BOT_KEY, botApi, botKeys } from '@/api/bots'
 import { gameApi } from '@/api/game'
 import { leftBoardCamera, leftBoardKeys, startGameOnLeftBoard } from '@/api/leftBoard'
-import type { BotDto, CreateGameRequest, CreateParticipantRequest, DeviceSessionDto, GameInputMode, GameKind, GameMode, X01OutMode } from '@/api/types'
+import type { BotDto, CreateGameRequest, CreateParticipantRequest, DetectionReview, DeviceSessionDto, GameInputMode, GameKind, GameMode, X01OutMode } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
 import { useDevice } from '@/auth/useDevice'
 import { PlayerSignIn } from '@/components/board/PlayerSignIn'
@@ -89,6 +89,8 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
   const camera = board ? boardCamera : leftCamera.data
   const [chosenInput, setChosenInput] = useState<GameInputMode | null>(null)
   const inputMode: GameInputMode = !camera?.isPaired ? 'Manual' : chosenInput ?? (camera.isOnline ? 'Automatic' : 'Manual')
+  // Prüfung nach dem Ziehen; Vorgabe: alle Darts (auch „sichere“ Darts liegen bei engen Gruppen gelegentlich daneben).
+  const [detectionReview, setDetectionReview] = useState<DetectionReview>('All')
 
   // Board-Modus: Wer sich verbindet, spielt mit; wer sich abmeldet, fällt aus der Aufstellung.
   // Von Hand entfernte Spieler bleiben draußen, solange sie verbunden sind (bereits bekannt).
@@ -147,6 +149,7 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
         }
       })
       const request: CreateGameRequest = { mode, kind: area, participants, startingParticipantIndex: starter, inputMode }
+      if (inputMode === 'Automatic') request.detectionReview = detectionReview
       if (mode === 'X01') request.x01 = { startScore, outMode, legsToWin }
       if (mode === 'Cricket') request.cricket = { legsToWin }
       if (mode === 'SegmentTraining') request.segmentTraining = { targetSegment, targetMultiplier: targetSegment === 25 ? Math.min(targetMultiplier, 2) : targetMultiplier, dartCount }
@@ -247,6 +250,17 @@ export function NewGameForm({ area, boardPlayers }: { area: GameKind; boardPlaye
           <p className={cn('text-sm', inputMode === 'Automatic' && !camera.isOnline ? 'text-warning' : 'text-muted-foreground')}>
             {inputMode === 'Manual' ? (board ? 'Dieses Board sagt an, die Kamera zählt nicht mit.' : 'Du gibst die Darts auf diesem Gerät ein.')
               : camera.isOnline ? `Die Kamera-App zählt und sagt an.${board ? '' : ` Das Spiel läuft am Board „${left?.name}“ auf diesem Bildschirm.`}` : 'Die Kamera ist gerade nicht verbunden.'}
+          </p>
+        </Field>
+      )}
+      {camera?.isPaired && inputMode === 'Automatic' && (
+        <Field label="Nach dem Ziehen prüfen">
+          <Segmented label="Nach dem Ziehen prüfen" value={detectionReview} onChange={setDetectionReview} className="bg-surface-2"
+            options={[{ value: 'All', label: 'Alle Darts' }, { value: 'Estimated', label: 'Unsichere' }, { value: 'Off', label: 'Aus' }]} />
+          <p className="text-sm text-muted-foreground">
+            {detectionReview === 'All' ? 'Nach dem Ziehen bestätigst du jede Aufnahme mit „Alles stimmt“ oder korrigierst sie.'
+              : detectionReview === 'Estimated' ? 'Nach dem Ziehen fragt das Board nur nach Darts, bei denen die Kamera unsicher war.'
+              : 'Ziehen bestätigt die Aufnahme. Korrigieren geht nur, solange die Darts stecken.'}
           </p>
         </Field>
       )}

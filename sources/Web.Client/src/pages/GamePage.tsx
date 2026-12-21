@@ -265,7 +265,7 @@ export function GamePage() {
     if (visitOpen && visitPlayer && (visit.missingDarts === 0 || !visit.canCorrect)) {
       return (
         <span className="text-[13px] text-muted-foreground">
-          Aufnahme von {participantName(visitPlayer)} – {visit.canCorrect ? 'noch nicht bestätigt' : 'unvollständig'}
+          Aufnahme von {participantName(visitPlayer)} – {visit.status === 'AwaitingReview' ? 'bitte prüfen' : visit.canCorrect ? 'noch nicht bestätigt' : 'unvollständig'}
         </span>
       )
     }
@@ -406,6 +406,7 @@ export function GamePage() {
               onRemove={(id) => visitAction.mutate(() => cameraApi.removeDart(id))}
               onAdd={(f, index, at) => visit && visitAction.mutate(() => cameraApi.add(visit.visitId, withPosition(f, at), index))}
               onClose={() => visit && visitAction.mutate(() => cameraApi.close(visit.visitId))}
+              onConfirm={() => visit && visitAction.mutate(() => cameraApi.confirm(visit.visitId))}
               onManual={inputDisabled ? undefined : (f) => { setEdit(null); throwDart(f.segment, f.multiplier) }}
               onUndo={undo}
               onRedo={redo}

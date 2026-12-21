@@ -30,6 +30,9 @@ namespace Shared.Models.Entities.Game
         /// <summary>Kamera oder Handeingabe; bestimmt auch, wer ansagt.</summary>
         public GameInputModeEnum InputMode { get; set; } = GameInputModeEnum.Manual;
 
+        /// <summary>Kamera-Spiel: welche Darts nach dem Ziehen geprüft werden. Ältere Spiele: Off (Ziehen bestätigt).</summary>
+        public DetectionReviewEnum DetectionReview { get; set; } = DetectionReviewEnum.Off;
+
         /// <summary>Höchste Sequence in <see cref="Announcements"/>.</summary>
         public int AnnouncementCount { get; set; }
 

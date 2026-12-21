@@ -12,7 +12,9 @@ using Shared.Models.Internal.Game;
 namespace Logic.Devices
 {
     /// <summary>
-    /// Jede Änderung (neuer Dart, Korrektur, Nachtrag, Ziehen) ändert nur die Aufnahme; danach wird das Spiel daran
+    /// Ablauf einer Aufnahme: Open (Darts stecken) → Ziehen → AwaitingReview (Prüfung je nach Spiel) → AwaitingDarts
+    /// (fehlende Darts) → Closed (gebucht). Korrigieren geht bis einschließlich der Prüfung.
+    /// Jede Änderung (neuer Dart, Korrektur, Nachtrag, Ziehen, Prüfung) ändert nur die Aufnahme; danach wird das Spiel daran
     /// angeglichen (<see cref="ProcessAsync"/>). So gibt es für alle Fälle nur einen Weg in den Spielstand.
     /// </summary>
     public class DetectionLogic : IDetectionLogic
@@ -216,6 +218,24 @@ namespace Logic.Devices
             return await SaveAndProcessAsync(device, visit, ct);
         }
 
+        public async Task<CurrentVisitDto> ConfirmAsync(long deviceId, long visitId, CancellationToken ct = default)
+        {
+            var device = await LoadDeviceAsync(deviceId, ct);
+            var visit = await LoadVisitAsync(deviceId, visitId, ct);
+            if (!IsCorrectable(visit))
+            {
+                throw new DeviceException(DeviceErrorTypeEnum.VisitLocked, "Die Aufnahme ist schon bestätigt.");
+            }
+
+            // Wie „stimmt“ je Dart: Das Feld geht als geprüft an die App zurück (Ground Truth). Verspätete Darts bleiben außen vor.
+            foreach (var detection in visit.Detections.Where(d => d.IsEffective && d.CorrectedAt == null))
+            {
+                detection.CorrectedAt = Now;
+            }
+
+            return await SaveAndProcessAsync(device, visit, ct);
+        }
+
         public async Task<CurrentVisitDto> CloseAsync(long deviceId, long visitId, CancellationToken ct = default)
         {
             var device = await LoadDeviceAsync(deviceId, ct);
@@ -289,13 +309,17 @@ namespace Logic.Devices
                     visit.GameId = device.ActiveGameId;
                     visit.ParticipantId = start.ParticipantId;
                     visit.AfterSequence = start.AfterSequence;
+                    visit.Review = start.Review;
                 }
+
+                // Gebucht wird erst nach der Prüfung; bis dahin zählt der Zug vorläufig wie vor dem Ziehen.
+                var inReview = isPulled && darts.Any(d => NeedsReview(visit, d));
 
                 var command = new SetTurnCommand(
                     visit.ParticipantId!.Value,
                     visit.AfterSequence,
                     darts.Select(d => new TurnDart(d.ThrowId, new Dart(d.Segment, d.Multiplier))).ToList(),
-                    Confirm: isPulled);
+                    Confirm: isPulled && !inReview);
                 var turn = await _games.SetTurnAsync(actor, visit.GameId!.Value, command, ct);
 
                 for (var i = 0; i < darts.Count; i++)
@@ -308,6 +332,7 @@ namespace Logic.Devices
 
                 visit.MissingDarts = turn.MissingDarts;
                 visit.Status = !isPulled ? BoardVisitStatusEnum.Open
+                    : inReview ? BoardVisitStatusEnum.AwaitingReview
                     // Alles als „kein Dart“ markiert: Es gab keine Aufnahme, also auch keine Nachfrage.
                     : turn.MissingDarts == 0 || (darts.Count == 0 && visit.Detections.All(d => d.IsRemoved)) ? BoardVisitStatusEnum.Closed
                     : BoardVisitStatusEnum.AwaitingDarts;
@@ -371,10 +396,24 @@ namespace Logic.Devices
                 throw new DeviceException(DeviceErrorTypeEnum.DeviceNotFound, "Dart nicht gefunden.");
             }
 
-            return detection.Visit.PulledAt == null
+            return IsCorrectable(detection.Visit)
                 ? detection
                 : throw new DeviceException(DeviceErrorTypeEnum.VisitLocked, "Die Darts sind gezogen – die Aufnahme ist bestätigt.");
         }
+
+        /// <summary>Solange die Darts stecken oder die Prüfung nach dem Ziehen läuft.</summary>
+        private static bool IsCorrectable(BoardVisitEntity visit)
+            => visit.PulledAt == null || visit.Status == BoardVisitStatusEnum.AwaitingReview;
+
+        /// <summary>Erkannter Dart, der laut Prüfstufe noch am Board bestätigt werden muss. Nachträge sind schon geprüft.</summary>
+        private static bool NeedsReview(BoardVisitEntity visit, DartDetectionEntity detection)
+            => detection.IsEffective && detection.CorrectedAt == null && detection.DetectedSegment != null
+               && visit.Review switch
+               {
+                   DetectionReviewEnum.All => true,
+                   DetectionReviewEnum.Estimated => detection.IsEstimated,
+                   _ => false
+               };
 
         private static Dart ToDart(int? segment, int? multiplier)
         {
@@ -400,7 +439,7 @@ namespace Logic.Devices
             GameId = visit.GameId,
             ParticipantId = visit.ParticipantId,
             MissingDarts = visit.MissingDarts,
-            CanCorrect = visit.PulledAt == null,
+            CanCorrect = IsCorrectable(visit),
             Darts = visit.Detections.OrderBy(d => d.Order).Select(d => new VisitDartDto
             {
                 DetectionId = d.Id,
@@ -409,6 +448,7 @@ namespace Logic.Devices
                 Label = new Dart(d.Segment, d.Multiplier).ToString(),
                 IsEstimated = d.IsEstimated && d.CorrectedAt == null,
                 IsManual = d.DetectedSegment == null,
+                NeedsReview = NeedsReview(visit, d),
                 Outcome = d.Outcome,
                 PositionXMm = d.PositionXMm,
                 PositionYMm = d.PositionYMm

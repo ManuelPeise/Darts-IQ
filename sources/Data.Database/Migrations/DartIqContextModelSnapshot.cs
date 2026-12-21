@@ -189,6 +189,9 @@ namespace Data.Database.Migrations
                     b.Property<DateTime?>("PulledAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int>("Review")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("RoundId")
                         .HasColumnType("char(36)");
 
@@ -599,6 +602,9 @@ namespace Data.Database.Migrations
 
                     b.Property<long?>("CreatedByUserId")
                         .HasColumnType("bigint");
+
+                    b.Property<int>("DetectionReview")
+                        .HasColumnType("int");
 
                     b.Property<int>("EndReason")
                         .HasColumnType("int");

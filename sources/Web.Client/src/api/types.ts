@@ -84,9 +84,14 @@ export interface CreateParticipantRequest {
 /** Automatic: Kamera zählt und die App sagt an. Manual: Eingabe in der Web-App, der Browser sagt an. */
 export type GameInputMode = 'Manual' | 'Automatic'
 
+/** Kamera-Spiel: welche Darts nach dem Ziehen geprüft werden. Off = Ziehen bestätigt. */
+export type DetectionReview = 'Off' | 'Estimated' | 'All'
+
 export interface CreateGameRequest {
   /** Automatic nur am Board mit gekoppelter Kamera; ohne Angabe Manual. */
   inputMode?: GameInputMode
+  /** Nur bei Automatic; ohne Angabe All. */
+  detectionReview?: DetectionReview
   mode: GameMode
   /** Bereich, in dem das Spiel gestartet wird */
   kind?: GameKind
@@ -157,6 +162,7 @@ export interface AnnouncementsDto {
 export interface GameStateDto {
   gameId: number
   inputMode: GameInputMode
+  detectionReview: DetectionReview
   /** Nummer der letzten Ansage; bei Änderung neue abholen. */
   announcementCount: number
   mode: GameMode
@@ -511,6 +517,8 @@ export interface VisitDartDto {
   /** Geschätzt und noch nicht geprüft. */
   isEstimated: boolean
   isManual: boolean
+  /** Muss laut Prüfstufe noch bestätigt werden. */
+  needsReview: boolean
   outcome: DetectionOutcome
   /** Lage in mm (Normmaße), Ursprung Bullseye, y nach oben; fehlt, wenn nicht bekannt. */
   positionXMm?: number | null
@@ -520,8 +528,8 @@ export interface VisitDartDto {
 /** Alle Darts zwischen zwei leeren Scheiben. */
 export interface VisitDto {
   visitId: number
-  /** AwaitingDarts = gezogen, aber es fehlen Darts. */
-  status: 'Open' | 'AwaitingDarts' | 'Closed'
+  /** AwaitingReview = gezogen, Darts noch prüfen; AwaitingDarts = gezogen, aber es fehlen Darts. */
+  status: 'Open' | 'AwaitingReview' | 'AwaitingDarts' | 'Closed'
   /** Fehlt, solange die Aufnahme keinem Spieler zugeordnet ist. */
   gameId?: number
   participantId?: number

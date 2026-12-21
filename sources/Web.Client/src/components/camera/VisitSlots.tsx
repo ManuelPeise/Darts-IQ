@@ -2,25 +2,27 @@ import type { VisitDartDto, VisitDto } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { visibleDarts, type VisitEdit } from './visit'
 
-function hint(d: VisitDartDto) {
+function hint(d: VisitDartDto, reviewing: boolean) {
   if (d.outcome === 'Late') return 'zu spät – übernehmen?'
   if (d.outcome === 'Extra' || d.outcome === 'Ignored') return 'zählt nicht'
   if (d.outcome === 'Held') return 'wartet'
+  if (reviewing && d.needsReview) return d.isEstimated ? 'geschätzt – prüfen' : 'prüfen'
   if (d.isEstimated) return 'geschätzt'
   return null
 }
 
-/** Darts der Kamera-Aufnahme; antippen zum Korrigieren, solange sie stecken. */
+/** Darts der Kamera-Aufnahme; antippen zum Korrigieren, solange sie stecken oder geprüft werden. */
 export function VisitSlots({ visit, edit, onEdit, disabled }: { visit: VisitDto; edit: VisitEdit; onEdit: (e: VisitEdit) => void; disabled: boolean }) {
   const darts = visibleDarts(visit.darts)
   const empty = Math.max(0, 3 - darts.length)
+  const reviewing = visit.status === 'AwaitingReview'
 
   return (
     <div className="grid grid-cols-3 gap-2" role="group" aria-label="Aufnahme der Kamera">
       {darts.map((d) => {
         const selected = edit?.kind === 'dart' && edit.detectionId === d.detectionId
-        const text = hint(d)
-        const attention = d.isEstimated || d.outcome === 'Late'
+        const text = hint(d, reviewing)
+        const attention = d.isEstimated || d.outcome === 'Late' || (reviewing && d.needsReview)
         return (
           <button
             key={d.detectionId}

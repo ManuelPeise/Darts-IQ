@@ -4,7 +4,7 @@ namespace Shared.Interfaces.Logic.Devices
 {
     /// <summary>
     /// Darts der Kamera einem Spiel zuordnen. Grundregel: Solange die Darts stecken, sind sie vorläufig und korrigierbar;
-    /// Ziehen bestätigt die Aufnahme.
+    /// Ziehen bestätigt die Aufnahme – außer das Spiel verlangt eine Prüfung (<c>DetectionReview</c>), dann erst „Alles stimmt“.
     /// </summary>
     public interface IDetectionLogic
     {
@@ -31,6 +31,9 @@ namespace Shared.Interfaces.Logic.Devices
 
         /// <summary>Nicht erkannten Dart nachtragen – auch nach dem Ziehen, solange welche fehlen.</summary>
         Task<CurrentVisitDto> AddAsync(long deviceId, long visitId, AddVisitDartRequest request, CancellationToken ct = default);
+
+        /// <summary>„Alles stimmt“: alle Darts der Aufnahme als geprüft markieren (auch schon vor dem Ziehen).</summary>
+        Task<CurrentVisitDto> ConfirmAsync(long deviceId, long visitId, CancellationToken ct = default);
 
         /// <summary>„Aufnahme abschließen“: wie Ziehen, falls die Kamera es nicht erkannt hat.</summary>
         Task<CurrentVisitDto> CloseAsync(long deviceId, long visitId, CancellationToken ct = default);

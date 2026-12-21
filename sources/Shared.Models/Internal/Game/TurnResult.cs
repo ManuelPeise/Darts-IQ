@@ -1,4 +1,6 @@
-﻿namespace Shared.Models.Internal.Game
+﻿using Shared.Enums;
+
+namespace Shared.Models.Internal.Game
 {
     /// <summary>Ergebnis von <see cref="SetTurnCommand"/>.</summary>
     /// <param name="Result">Accepted, Duplicate (nichts zu ändern) oder Rejected.</param>
@@ -8,5 +10,5 @@
     public sealed record TurnResult(ThrowResult Result, IReadOnlyList<RecordedDart> Booked, bool IsWinPending, int MissingDarts);
 
     /// <summary>Wer als Nächstes wirft und ab wo seine Darts gehören.</summary>
-    public sealed record TurnStart(long ParticipantId, long AfterSequence, bool IsBotTurn);
+    public sealed record TurnStart(long ParticipantId, long AfterSequence, bool IsBotTurn, DetectionReviewEnum Review = DetectionReviewEnum.Off);
 }

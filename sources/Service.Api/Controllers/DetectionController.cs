@@ -8,7 +8,7 @@ using Shared.Models.Internal.Auth;
 namespace Service.Api.Controllers
 {
     /// <summary>
-    /// Darts der Kamera. Solange sie stecken, sind sie vorläufig und am Board korrigierbar; Ziehen bestätigt.
+    /// Darts der Kamera. Solange sie stecken, sind sie vorläufig und am Board korrigierbar; Ziehen bestätigt – bzw. „Alles stimmt“, wenn das Spiel eine Prüfung verlangt.
     /// 409 = Aufnahme schon bestätigt oder paralleler Zugriff (Kamera: Anfrage unverändert wiederholen, Board: neu laden).
     /// </summary>
     [Authorize]
@@ -82,6 +82,14 @@ namespace Service.Api.Controllers
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public Task<IActionResult> Add(long visitId, AddVisitDartRequest request, CancellationToken ct)
             => WithDevice(async deviceId => Ok(await _detections.AddAsync(deviceId, visitId, request, ct)));
+
+        /// <summary>„Alles stimmt“: alle Darts geprüft. Nach dem Ziehen wird die Aufnahme damit gebucht.</summary>
+        [HttpPost("{visitId:long}")]
+        [Authorize(Roles = AuthClaimTypes.DeviceRole)]
+        [ProducesResponseType<CurrentVisitDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public Task<IActionResult> Confirm(long visitId, CancellationToken ct)
+            => WithDevice(async deviceId => Ok(await _detections.ConfirmAsync(deviceId, visitId, ct)));
 
         /// <summary>„Aufnahme abschließen“, falls die Kamera das Ziehen nicht erkannt hat.</summary>
         [HttpPost("{visitId:long}")]
