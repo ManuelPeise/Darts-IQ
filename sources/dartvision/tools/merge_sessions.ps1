@@ -42,7 +42,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PhoneRoot = '/sdcard/Documents/DartVision'
-$AppPackage = 'de.dartsiq.dartvision'
+# Release und Build "internal" (applicationIdSuffix .internal) schreiben in denselben Ordner
+$AppPackages = @('de.dartsiq.dartvision', 'de.dartsiq.dartvision.internal')
 $SessionPattern = '^\d{8}-\d{6}$'
 
 $Source = (Resolve-Path $Source).Path
@@ -97,7 +98,7 @@ if (-not $NoPull -or -not $NoDelete) {
     $phoneSessions = @(Invoke-Adb shell "ls -1 '$PhoneRoot'" | Where-Object { $_ -match $SessionPattern } | Sort-Object)
     Write-Host ("Handy: {0} Sitzungen in {1}" -f $phoneSessions.Count, $PhoneRoot)
 
-    $appRunning = [bool]((Invoke-AdbRaw shell pidof $AppPackage | Out-String).Trim())
+    $appRunning = [bool](($AppPackages | ForEach-Object { Invoke-AdbRaw shell pidof $_ } | Out-String).Trim())
     if ($appRunning -and $phoneSessions.Count -gt 0) {
         $script:runningSession = $phoneSessions[-1]
         Write-Warning "Die App läuft noch: Sitzung $runningSession bleibt unberührt. Für sie die App schließen und das Skript erneut starten."

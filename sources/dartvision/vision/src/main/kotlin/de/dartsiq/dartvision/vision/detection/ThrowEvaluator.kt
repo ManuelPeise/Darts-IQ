@@ -85,10 +85,13 @@ class ThrowEvaluator(
         if (plain != null && fresh != null && plain.tip.distanceTo(fresh.tip) <= params.agreePx) {
             return ThrowEvaluation(fresh, classify(fresh, gray), second = second)
         }
-        // Uneinig oder nur ein Verfahren: Vorrang für „nur Neues“, aber nicht bestätigen
-        val primary = fresh ?: plain!!
+        // Uneinig oder nur ein Verfahren: nie bestätigen. Vorrang hat das Ergebnis mit weniger Widersprüchen zwischen
+        // Modell und Geometrie, bei Gleichstand „nur Neues“ (schützt vor angestoßenen alten Darts). 21.12.2026, 57 uneinige
+        // Würfe: richtig 32 → 43 (immer „nur Neues“ / diese Regel); „nur Neues“ ist bei Überkreuzungen oft nur ein Bruchstück.
+        val primary = if (plain != null && fresh != null && params.preferFewerModelProblems &&
+            plain.modelProblems.size < fresh.modelProblems.size) plain else fresh ?: plain!!
         val c = classify(primary, gray)
-        val other = if (primary === fresh) plain else null
+        val other = if (plain != null && fresh != null) (if (primary === fresh) plain else fresh) else null
         val choices = HashSet(c.choices)
         choices += c.field
         if (other != null) choices += classify(other, gray).choices

@@ -73,6 +73,11 @@ data class DetectionParams(
     val fullShapeEndFraction: Double = 0.15,
     /** Höchstzahl Pixel für die Rechnung (gleichmäßig ausgedünnt). */
     val fullShapeMaxPoints: Int = 60000,
+    /**
+     * Sind sich „größte Veränderung“ und „nur Neues“ uneinig, das Ergebnis mit weniger Widersprüchen zwischen Modell und
+     * Geometrie nehmen (sonst immer „nur Neues“). 21.12.2026: 57 uneinige Würfe, richtig 32 → 43.
+     */
+    val preferFewerModelProblems: Boolean = true,
 ) {
     /** Grenzen für eine Scheibe, die mit [pxPerMm] im Bild ist ([BoardScale]). */
     fun forResolution(pxPerMm: Double): DetectionParams {

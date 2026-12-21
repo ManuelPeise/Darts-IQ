@@ -341,6 +341,7 @@ def classify(board, tip, axis, gray_before, extension=None, max_extension=None, 
 
 
 AGREE_PX = 15              # px: beide Verfahren gelten als einig, wenn die Spitzen so nah beieinander liegen
+PREFER_FEWER_PROBLEMS = True  # uneinig: Ergebnis mit weniger Modell-Widersprüchen statt immer "nur Neues" (21.12.2026)
 
 
 PER_IMAGE_CALIB = None     # gesetzt in main(), wenn eine Sitzung mehrere Kalibrierfotos hat
@@ -418,11 +419,15 @@ def detect_and_classify(board, before, after, mask, empty, gray_before):
         return None, None
     if plain is not None and fresh is not None and np.linalg.norm(plain['tip'] - fresh['tip']) <= AGREE_PX:
         return fresh, cls(fresh)
-    # uneinig oder nur ein Verfahren: Vorrang für "nur Neues", aber nicht bestätigen
+    # uneinig oder nur ein Verfahren: nicht bestätigen. Vorrang hat das Ergebnis mit weniger Widersprüchen zwischen
+    # Modell und Geometrie, bei Gleichstand "nur Neues" (21.12.2026: 57 uneinige Würfe, richtig 32 -> 43)
     primary = fresh if fresh is not None else plain
+    if (PREFER_FEWER_PROBLEMS and plain is not None and fresh is not None
+            and len(plain.get('model_problems') or []) < len(fresh.get('model_problems') or [])):
+        primary = plain
     c = cls(primary)
     choices = list(c['choices'])
-    other = plain if primary is fresh else None
+    other = (plain if primary is fresh else fresh) if (plain is not None and fresh is not None) else None
     if other is not None:
         for f in cls(other)['choices']:
             if f not in choices:
